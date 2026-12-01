@@ -31,6 +31,13 @@ class Candidate(BaseModel):
     ranking: int  # 동순위 있음
 
 
+class CandidateResult(BaseModel):
+    """fetch_candidates 결과. 일부 분야만 실패하면 남은 분야로 채우고 실패한 분야를 적는다."""
+
+    candidates: list[Candidate]
+    failed_kdc: list[str] = Field(default_factory=list)
+
+
 class Book(BaseModel):
     """예스24 itemDetail(detail=Y) 1건 + 대출 정보."""
 

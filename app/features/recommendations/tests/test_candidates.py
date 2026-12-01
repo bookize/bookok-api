@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from datetime import date, timedelta
 from itertools import count
 from pathlib import Path
 
@@ -35,6 +36,13 @@ def body(docs: list[dict]) -> dict:
     return {"response": {"resultNum": len(docs), "docs": docs}}
 
 
+@pytest.fixture(autouse=True)
+def clear_cache():
+    candidates._cache.clear()
+    yield
+    candidates._cache.clear()
+
+
 @pytest.fixture
 def api(monkeypatch):
     """kdc → docs 로 응답을 정하고, 호출 파라미터를 기록한다."""
@@ -51,8 +59,12 @@ def api(monkeypatch):
     return install
 
 
-def run(kdc, k=30, age="30"):
+def run_result(kdc, k=30, age="30"):
     return asyncio.run(candidates.fetch_candidates(age, kdc, k))
+
+
+def run(kdc, k=30, age="30"):
+    return run_result(kdc, k, age).candidates
 
 
 def test_calls_loan_item_srch_once_per_field(api):
@@ -143,6 +155,26 @@ def test_same_title_different_author_is_not_duplicate(api):
     assert len(run(["1"])) == 2
 
 
+def test_tied_loan_count_is_ordered_by_isbn(api):
+    docs = [
+        doc(isbn13="9790000000003", loan_count=10, ranking=1),
+        doc(isbn13="9790000000001", loan_count=10, ranking=2),
+        doc(isbn13="9790000000002", loan_count=10, ranking=3),
+        doc(isbn13="9790000000009", loan_count=99, ranking=4),
+    ]
+    api({"1": docs})
+    assert [c.isbn13 for c in run(["1"])] == [
+        "9790000000009",
+        "9790000000001",
+        "9790000000002",
+        "9790000000003",
+    ]
+    # 응답 순서가 바뀌어도 같은 결과
+    candidates._cache.clear()
+    api({"1": list(reversed(docs))})
+    assert [c.isbn13 for c in run(["1"], k=2)] == ["9790000000009", "9790000000001"]
+
+
 def test_tied_ranking_is_kept_and_converted_to_int(api):
     api({"1": [doc(ranking="3", loan_count="1,200"), doc(ranking="3", loan_count="1200")]})
     result = run(["1"])
@@ -161,13 +193,90 @@ def test_same_book_in_two_fields_is_picked_once(api):
     assert len({c.isbn13 for c in result}) == len(result) == 2
 
 
-def test_upstream_failure_propagates(monkeypatch):
+def test_all_fields_failing_raises(monkeypatch):
     async def broken(endpoint, params):
         raise UpstreamUnavailable("data4library")
 
     monkeypatch.setattr(data4library, "call", broken)
     with pytest.raises(UpstreamUnavailable):
+        run(["1", "8"])
+
+
+def test_partial_failure_fills_from_remaining_fields(monkeypatch):
+    async def call(endpoint, params):
+        if params["kdc"] == "1":
+            raise UpstreamUnavailable("data4library")
+        return body([doc(class_no=params["kdc"]) for _ in range(40)])
+
+    monkeypatch.setattr(data4library, "call", call)
+    result = run_result(["1", "8", "9"])
+    assert result.failed_kdc == ["1"]
+    assert len(result.candidates) == 30
+    assert {c.class_no for c in result.candidates} == {"8", "9"}
+
+
+def test_non_upstream_error_is_not_swallowed(monkeypatch):
+    async def call(endpoint, params):
+        if params["kdc"] == "1":
+            raise KeyError("bug")
+        return body([doc()])
+
+    monkeypatch.setattr(data4library, "call", call)
+    with pytest.raises(KeyError):
+        run(["1", "8"])
+
+
+def test_success_has_no_failed_fields(api):
+    api({"1": [doc()], "8": [doc()]})
+    assert run_result(["1", "8"]).failed_kdc == []
+
+
+# ---- 하루 캐시 ----
+
+
+def test_same_day_uses_cache(api):
+    calls = api({"1": [doc()], "8": [doc()]})
+    first = run(["1"])
+    second = run(["1", "8"])
+    assert [c[1]["kdc"] for c in calls] == ["1", "8"]  # 1은 두 번째에 캐시
+    assert first[0] in second
+
+
+def test_cache_is_per_age(api):
+    calls = api({"1": [doc()]})
+    run(["1"], age="30")
+    run(["1"], age="40")
+    assert [c[1]["age"] for c in calls] == ["30", "40"]
+
+
+def test_cache_expires_next_day(api, monkeypatch):
+    calls = api({"1": [doc()]})
+    run(["1"])
+
+    class Tomorrow(date):
+        @classmethod
+        def today(cls):
+            return date.today() + timedelta(days=1)
+
+    monkeypatch.setattr(candidates, "date", Tomorrow)
+    run(["1"])
+    assert len(calls) == 2
+
+
+def test_failure_is_not_cached(monkeypatch):
+    attempts = []
+
+    async def flaky(endpoint, params):
+        attempts.append(params["kdc"])
+        if len(attempts) == 1:
+            raise UpstreamUnavailable("data4library")
+        return body([doc()])
+
+    monkeypatch.setattr(data4library, "call", flaky)
+    with pytest.raises(UpstreamUnavailable):
         run(["1"])
+    assert len(run(["1"])) == 1
+    assert len(attempts) == 2
 
 
 # ---- 실제 응답(fixtures/) 기반 ----
