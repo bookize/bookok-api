@@ -1,0 +1,6 @@
+{
+  "response": {
+    "errCode": "regionCodeErr",
+    "error": "지역코드를 확인해 주시기 바랍니다."
+  }
+}

@@ -133,7 +133,17 @@ async def find_holdings(isbn13: str, dtl_region: str, limit: int = 5) -> list[Ho
 - **중복 제거**: (정규화한 서명, 저자)가 같으면 한 권만 남긴다. `vol`이 비거나 1인 권을 우선하고, 그다음 대출이 많은 권(CSV에서 '흔한남매' 1\~21권이 상위를 채움)
 - **소장 조회**: `libSrchByBook`에는 대출 가능 여부가 없어 `bookExist`를 따로 부른다. `hasBook`이 아니오면 그 도서관은 뺀다. `hasBook`·`loanAvailable` 값은 `Y`/`true`는 True, `N`/`false`는 False, 그 밖은 None으로 읽는다(매뉴얼에 형식 없음)
 - **호출 수**: 추천 1건은 정보나루 1\~3회, 책 한 권의 소장 조회는 최대 6회. 프런트는 사용자가 책의 '소장 도서관'을 펼칠 때만 부른다. 동네 입력 후 3권을 모두 펼치면 최대 21회라, IP 등록 전 한도(하루 500건)로는 하루 수십 건뿐이다 → 서버 IP 등록은 출시 전 필수
-- **미확인**: JSON 응답의 감싸개 구조와 오류 형식은 매뉴얼에 없다. BE-1은 파서를 쓰기 전에 3개 API의 실제 응답을 받아 `integrations/data4library/fixtures/`에 둔다(CSV는 열 이름이 API와 다른 웹 다운로드 형식). 기본 URL이 `http://`로 적혀 있어 HTTPS 지원도 확인
+- **응답 형식** (2026-12-01 실제 호출로 확인, 샘플은 `integrations/data4library/fixtures/`. CSV는 열 이름이 API와 다른 웹 다운로드 형식)
+  - 감싸개: `{"response": {"request": {...}, "resultNum", "numFound", ...}}`. 목록은 `loanItemSrch`가 `docs: [{"doc": {...}}]`, `libSrchByBook`이 `libs: [{"lib": {...}}]`, `bookExist`는 `result: {"hasBook", "loanAvailable"}`(`"Y"`/`"N"`)
+  - 결과가 0건이면 `docs` 키 자체가 없다(`resultNum: 0`)
+  - 숫자도 문자열로 온다(`ranking`·`loan_count`). `vol`·`addition_symbol`이 없으면 `""`. 동순위 있음
+  - 오류: **HTTP 200**에 `{"response": {"errCode": "authErr", "error": "인증정보가 일치하지 않습니다."}}`. 확인한 코드는 `authErr`·`regionCodeErr`·`isbnLengthErr`·`libCodeErr`. 없는 엔드포인트는 404
+  - `request` 메아리에 `authKey`는 들어 있지 않다
+  - HTTPS 지원(`https://data4library.kr/api`)
+  - **응답 시간**: `loanItemSrch` 22회 중 9회가 3초를 넘었고 최대 13초(중앙값 0.5초). 3초 타임아웃·1회 재시도로는 자주 실패한다 → 타임아웃·캐시 결정 필요
+  - 30·40대는 아동 도서 비율이 높다(거른 뒤 60권 중 30대 문학 25권, 40대 문학 20권). 20·50·60대는 거의 그대로 남는다
+  - `vol`은 시리즈 권차만이 아니다(세계문학전집 번호 `179` 등). 중복 제거는 (서명, 저자)가 같을 때만 쓰므로 영향 없음
+  - `bookExist`는 존재하지 않는 ISBN13(`9780000000002`)에도 `hasBook: "Y"`를 돌려줬고, `libSrchByBook`도 그 ISBN으로 도서관 목록을 돌려줬다. 소장 조회 결과를 그대로 믿기 전에 확인 필요
 
 ## 혼자 개발하는 방법
 

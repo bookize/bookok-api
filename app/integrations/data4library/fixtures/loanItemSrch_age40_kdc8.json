@@ -1,0 +1,1097 @@
+{
+  "response": {
+    "request": {
+      "startDt": "2025-12-01",
+      "endDt": "2026-11-30",
+      "age": "40",
+      "kdc": "8",
+      "pageNo": 1,
+      "pageSize": 60,
+      "format": "json"
+    },
+    "resultNum": 60,
+    "numFound": 5000,
+    "docs": [
+      {
+        "doc": {
+          "no": 1,
+          "ranking": "1",
+          "bookname": "안녕이라 그랬어 :김애란 소설 ",
+          "authors": "지은이: 김애란",
+          "publisher": "문학동네",
+          "publication_year": "2025",
+          "isbn13": "9791141602376",
+          "addition_symbol": "03810",
+          "vol": "",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/36566/52/cover200/k462039240_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7073819",
+          "loan_count": "13474"
+        }
+      },
+      {
+        "doc": {
+          "no": 2,
+          "ranking": "2",
+          "bookname": "소년이 온다 :한강 장편소설 ",
+          "authors": "지은이: 한강",
+          "publisher": "창비",
+          "publication_year": "2014",
+          "isbn13": "9788936434120",
+          "addition_symbol": "03810",
+          "vol": "",
+          "class_no": "813.62",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "http://image.aladin.co.kr/product/4086/97/cover/8936434128_2.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=2037399",
+          "loan_count": "13437"
+        }
+      },
+      {
+        "doc": {
+          "no": 3,
+          "ranking": "3",
+          "bookname": "불편한 편의점 :김호연 장편소설 ",
+          "authors": "지은이: 김호연",
+          "publisher": "나무옆의자",
+          "publication_year": "2021",
+          "isbn13": "9791161571188",
+          "addition_symbol": "03810",
+          "vol": "",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/26942/84/cover/k582730818_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5962217",
+          "loan_count": "12527"
+        }
+      },
+      {
+        "doc": {
+          "no": 4,
+          "ranking": "4",
+          "bookname": "혼모노 :성해나 소설집 ",
+          "authors": "지은이: 성해나",
+          "publisher": "창비",
+          "publication_year": "2025",
+          "isbn13": "9788936439743",
+          "addition_symbol": "03810",
+          "vol": "",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/36101/66/cover200/893643974x_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7035395",
+          "loan_count": "12471"
+        }
+      },
+      {
+        "doc": {
+          "no": 5,
+          "ranking": "5",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791173473968",
+          "addition_symbol": "77810",
+          "vol": "19",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/36208/50/cover200/k712038303_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7046196",
+          "loan_count": "11702"
+        }
+      },
+      {
+        "doc": {
+          "no": 6,
+          "ranking": "6",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791168418011",
+          "addition_symbol": "77810",
+          "vol": "16",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/33815/12/cover200/k832930683_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6863020",
+          "loan_count": "11453"
+        }
+      },
+      {
+        "doc": {
+          "no": 7,
+          "ranking": "7",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791168418844",
+          "addition_symbol": "77810",
+          "vol": "17",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/34618/90/cover200/k522933982_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6945239",
+          "loan_count": "11403"
+        }
+      },
+      {
+        "doc": {
+          "no": 8,
+          "ranking": "8",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791168417199",
+          "addition_symbol": "77810",
+          "vol": "15",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/32991/71/cover/k502936654_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6802275",
+          "loan_count": "11401"
+        }
+      },
+      {
+        "doc": {
+          "no": 9,
+          "ranking": "9",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791168416369",
+          "addition_symbol": "77810",
+          "vol": "14",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/32459/74/cover/k622935200_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6759968",
+          "loan_count": "11359"
+        }
+      },
+      {
+        "doc": {
+          "no": 10,
+          "ranking": "10",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791168415232",
+          "addition_symbol": "77810",
+          "vol": "13",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/31527/55/cover/k812832343_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6679569",
+          "loan_count": "11110"
+        }
+      },
+      {
+        "doc": {
+          "no": 11,
+          "ranking": "11",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791173114038",
+          "addition_symbol": "77810",
+          "vol": "18",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/35371/5/cover200/k792035405_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6986836",
+          "loan_count": "11066"
+        }
+      },
+      {
+        "doc": {
+          "no": 12,
+          "ranking": "12",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791168411685",
+          "addition_symbol": "77810",
+          "vol": "10",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/29286/99/cover/k082837005_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6447451",
+          "loan_count": "10888"
+        }
+      },
+      {
+        "doc": {
+          "no": 13,
+          "ranking": "13",
+          "bookname": "순례 주택 :유은실 소설 ",
+          "authors": "지은이: 유은실",
+          "publisher": "비룡소",
+          "publication_year": "2021",
+          "isbn13": "9788949123493",
+          "addition_symbol": "44800",
+          "vol": "",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/26674/56/cover/8949123495_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5941926",
+          "loan_count": "10819"
+        }
+      },
+      {
+        "doc": {
+          "no": 14,
+          "ranking": "14",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791164138197",
+          "addition_symbol": "77810",
+          "vol": "8",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/27456/81/cover/k752733475_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6041427",
+          "loan_count": "10718"
+        }
+      },
+      {
+        "doc": {
+          "no": 15,
+          "ranking": "15",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791168414471",
+          "addition_symbol": "77810",
+          "vol": "12",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/30518/41/cover/k422830492_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6594703",
+          "loan_count": "10644"
+        }
+      },
+      {
+        "doc": {
+          "no": 16,
+          "ranking": "16",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791168412477",
+          "addition_symbol": "77810",
+          "vol": "11",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/29832/74/cover/k652838723_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6525944",
+          "loan_count": "10557"
+        }
+      },
+      {
+        "doc": {
+          "no": 17,
+          "ranking": "17",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791164139897",
+          "addition_symbol": "77810",
+          "vol": "9",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/28395/15/cover/k962835911_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6350914",
+          "loan_count": "10468"
+        }
+      },
+      {
+        "doc": {
+          "no": 18,
+          "ranking": "18",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791164135592",
+          "addition_symbol": "77810",
+          "vol": "5",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/24307/73/cover/k822630592_2.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5686627",
+          "loan_count": "10289"
+        }
+      },
+      {
+        "doc": {
+          "no": 19,
+          "ranking": "19",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791164137527",
+          "addition_symbol": "77810",
+          "vol": "7",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/26556/36/cover/k602738939_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5929100",
+          "loan_count": "10151"
+        }
+      },
+      {
+        "doc": {
+          "no": 20,
+          "ranking": "20",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791164134847",
+          "addition_symbol": "77810",
+          "vol": "4",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/23568/96/cover/k992638123_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5635121",
+          "loan_count": "10098"
+        }
+      },
+      {
+        "doc": {
+          "no": 21,
+          "ranking": "21",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791164134267",
+          "addition_symbol": "77810",
+          "vol": "3",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/22327/46/cover/k782636924_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5569013",
+          "loan_count": "10060"
+        }
+      },
+      {
+        "doc": {
+          "no": 22,
+          "ranking": "22",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791164131686",
+          "addition_symbol": "77810",
+          "vol": "1",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/19404/61/cover/k712635217_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5429011",
+          "loan_count": "9996"
+        }
+      },
+      {
+        "doc": {
+          "no": 23,
+          "ranking": "23",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791164136261",
+          "addition_symbol": "77810",
+          "vol": "6",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/25301/95/cover/k062633309_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5777315",
+          "loan_count": "9945"
+        }
+      },
+      {
+        "doc": {
+          "no": 24,
+          "ranking": "24",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791164132454",
+          "addition_symbol": "77810",
+          "vol": "2",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/20398/4/cover/k002635150_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5463101",
+          "loan_count": "9806"
+        }
+      },
+      {
+        "doc": {
+          "no": 25,
+          "ranking": "25",
+          "bookname": "고양이 해결사 깜냥",
+          "authors": "홍민정 동화 ;김재희 그림",
+          "publisher": "창비",
+          "publication_year": "2020",
+          "isbn13": "9788936447694",
+          "addition_symbol": "74810",
+          "vol": "1",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/23651/80/cover/8936447696_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5642562",
+          "loan_count": "9586"
+        }
+      },
+      {
+        "doc": {
+          "no": 26,
+          "ranking": "26",
+          "bookname": "절창 :구병모 장편소설 ",
+          "authors": "지은이: 구병모",
+          "publisher": "문학동네",
+          "publication_year": "2025",
+          "isbn13": "9791141602451",
+          "addition_symbol": "03810",
+          "vol": "",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/37172/36/cover200/k662031678_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7149374",
+          "loan_count": "9294"
+        }
+      },
+      {
+        "doc": {
+          "no": 27,
+          "ranking": "27",
+          "bookname": "모순 :양귀자 장편소설 ",
+          "authors": "지은이: 양귀자",
+          "publisher": "쓰다",
+          "publication_year": "2013",
+          "isbn13": "9788998441012",
+          "addition_symbol": "03810",
+          "vol": "",
+          "class_no": "813.62",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://bookthumb-phinf.pstatic.net/cover/071/902/07190270.jpg?type=m1&udate=20170801",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=1938053",
+          "loan_count": "9265"
+        }
+      },
+      {
+        "doc": {
+          "no": 28,
+          "ranking": "28",
+          "bookname": "긴긴밤 ",
+          "authors": "루리 글·그림",
+          "publisher": "문학동네",
+          "publication_year": "2021",
+          "isbn13": "9788954677158",
+          "addition_symbol": "73810",
+          "vol": "",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/26302/71/cover/8954677150_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5857188",
+          "loan_count": "9121"
+        }
+      },
+      {
+        "doc": {
+          "no": 29,
+          "ranking": "29",
+          "bookname": "홍학의 자리 :정해연 장편소설 ",
+          "authors": "지은이: 정해연",
+          "publisher": "문학동네",
+          "publication_year": "2021",
+          "isbn13": "9788954681155",
+          "addition_symbol": "03810",
+          "vol": "",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/27587/94/cover/8954681158_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6050062",
+          "loan_count": "9080"
+        }
+      },
+      {
+        "doc": {
+          "no": 30,
+          "ranking": "30",
+          "bookname": "비스킷 ",
+          "authors": "글: 김선미",
+          "publisher": "위즈덤하우스",
+          "publication_year": "2023",
+          "isbn13": "9791168127630",
+          "addition_symbol": "43810",
+          "vol": "",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/32443/92/cover/k002935195_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6759494",
+          "loan_count": "9064"
+        }
+      },
+      {
+        "doc": {
+          "no": 31,
+          "ranking": "31",
+          "bookname": "고양이 해결사 깜냥",
+          "authors": "홍민정 동화 ;김재희 그림",
+          "publisher": "창비",
+          "publication_year": "2020",
+          "isbn13": "9788936448950",
+          "addition_symbol": "73810",
+          "vol": "8",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/36670/38/cover200/8936448951_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7087444",
+          "loan_count": "9025"
+        }
+      },
+      {
+        "doc": {
+          "no": 32,
+          "ranking": "32",
+          "bookname": "작별하지 않는다 :한강 장편소설 ",
+          "authors": "지은이: 한강",
+          "publisher": "문학동네",
+          "publication_year": "2021",
+          "isbn13": "9788954682152",
+          "addition_symbol": "03810",
+          "vol": "",
+          "class_no": "813.62",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/27877/5/cover/8954682154_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6086446",
+          "loan_count": "8869"
+        }
+      },
+      {
+        "doc": {
+          "no": 33,
+          "ranking": "33",
+          "bookname": "불편한 편의점 :김호연 장편소설",
+          "authors": "지은이: 김호연",
+          "publisher": "나무옆의자",
+          "publication_year": "2022",
+          "isbn13": "9791161571379",
+          "addition_symbol": "03810",
+          "vol": "2",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/29858/98/cover/k432838027_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6529613",
+          "loan_count": "8752"
+        }
+      },
+      {
+        "doc": {
+          "no": 34,
+          "ranking": "34",
+          "bookname": "체리새우 :황영미 장편소설 ",
+          "authors": "지은이: 황영미",
+          "publisher": "문학동네",
+          "publication_year": "2019",
+          "isbn13": "9788954654753",
+          "addition_symbol": "03810",
+          "vol": "",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/17970/0/cover/8954654754_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5359157",
+          "loan_count": "8623"
+        }
+      },
+      {
+        "doc": {
+          "no": 35,
+          "ranking": "35",
+          "bookname": "고양이 해결사 깜냥",
+          "authors": "홍민정 동화 ;김재희 그림",
+          "publisher": "창비",
+          "publication_year": "2020",
+          "isbn13": "9788936447861",
+          "addition_symbol": "74810",
+          "vol": "2",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/24790/61/cover/8936447866_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5784086",
+          "loan_count": "8617"
+        }
+      },
+      {
+        "doc": {
+          "no": 36,
+          "ranking": "36",
+          "bookname": "흔한남매",
+          "authors": "원작: 흔한남매 ;그림: 유난희",
+          "publisher": "미래엔",
+          "publication_year": "2019",
+          "isbn13": "9791173479939",
+          "addition_symbol": "77810",
+          "vol": "20",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/37191/81/cover200/k042031295_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7150726",
+          "loan_count": "8591"
+        }
+      },
+      {
+        "doc": {
+          "no": 37,
+          "ranking": "37",
+          "bookname": "죽이고 싶은 아이 :이꽃님 장편소설 ",
+          "authors": "지은이: 이꽃님",
+          "publisher": "우리학교",
+          "publication_year": "2021",
+          "isbn13": "9791190337755",
+          "addition_symbol": "43810",
+          "vol": "",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/27211/83/cover/k422732197_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5986948",
+          "loan_count": "8583"
+        }
+      },
+      {
+        "doc": {
+          "no": 38,
+          "ranking": "38",
+          "bookname": "이중 하나는 거짓말 :김애란 장편소설 ",
+          "authors": "지은이: 김애란",
+          "publisher": "문학동네",
+          "publication_year": "2024",
+          "isbn13": "9791141601300",
+          "addition_symbol": "03810",
+          "vol": "",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/34474/76/cover200/k292932634_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6933234",
+          "loan_count": "8470"
+        }
+      },
+      {
+        "doc": {
+          "no": 39,
+          "ranking": "39",
+          "bookname": "흔한남매 이상한 나라의 고전 읽기",
+          "authors": "최재훈 글 ;정주연 그림",
+          "publisher": "미래엔",
+          "publication_year": "2022",
+          "isbn13": "9791168412248",
+          "addition_symbol": "74810",
+          "vol": "1",
+          "class_no": "813.5",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/29683/83/cover/k122838384_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6489268",
+          "loan_count": "8456"
+        }
+      },
+      {
+        "doc": {
+          "no": 40,
+          "ranking": "40",
+          "bookname": "죽이고 싶은 아이 :이꽃님 장편소설",
+          "authors": "지은이: 이꽃님",
+          "publisher": "우리학교",
+          "publication_year": "2024",
+          "isbn13": "9791167552723",
+          "addition_symbol": "44810",
+          "vol": "2",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/34179/34/cover200/k122931213_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6893936",
+          "loan_count": "8437"
+        }
+      },
+      {
+        "doc": {
+          "no": 41,
+          "ranking": "41",
+          "bookname": "흔한남매 이상한 나라의 고전 읽기",
+          "authors": "최재훈 글 ;정주연 그림",
+          "publisher": "미래엔",
+          "publication_year": "2022",
+          "isbn13": "9791168416314",
+          "addition_symbol": "74810",
+          "vol": "4",
+          "class_no": "813.5",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/32387/47/cover/k882935883_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6756170",
+          "loan_count": "8427"
+        }
+      },
+      {
+        "doc": {
+          "no": 42,
+          "ranking": "42",
+          "bookname": "흔한남매 이상한 나라의 고전 읽기",
+          "authors": "최재훈 글 ;정주연 그림",
+          "publisher": "미래엔",
+          "publication_year": "2022",
+          "isbn13": "9791168415331",
+          "addition_symbol": "74810",
+          "vol": "5",
+          "class_no": "813.5",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/33575/91/cover/k582939392_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6840920",
+          "loan_count": "8378"
+        }
+      },
+      {
+        "doc": {
+          "no": 43,
+          "ranking": "43",
+          "bookname": "어른의 행복은 조용하다 ",
+          "authors": "글: 태수",
+          "publisher": "페이지2북스",
+          "publication_year": "2024",
+          "isbn13": "9791169851053",
+          "addition_symbol": "03810",
+          "vol": "",
+          "class_no": "818",
+          "class_nm": "문학 > 한국문학 > 르포르타주 및 기타",
+          "bookImageURL": "https://image.aladin.co.kr/product/35063/62/cover200/k532934196_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6966282",
+          "loan_count": "8377"
+        }
+      },
+      {
+        "doc": {
+          "no": 44,
+          "ranking": "44",
+          "bookname": "흔한남매 이상한 나라의 고전 읽기",
+          "authors": "최재훈 글 ;정주연 그림",
+          "publisher": "미래엔",
+          "publication_year": "2022",
+          "isbn13": "9791168415034",
+          "addition_symbol": "74810",
+          "vol": "3",
+          "class_no": "813.5",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/31222/3/cover/k112831250_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6647602",
+          "loan_count": "8352"
+        }
+      },
+      {
+        "doc": {
+          "no": 45,
+          "ranking": "45",
+          "bookname": "흔한남매 이상한 나라의 고전 읽기",
+          "authors": "최재훈 글 ;정주연 그림",
+          "publisher": "미래엔",
+          "publication_year": "2022",
+          "isbn13": "9791168413955",
+          "addition_symbol": "74810",
+          "vol": "2",
+          "class_no": "813.5",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/30340/91/cover/k052839448_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6576357",
+          "loan_count": "8279"
+        }
+      },
+      {
+        "doc": {
+          "no": 46,
+          "ranking": "46",
+          "bookname": "흔한남매 이무기 :이해하면 무서운 이야기",
+          "authors": "원작: 흔한남매 ;그림: 도니패밀리",
+          "publisher": "미래엔",
+          "publication_year": "2023",
+          "isbn13": "9791168415577",
+          "addition_symbol": "77810",
+          "vol": "1",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/32095/72/cover/k502834901_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6735778",
+          "loan_count": "8236"
+        }
+      },
+      {
+        "doc": {
+          "no": 47,
+          "ranking": "47",
+          "bookname": "고양이 해결사 깜냥",
+          "authors": "홍민정 동화 ;김재희 그림",
+          "publisher": "창비",
+          "publication_year": "2020",
+          "isbn13": "9788936448011",
+          "addition_symbol": "74810",
+          "vol": "3",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/25967/84/cover/8936448013_2.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5996157",
+          "loan_count": "8215"
+        }
+      },
+      {
+        "doc": {
+          "no": 48,
+          "ranking": "48",
+          "bookname": "흔한남매 이상한 나라의 고전 읽기",
+          "authors": "최재훈 글 ;정주연 그림",
+          "publisher": "미래엔",
+          "publication_year": "2022",
+          "isbn13": "9791168418950",
+          "addition_symbol": "74810",
+          "vol": "6",
+          "class_no": "813.5",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/34773/6/cover200/k412933022_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6951918",
+          "loan_count": "8040"
+        }
+      },
+      {
+        "doc": {
+          "no": 49,
+          "ranking": "49",
+          "bookname": "고양이 해결사 깜냥",
+          "authors": "홍민정 동화 ;김재희 그림",
+          "publisher": "창비",
+          "publication_year": "2020",
+          "isbn13": "9788936448752",
+          "addition_symbol": "73810",
+          "vol": "7",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/34815/56/cover200/8936448757_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6954185",
+          "loan_count": "8016"
+        }
+      },
+      {
+        "doc": {
+          "no": 50,
+          "ranking": "50",
+          "bookname": "가공범 ",
+          "authors": "지은이: 히가시노 게이고 ;옮긴이: 김선영",
+          "publisher": "교보문고",
+          "publication_year": "2025",
+          "isbn13": "9791170612759",
+          "addition_symbol": "03830",
+          "vol": "",
+          "class_no": "833.6",
+          "class_nm": "문학 > 일본문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/36786/80/cover200/k472030698_2.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7094855",
+          "loan_count": "7953"
+        }
+      },
+      {
+        "doc": {
+          "no": 51,
+          "ranking": "51",
+          "bookname": "흔한남매 이무기 :이해하면 무서운 이야기",
+          "authors": "원작: 흔한남매 ;그림: 도니패밀리",
+          "publisher": "미래엔",
+          "publication_year": "2023",
+          "isbn13": "9791168418516",
+          "addition_symbol": "77810",
+          "vol": "2",
+          "class_no": "810",
+          "class_nm": "문학 > 한국문학 > 한국문학",
+          "bookImageURL": "https://image.aladin.co.kr/product/34240/43/cover200/k252931432_2.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6900046",
+          "loan_count": "7941"
+        }
+      },
+      {
+        "doc": {
+          "no": 52,
+          "ranking": "52",
+          "bookname": "흔한남매 이상한 나라의 고전 읽기",
+          "authors": "최재훈 글 ;정주연 그림",
+          "publisher": "미래엔",
+          "publication_year": "2022",
+          "isbn13": "9791173473869",
+          "addition_symbol": "74810",
+          "vol": "7",
+          "class_no": "813.5",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/36291/62/cover200/k012038141_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7052897",
+          "loan_count": "7929"
+        }
+      },
+      {
+        "doc": {
+          "no": 53,
+          "ranking": "53",
+          "bookname": "똥볶이 할멈 :K-히어로 판타지",
+          "authors": "글: 강효미 ;그림: 김무연",
+          "publisher": "따끈따끈책방",
+          "publication_year": "2021",
+          "isbn13": "9791190409124",
+          "addition_symbol": "74810",
+          "vol": "1",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/27982/44/cover/k832734228_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6307324",
+          "loan_count": "7912"
+        }
+      },
+      {
+        "doc": {
+          "no": 54,
+          "ranking": "54",
+          "bookname": "프로젝트 헤일메리 ",
+          "authors": "앤디 위어 지음 ;강동혁 옮김",
+          "publisher": "RHK(알에이치코리아)",
+          "publication_year": "2021",
+          "isbn13": "9788925588735",
+          "addition_symbol": "04840",
+          "vol": "",
+          "class_no": "843.6",
+          "class_nm": "문학 > 영미문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/27045/43/cover/8925588730_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5969086",
+          "loan_count": "7911"
+        }
+      },
+      {
+        "doc": {
+          "no": 55,
+          "ranking": "55",
+          "bookname": "다판다 편의점",
+          "authors": "강효미 글 ;밤코 그림",
+          "publisher": "다산북스",
+          "publication_year": "2025",
+          "isbn13": "9791130662985",
+          "addition_symbol": "74810",
+          "vol": "1",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/35737/1/cover200/k352036535_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7011384",
+          "loan_count": "7849"
+        }
+      },
+      {
+        "doc": {
+          "no": 56,
+          "ranking": "56",
+          "bookname": "내가 없던 어느 밤에 :이꽃님 장편소설 ",
+          "authors": "지은이: 이꽃님",
+          "publisher": "우리학교",
+          "publication_year": "2025",
+          "isbn13": "9791167553300",
+          "addition_symbol": "43810",
+          "vol": "",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/37061/57/cover200/k702030236_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7143076",
+          "loan_count": "7804"
+        }
+      },
+      {
+        "doc": {
+          "no": 57,
+          "ranking": "57",
+          "bookname": "고양이 해결사 깜냥",
+          "authors": "홍민정 동화 ;김재희 그림",
+          "publisher": "창비",
+          "publication_year": "2020",
+          "isbn13": "9788936448370",
+          "addition_symbol": "73810",
+          "vol": "5",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/31192/21/cover/8936448374_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=3020356",
+          "loan_count": "7789"
+        }
+      },
+      {
+        "doc": {
+          "no": 58,
+          "ranking": "58",
+          "bookname": "단 한 번의 삶 ",
+          "authors": "지은이: 김영하",
+          "publisher": "복복서가",
+          "publication_year": "2025",
+          "isbn13": "9791191114768",
+          "addition_symbol": "03810",
+          "vol": "",
+          "class_no": "814.62",
+          "class_nm": "문학 > 한국문학 > 수필",
+          "bookImageURL": "https://image.aladin.co.kr/product/36114/12/cover200/s602038067_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7035659",
+          "loan_count": "7773"
+        }
+      },
+      {
+        "doc": {
+          "no": 59,
+          "ranking": "59",
+          "bookname": "고양이 해결사 깜냥",
+          "authors": "홍민정 동화 ;김재희 그림",
+          "publisher": "창비",
+          "publication_year": "2020",
+          "isbn13": "9788936448134",
+          "addition_symbol": "74810",
+          "vol": "4",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/28612/9/cover/8936448137_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6378029",
+          "loan_count": "7731"
+        }
+      },
+      {
+        "doc": {
+          "no": 60,
+          "ranking": "60",
+          "bookname": "고양이 해결사 깜냥",
+          "authors": "홍민정 동화 ;김재희 그림",
+          "publisher": "창비",
+          "publication_year": "2020",
+          "isbn13": "9788936448523",
+          "addition_symbol": "73810",
+          "vol": "6",
+          "class_no": "813.7",
+          "class_nm": "문학 > 한국문학 > 소설",
+          "bookImageURL": "https://image.aladin.co.kr/product/32756/52/cover/8936448528_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6780194",
+          "loan_count": "7710"
+        }
+      }
+    ]
+  }
+}
