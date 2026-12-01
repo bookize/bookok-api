@@ -26,47 +26,52 @@ BE-1의 `service.py`가 아래 함수를 차례로 부른다. 0일차에 타입�
 **타입** (`recommendations/schemas.py`)
 
 ```python
-class Candidate(BaseModel):   # 정보나루 loanItemSrch doc 1건
+class Candidate(BaseModel):  # 정보나루 loanItemSrch doc 1건
     isbn13: str
-    title: str                # bookname
+    title: str  # bookname
     authors: str
-    vol: str | None           # 권차, 시리즈가 아니면 None
-    class_no: str | None      # KDC, 빈 값 있음
+    vol: str | None  # 권차, 시리즈가 아니면 None
+    class_no: str | None  # KDC, 빈 값 있음
     addition_symbol: str | None  # ISBN 부가기호(첫 자리 5·6·7 = 학습참고서·아동)
     loan_count: int
-    ranking: int              # 동순위 있음
+    ranking: int  # 동순위 있음
 
-class Book(BaseModel):        # 예스24 itemDetail(detail=Y) 1건 + 대출 정보
+
+class Book(BaseModel):  # 예스24 itemDetail(detail=Y) 1건 + 대출 정보
     isbn13: str
-    title: str                # title
-    author: str               # author
-    publisher: str            # publisher
-    cover_url: str            # cover (정보나루 bookImageURL은 쓰지 않음)
-    buy_url: str              # link
-    intro: str | None         # contentDetail.bookIntroduction
-    toc: str | None           # contentDetail.tableOfContents
-    pages: int | None         # pages (detail=Y에서만 옴)
-    loan_count: int           # Candidate에서 이어받음(대출순 대체용)
+    title: str  # title
+    author: str  # author
+    publisher: str  # publisher
+    cover_url: str  # cover (정보나루 bookImageURL은 쓰지 않음)
+    buy_url: str  # link
+    intro: str | None  # contentDetail.bookIntroduction
+    toc: str | None  # contentDetail.tableOfContents
+    pages: int | None  # pages (detail=Y에서만 옴)
+    loan_count: int  # Candidate에서 이어받음(대출순 대체용)
+
 
 class Pick(BaseModel):
     book: Book
-    score: float | None       # 대출순 대체면 None
+    score: float | None  # 대출순 대체면 None
+
 
 class Reason(BaseModel):
     isbn13: str
     text: str
     type: Literal["llm", "template"]
 
+
 # libraries/schemas.py (소장 조회, 담당 TBD)
-class Library(BaseModel):     # libSrchByBook lib 1건
+class Library(BaseModel):  # libSrchByBook lib 1건
     lib_code: str
-    name: str                 # libName
+    name: str  # libName
     address: str
     homepage: str | None
 
+
 class Holding(BaseModel):
     library: Library
-    loan_available: bool | None   # bookExist, 확인 실패면 None
+    loan_available: bool | None  # bookExist, 확인 실패면 None
 ```
 
 **함수**
@@ -123,7 +128,7 @@ async def find_holdings(isbn13: str, dtl_region: str, limit: int = 5) -> list[Ho
 | KDC | `class_no` | `class_no` |
 | 대출건수 | `loan_count` | `loan_count` |
 
-- **분야별 호출**: `kdc=1;8`처럼 한 번에 보낼 수도 있지만, 순위가 합쳐져 문학 같은 큰 분야가 다른 분야를 밀어낼 수 있다. 분야마다 부르고 k/분야 수만큼 모은다(`;` 인코딩 문제도 피함)
+- **분야별 호출**: `kdc=1;8`처럼 한 번에 보낼 수도 있지만, 순위가 합쳐져 문학 같은 큰 분야가 다른 분야를 밀어낼 수 있다. 분야마다 60권씩 받아 거른 뒤, 후보는 분야 수와 상관없이 총 k권(30권)으로 둔다. 분야당 k/분야 수권(나머지는 앞 분야)씩 고르고, 부족한 분야의 몫은 다른 분야의 다음 순위로 채운다. 후보를 분야 수만큼 늘리지 않는 것은 예스24 조회(초당 10회)가 응답 시간을 정하기 때문이다. 최종 3권은 분야와 상관없이 유사도로만 고른다(`;` 인코딩 문제도 피함)
 - **거르기**: 부가기호 첫 자리가 5·6(학습참고서)·7(아동)인 책은 뺀다. `addCode` 파라미터 대신 서버에서 거르는 것은 부가기호가 빈 책까지 빠지지 않게 하려고
 - **중복 제거**: (정규화한 서명, 저자)가 같으면 한 권만 남긴다. `vol`이 비거나 1인 권을 우선하고, 그다음 대출이 많은 권(CSV에서 '흔한남매' 1\~21권이 상위를 채움)
 - **소장 조회**: `libSrchByBook`에는 대출 가능 여부가 없어 `bookExist`를 따로 부른다. `hasBook`이 아니오면 그 도서관은 뺀다. `hasBook`·`loanAvailable` 값은 `Y`/`true`는 True, `N`/`false`는 False, 그 밖은 None으로 읽는다(매뉴얼에 형식 없음)
