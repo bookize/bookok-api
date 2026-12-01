@@ -105,7 +105,7 @@
 | `libraries[].name` | string | 도서관 이름 |
 | `libraries[].address` | string | 주소 |
 | `libraries[].homepage` | string(URL) \| null | 도서관 홈페이지. 클릭 target=library가 이동하는 곳 |
-| `libraries[].loanAvailable` | boolean | `baseDate` 기준 대출 가능 여부 |
+| `libraries[].loanAvailable` | boolean \| null | `baseDate` 기준 대출 가능 여부(확인 실패 시 `null`) |
 
 ## 추천 피드백
 

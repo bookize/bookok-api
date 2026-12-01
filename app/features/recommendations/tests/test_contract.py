@@ -15,8 +15,16 @@ from app.features.recommendations.service import recommend
 from app.main import app
 
 BOOKS = [
-    Book(isbn13=f"97911000000{i:02d}", title=f"책{i}", author="저자", publisher="출판사",
-         cover_url="c", buy_url="b", pages=200, loan_count=100 - i)
+    Book(
+        isbn13=f"97911000000{i:02d}",
+        title=f"책{i}",
+        author="저자",
+        publisher="출판사",
+        cover_url="c",
+        buy_url="b",
+        pages=200,
+        loan_count=100 - i,
+    )
     for i in range(5)
 ]
 REQ = RecommendRequest(age_group="30", kdc=["1", "8"], page_range="any", concern="이직 고민")
@@ -27,8 +35,16 @@ def fakes(monkeypatch):
     saved = {}
 
     async def fetch_candidates(age, kdc, k=30):
-        return [Candidate(isbn13=b.isbn13, title=b.title, authors="저자", loan_count=b.loan_count, ranking=i + 1)
-                for i, b in enumerate(BOOKS)]
+        return [
+            Candidate(
+                isbn13=b.isbn13,
+                title=b.title,
+                authors="저자",
+                loan_count=b.loan_count,
+                ranking=i + 1,
+            )
+            for i, b in enumerate(BOOKS)
+        ]
 
     async def fetch_books(cands):
         return BOOKS
@@ -37,7 +53,9 @@ def fakes(monkeypatch):
         return [Pick(book=b, score=0.9 - i / 10) for i, b in enumerate(reversed(books_))][:n]
 
     async def explain_(concern, picks):
-        return [Reason(isbn13=p.book.isbn13, text=f"{p.book.title} 이유", type="llm") for p in picks]
+        return [
+            Reason(isbn13=p.book.isbn13, text=f"{p.book.title} 이유", type="llm") for p in picks
+        ]
 
     async def save(request_id, req, picks, reasons, meta):
         saved.update(request_id=request_id, meta=meta, picks=picks)
@@ -82,17 +100,36 @@ def test_save_failure_still_returns_result(fakes, monkeypatch):
 
 
 def test_api_is_camel_case(fakes):
-    body = TestClient(app).post("/api/recommendations", json={
-        "ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "고민"}).json()
+    body = (
+        TestClient(app)
+        .post(
+            "/api/recommendations",
+            json={"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "고민"},
+        )
+        .json()
+    )
     assert set(body) == {"requestId", "concernApplied", "items", "relaxSuggestions"}
-    assert set(body["items"][0]) == {"isbn", "title", "author", "coverUrl", "pages", "reason", "reasonType", "buyUrl"}
+    assert set(body["items"][0]) == {
+        "isbn",
+        "title",
+        "author",
+        "coverUrl",
+        "pages",
+        "reason",
+        "reasonType",
+        "buyUrl",
+    }
 
 
-@pytest.mark.parametrize("payload, field", [
-    ({"ageGroup": "30s", "kdc": ["1"], "pageRange": "any", "concern": "x"}, "ageGroup"),
-    ({"ageGroup": "30", "kdc": ["1", "1"], "pageRange": "any", "concern": "x"}, "kdc"),
-    ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": ""}, "concern"),
-])
+@pytest.mark.parametrize(
+    "payload, field",
+    [
+        ({"ageGroup": "30s", "kdc": ["1"], "pageRange": "any", "concern": "x"}, "ageGroup"),
+        ({"ageGroup": "30", "kdc": ["1", "1"], "pageRange": "any", "concern": "x"}, "kdc"),
+        ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": ""}, "concern"),
+        ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "   "}, "concern"),
+    ],
+)
 def test_invalid_input_is_400(payload, field):
     res = TestClient(app).post("/api/recommendations", json=payload)
     assert res.status_code == 400
@@ -104,7 +141,37 @@ def test_upstream_failure_is_503(fakes, monkeypatch):
         raise UpstreamUnavailable("data4library")
 
     monkeypatch.setattr(candidates, "fetch_candidates", broken)
-    res = TestClient(app).post("/api/recommendations", json={
-        "ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "고민"})
+    res = TestClient(app).post(
+        "/api/recommendations",
+        json={"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "고민"},
+    )
     assert res.status_code == 503
     assert res.json() == {"error": "upstream_unavailable"}
+
+
+def test_empty_filtered_books_skips_rank_and_explain(fakes, monkeypatch):
+    async def should_not_run(*args, **kwargs):
+        raise AssertionError("rank/explain must not be called when filtered books is empty")
+
+    monkeypatch.setattr(books, "filter_pages", lambda b, r: [])
+    monkeypatch.setattr(rank, "rank", should_not_run)
+    monkeypatch.setattr(explain, "explain", should_not_run)
+
+    res = asyncio.run(recommend(REQ))
+    assert res.items == []
+    assert res.concern_applied is True
+    assert fakes["meta"].degraded == []
+    assert fakes["meta"].embedding_model is None
+    assert fakes["meta"].llm_model is None
+
+
+def test_template_reason_marks_llm_degraded(fakes, monkeypatch):
+    async def template_explain(concern, picks):
+        return [Reason(isbn13=p.book.isbn13, text="템플릿 이유", type="template") for p in picks]
+
+    monkeypatch.setattr(explain, "explain", template_explain)
+
+    res = asyncio.run(recommend(REQ))
+    assert len(res.items) == 3
+    assert fakes["meta"].degraded == ["llm"]
+    assert fakes["meta"].llm_model is None

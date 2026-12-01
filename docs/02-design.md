@@ -99,8 +99,8 @@ flowchart LR
 
 | 테이블 | 한 행 | 컬럼 |
 | --- | --- | --- |
-| `recommendation_request` | 추천 요청 | `request_id`(PK), `created_at`, `age_group`, `kdc`(text\[\], 1\~3개), `page_range`, `concern`(90일 후 null), `has_region`, `selection`(`embedding`/`loan_order`), `embedding_model`, `llm_model`, `result_count`, `latency_ms`, `degraded`(text\[\]) |
-| `recommendation_item` | 보여준 책 | PK(`request_id`, `rank`), `isbn`, `score`(유사도, 대출순이면 null), `reason`(LLM 이유는 90일 후 null), `reason_type`(`llm`/`template`) |
+| `recommendation_request` | 추천 요청 | `request_id`(PK), `created_at`, `age_group`, `kdc`(text\[\], 1\~3개), `page_range`, `concern`(90일 후 null), `selection`(`embedding`/`loan_order`), `embedding_model`, `llm_model`, `result_count`, `latency_ms`, `degraded`(text\[\]) |
+| `recommendation_item` | 보여준 책 | PK(`request_id`, `rank`), UNIQUE(`request_id`, `isbn`), `isbn`, `score`(유사도, 대출순이면 null), `reason`(LLM 이유는 90일 후 null), `reason_type`(`llm`/`template`) |
 | `recommendation_feedback` | 책 1권 피드백 | PK·FK(`request_id`, `isbn`), `vote`(`up`/`down`), `created_at` |
 | `recommendation_click` | 링크 클릭 | `click_id`(PK), FK(`request_id`, `isbn`), `target`(`buy`/`library`), `created_at` |
 

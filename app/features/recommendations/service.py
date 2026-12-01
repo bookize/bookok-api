@@ -2,6 +2,7 @@
 
 import logging
 import time
+from typing import Literal
 from uuid import uuid4
 
 from app.core.config import settings
@@ -11,6 +12,7 @@ from . import books, candidates, explain, rank, repository
 from .schemas import (
     Book,
     Pick,
+    Reason,
     RecommendItem,
     RecommendRequest,
     RecommendResponse,
@@ -32,23 +34,31 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
     request_id = uuid4()  # 저장이 실패해도 응답에 넣기 위해 먼저 만든다
     degraded: list[str] = []
 
-    cands = await candidates.fetch_candidates(req.age_group, req.kdc)
-    found = books.filter_pages(await books.fetch_books(cands), req.page_range)
+    cands = await candidates.fetch_candidates(req.age_group, [str(k) for k in req.kdc])
+    fetched = await books.fetch_books(cands)
+    found = books.filter_pages(fetched, req.page_range)
 
-    try:
-        picks = await rank.rank(req.concern, found, n=N)
-        selection = "embedding"
-    except UpstreamUnavailable:
-        picks = loan_order(found, N)
-        selection = "loan_order"
-        degraded.append("embedding")
+    if not found:
+        picks: list[Pick] = []
+        reasons: list[Reason] = []
+        selection: Literal["embedding", "loan_order"] = "embedding"
+    else:
+        try:
+            picks = await rank.rank(req.concern, found, n=N)
+            selection = "embedding"
+        except UpstreamUnavailable:
+            picks = loan_order(found, N)
+            selection = "loan_order"
+            degraded.append("embedding")
 
-    reasons = await explain.explain(req.concern, picks)
+        reasons = await explain.explain(req.concern, picks)
+        if any(r.type == "template" for r in reasons):
+            degraded.append("llm")
 
     meta = RunMeta(
         selection=selection,
-        embedding_model=settings.embedding_model if selection == "embedding" else None,
-        llm_model=settings.llm_model,
+        embedding_model=settings.embedding_model if (found and selection == "embedding") else None,
+        llm_model=settings.llm_model if any(r.type == "llm" for r in reasons) else None,
         latency_ms=int((time.monotonic() - started) * 1000),
         degraded=degraded,
     )

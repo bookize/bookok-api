@@ -26,47 +26,52 @@ BE-1의 `service.py`가 아래 함수를 차례로 부른다. 0일차에 타입�
 **타입** (`recommendations/schemas.py`)
 
 ```python
-class Candidate(BaseModel):   # 정보나루 loanItemSrch doc 1건
+class Candidate(BaseModel):  # 정보나루 loanItemSrch doc 1건
     isbn13: str
-    title: str                # bookname
+    title: str  # bookname
     authors: str
-    vol: str | None           # 권차, 시리즈가 아니면 None
-    class_no: str | None      # KDC, 빈 값 있음
+    vol: str | None  # 권차, 시리즈가 아니면 None
+    class_no: str | None  # KDC, 빈 값 있음
     addition_symbol: str | None  # ISBN 부가기호(첫 자리 5·6·7 = 학습참고서·아동)
     loan_count: int
-    ranking: int              # 동순위 있음
+    ranking: int  # 동순위 있음
 
-class Book(BaseModel):        # 예스24 itemDetail(detail=Y) 1건 + 대출 정보
+
+class Book(BaseModel):  # 예스24 itemDetail(detail=Y) 1건 + 대출 정보
     isbn13: str
-    title: str                # title
-    author: str               # author
-    publisher: str            # publisher
-    cover_url: str            # cover (정보나루 bookImageURL은 쓰지 않음)
-    buy_url: str              # link
-    intro: str | None         # contentDetail.bookIntroduction
-    toc: str | None           # contentDetail.tableOfContents
-    pages: int | None         # pages (detail=Y에서만 옴)
-    loan_count: int           # Candidate에서 이어받음(대출순 대체용)
+    title: str  # title
+    author: str  # author
+    publisher: str  # publisher
+    cover_url: str  # cover (정보나루 bookImageURL은 쓰지 않음)
+    buy_url: str  # link
+    intro: str | None  # contentDetail.bookIntroduction
+    toc: str | None  # contentDetail.tableOfContents
+    pages: int | None  # pages (detail=Y에서만 옴)
+    loan_count: int  # Candidate에서 이어받음(대출순 대체용)
+
 
 class Pick(BaseModel):
     book: Book
-    score: float | None       # 대출순 대체면 None
+    score: float | None  # 대출순 대체면 None
+
 
 class Reason(BaseModel):
     isbn13: str
     text: str
     type: Literal["llm", "template"]
 
+
 # libraries/schemas.py (소장 조회, 담당 TBD)
-class Library(BaseModel):     # libSrchByBook lib 1건
+class Library(BaseModel):  # libSrchByBook lib 1건
     lib_code: str
-    name: str                 # libName
+    name: str  # libName
     address: str
     homepage: str | None
 
+
 class Holding(BaseModel):
     library: Library
-    loan_available: bool | None   # bookExist, 확인 실패면 None
+    loan_available: bool | None  # bookExist, 확인 실패면 None
 ```
 
 **함수**

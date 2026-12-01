@@ -3,10 +3,10 @@
 필드나 시그니처를 바꾸려면 BE 3명이 합의한다(docs/05-roles.md).
 """
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app.core.schema import CamelModel
 
@@ -16,6 +16,7 @@ PageRange = Literal["0-200", "201-350", "351+", "any"]
 
 
 # ---- 내부 타입 (단계 함수 사이의 계약) ----
+
 
 class Candidate(BaseModel):
     """정보나루 loanItemSrch doc 1건."""
@@ -68,11 +69,14 @@ class RunMeta(BaseModel):
 
 # ---- API 스키마 (docs/03-api-spec.md) ----
 
+
 class RecommendRequest(CamelModel):
     age_group: AgeGroup
     kdc: list[Kdc] = Field(min_length=1, max_length=3)
     page_range: PageRange
-    concern: str = Field(min_length=1)  # 길이 상한은 팀 결정
+    concern: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1)
+    ]  # 길이 상한은 팀 결정
 
     @field_validator("kdc")
     @classmethod
