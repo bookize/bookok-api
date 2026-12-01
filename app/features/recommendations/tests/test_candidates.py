@@ -1,7 +1,9 @@
 """fetch_candidates: 분야별 배분·부족분 채우기, 아동·학습참고서 제외, 시리즈 중복 제거, 동순위."""
 
 import asyncio
+import json
 from itertools import count
+from pathlib import Path
 
 import pytest
 
@@ -166,3 +168,50 @@ def test_upstream_failure_propagates(monkeypatch):
     monkeypatch.setattr(data4library, "call", broken)
     with pytest.raises(UpstreamUnavailable):
         run(["1"])
+
+
+# ---- 실제 응답(fixtures/) 기반 ----
+
+FIXTURES = Path(data4library.__file__).parent / "fixtures"
+
+
+def load(name: str) -> dict:
+    return json.loads((FIXTURES / name).read_text())
+
+
+@pytest.fixture
+def real_api(monkeypatch):
+    by_kdc = {
+        "1": load("loanItemSrch_age30_kdc1.json"),  # 60권 중 아동 23권
+        "8": load("loanItemSrch_age40_kdc8.json"),  # 흔한남매 시리즈 등 아동 40권
+    }
+
+    async def fake_call(endpoint, params):
+        return by_kdc[params["kdc"]]
+
+    monkeypatch.setattr(data4library, "call", fake_call)
+
+
+def test_real_response_two_fields(real_api):
+    result = run(["1", "8"])
+    assert len(result) == 30
+    assert len({c.isbn13 for c in result}) == 30
+    assert not any(c.addition_symbol and c.addition_symbol[0] in "567" for c in result)
+    assert all(c.isbn13 and isinstance(c.loan_count, int) for c in result)
+    keys = [candidates._series_key(c) for c in result]
+    assert len(set(keys)) == len(keys)
+    assert sum(c.class_no is not None and c.class_no.startswith("1") for c in result) == 15
+
+
+def test_real_response_drops_children_series(real_api):
+    result = run(["8"], k=60)
+    assert not any("흔한남매" in c.title for c in result)
+    assert len(result) < 60  # 아동·중복을 빼면 60권이 안 남는다
+
+
+def test_real_empty_response_has_no_docs_key(monkeypatch):
+    async def fake_call(endpoint, params):
+        return load("loanItemSrch_empty.json")
+
+    monkeypatch.setattr(data4library, "call", fake_call)
+    assert run(["1"]) == []
