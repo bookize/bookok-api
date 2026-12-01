@@ -32,6 +32,9 @@ def test_fixture_books_match_book_schema():
     assert len({b.isbn13 for b in books}) == 30
     assert any(b.intro is None for b in books)
     assert any(b.pages is None for b in books)
+    assert any("<br" in (b.intro or "") or "&lt;" in (b.intro or "") for b in books)
+    assert any(" 저" in b.author for b in books)
+    assert all(b.cover_url.startswith("https://image.yes24.com/goods/") for b in books)
 
 
 def test_dry_run_end_to_end_and_scoring(tmp_path):
@@ -51,6 +54,11 @@ def test_dry_run_end_to_end_and_scoring(tmp_path):
     assert summary["total_picks"] == 75
     assert summary["ungrounded_count"] == 0
     assert summary["llm_count"] == 75
+    for case in result["cases"]:
+        for pick in case["picks"]:
+            assert not any(
+                marker in pick["reason"] for marker in ("<br", "<b>", "<p>", "&nbsp;", "&lt;")
+            )
 
     report = score.format_markdown_report(result, summary)
     assert "추천 평가 세트 실행 결과" in report
