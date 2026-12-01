@@ -12,5 +12,9 @@ async def save_recommendation(
     reasons: list[Reason],
     meta: RunMeta,
 ) -> None:
-    """요청 1행과 책 행을 한 트랜잭션으로 쓴다. 실패하면 예외(service가 로그만 남김)."""
+    """요청 1행과 책 행을 한 트랜잭션으로 쓴다. 실패하면 예외(service가 로그만 남김).
+
+    SQLAlchemy 비동기 엔진은 create_async_engine(..., hide_parameters=True)로 생성해
+    DB 예외 메시지/로그에 바인딩 파라미터(concern 원문)가 노출되지 않게 한다.
+    """
     raise NotImplementedError

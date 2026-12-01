@@ -9,7 +9,7 @@
 - 타입 체크: `uv run pyright`
 - 테스트: `uv run pytest` (기능 하나만: `uv run pytest app/features/recommendations`)
 - 실행: `uv run uvicorn app.main:app --reload`
-- OpenAPI 재생성: `uv run python -m app.openapi_export > openapi.json` (API 스키마를 바꾸면 필수, 테스트가 확인)
+- OpenAPI 재생성: `uv run python -m app.openapi_export` (API 스키마를 바꾸면 필수, 테스트가 확인)
 
 ## 구조와 의존 규칙
 
@@ -27,7 +27,7 @@
 
 ## 하지 말 것
 
-- 고민 원문(`concern`)을 로그에 남기지 않는다
+- 고민 원문(`concern`)을 로그에 남기지 않는다 (DB 엔진은 `hide_parameters=True` 사용)
 - 예스24 데이터(제목·소개·목차·표지)와 임베딩 벡터를 DB에 저장하지 않는다(약관)
 - 정보나루 `bookImageURL`을 쓰지 않는다(영리·AI 이용 금지)
 - `openapi.json`을 손으로 고치지 않는다

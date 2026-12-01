@@ -60,7 +60,7 @@ class Reason(BaseModel):
 class RunMeta(BaseModel):
     """recommendation_request 행에 남기는 실행 정보."""
 
-    selection: Literal["embedding", "loan_order"]
+    selection: Literal["embedding", "loan_order"] | None
     embedding_model: str | None = None
     llm_model: str | None = None
     latency_ms: int

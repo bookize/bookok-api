@@ -58,7 +58,7 @@ def fakes(monkeypatch):
         ]
 
     async def save(request_id, req, picks, reasons, meta):
-        saved.update(request_id=request_id, meta=meta, picks=picks)
+        saved.update(request_id=request_id, meta=meta, picks=picks, reasons=reasons)
 
     monkeypatch.setattr(candidates, "fetch_candidates", fetch_candidates)
     monkeypatch.setattr(books, "fetch_books", fetch_books)
@@ -160,6 +160,7 @@ def test_empty_filtered_books_skips_rank_and_explain(fakes, monkeypatch):
     res = asyncio.run(recommend(REQ))
     assert res.items == []
     assert res.concern_applied is True
+    assert fakes["meta"].selection is None
     assert fakes["meta"].degraded == []
     assert fakes["meta"].embedding_model is None
     assert fakes["meta"].llm_model is None
@@ -175,3 +176,41 @@ def test_template_reason_marks_llm_degraded(fakes, monkeypatch):
     assert len(res.items) == 3
     assert fakes["meta"].degraded == ["llm"]
     assert fakes["meta"].llm_model is None
+
+
+def test_malformed_json_returns_400_with_null_field():
+    res = TestClient(app).post(
+        "/api/recommendations",
+        content=b"{invalid json",
+        headers={"Content-Type": "application/json"},
+    )
+    assert res.status_code == 400
+    assert res.json() == {"error": "invalid_input", "field": None}
+
+
+def test_missing_reason_falls_back_to_template_for_both_db_and_response(fakes, monkeypatch):
+    async def partial_explain(concern, picks):
+        return [Reason(isbn13=picks[0].book.isbn13, text="첫 책 이유", type="llm")]
+
+    monkeypatch.setattr(explain, "explain", partial_explain)
+
+    res = asyncio.run(recommend(REQ))
+    assert len(res.items) == 3
+    assert res.items[0].reason_type == "llm"
+    assert res.items[1].reason_type == "template"
+    assert res.items[2].reason_type == "template"
+    assert [r.type for r in fakes["reasons"]] == ["llm", "template", "template"]
+    assert fakes["meta"].degraded == ["llm"]
+
+
+def test_save_failure_does_not_log_concern(fakes, monkeypatch, caplog):
+    async def broken(*args):
+        raise RuntimeError("[parameters: ('이직 고민 비밀 원문')]")
+
+    monkeypatch.setattr(repository, "save_recommendation", broken)
+    with caplog.at_level("ERROR"):
+        res = asyncio.run(recommend(REQ))
+
+    assert len(res.items) == 3
+    assert "이직 고민" not in caplog.text
+    assert "RuntimeError" in caplog.text

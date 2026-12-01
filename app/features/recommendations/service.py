@@ -20,6 +20,7 @@ from .schemas import (
 )
 
 N = 3
+FALLBACK_REASON = "선택한 조건에 맞는 인기 대출 도서입니다."
 log = logging.getLogger(__name__)
 
 
@@ -41,7 +42,7 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
     if not found:
         picks: list[Pick] = []
         reasons: list[Reason] = []
-        selection: Literal["embedding", "loan_order"] = "embedding"
+        selection: Literal["embedding", "loan_order"] | None = None
     else:
         try:
             picks = await rank.rank(req.concern, found, n=N)
@@ -51,7 +52,13 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
             selection = "loan_order"
             degraded.append("embedding")
 
-        reasons = await explain.explain(req.concern, picks)
+        raw_reasons = await explain.explain(req.concern, picks)
+        by_isbn = {r.isbn13: r for r in raw_reasons}
+        reasons = [
+            by_isbn.get(p.book.isbn13)
+            or Reason(isbn13=p.book.isbn13, text=FALLBACK_REASON, type="template")
+            for p in picks
+        ]
         if any(r.type == "template" for r in reasons):
             degraded.append("llm")
 
@@ -64,11 +71,13 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
     )
     try:
         await repository.save_recommendation(request_id, req, picks, reasons, meta)
-    except Exception:
-        # 추천은 돌려주고, 이 요청의 피드백·클릭만 404가 된다
-        log.exception("save_recommendation failed request_id=%s", request_id)
+    except Exception as exc:
+        # 추천은 돌려주고, 이 요청의 피드백·클릭만 404가 된다.
+        # DB 예외에 파라미터(concern 원문)가 포함될 수 있어 예외 타입만 남긴다.
+        log.error(
+            "save_recommendation failed request_id=%s error=%s", request_id, type(exc).__name__
+        )
 
-    by_isbn = {r.isbn13: r for r in reasons}
     items = [
         RecommendItem(
             isbn=p.book.isbn13,
@@ -76,15 +85,15 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
             author=p.book.author,
             cover_url=p.book.cover_url,
             pages=p.book.pages,
-            reason=by_isbn[p.book.isbn13].text,
-            reason_type=by_isbn[p.book.isbn13].type,
+            reason=r.text,
+            reason_type=r.type,
             buy_url=p.book.buy_url,
         )
-        for p in picks
+        for p, r in zip(picks, reasons, strict=True)
     ]
     # relax_suggestions(결과 N권 미만일 때 조건 완화 제안)는 아직 없음: API 명세 참고
     return RecommendResponse(
         request_id=request_id,
-        concern_applied=selection == "embedding",
+        concern_applied=selection != "loan_order",
         items=items,
     )
