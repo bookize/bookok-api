@@ -134,6 +134,19 @@ def test_verify_reason_allows_grounded_numbers_and_entities():
     assert verify_reason(reason, "MBTI 관련 진로를 3년째 고민 중입니다", pick.book) is True
 
 
+def test_verify_reason_supports_escaped_korean_title_and_yes24_author_format():
+    pick = _make_pick(
+        0,
+        title="나미야 잡화점의 기적",
+        author="히가시노 게이고 저 / 양윤옥 역",
+        intro="손원평 작가의 &lt;아몬드&gt;와 함께 많이 언급되는 따뜻한&nbsp;장편소설입니다.",
+    )
+    reason = (
+        "히가시노 게이고 작가의 서사와 『아몬드』와 나란히 언급되는 따뜻한 온기가 위로를 줍니다."
+    )
+    assert verify_reason(reason, "지친 마음에 위로가 필요해요", pick.book) is True
+
+
 def test_explain_never_raises_when_llm_fails(monkeypatch):
     picks = [_make_pick(0), _make_pick(1)]
 

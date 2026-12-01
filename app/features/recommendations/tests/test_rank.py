@@ -135,6 +135,32 @@ def test_rank_keeps_books_without_intro_and_truncates_html_inputs(monkeypatch):
     assert "나" * 300 not in captured_texts[2]  # 제목·소개 포함 총 1000자 제한 적용
 
 
+def test_rank_preserves_korean_angle_bracket_book_titles(monkeypatch):
+    books = [
+        _make_book(
+            0,
+            title="아몬드",
+            intro="소설 &lt;아몬드&gt;와&nbsp;<밝은밤>을 잇는<br/><b>따뜻한</b> 성장 서사입니다.",
+            toc="1장&nbsp;&lt;아몬드&gt; 이야기",
+        )
+    ]
+    captured_texts: list[str] = []
+
+    async def fake_embed(texts: list[str], **kwargs):
+        captured_texts.extend(texts)
+        return [[1.0, 0.0], [0.9, 0.1]]
+
+    monkeypatch.setattr(llm_client, "embed", fake_embed)
+
+    picks = asyncio.run(rank_module.rank("성장 소설", books, n=1))
+    assert len(picks) == 1
+    assert "<아몬드>" in captured_texts[1]
+    assert "<밝은밤>" in captured_texts[1]
+    assert "<br" not in captured_texts[1]
+    assert "<b>" not in captured_texts[1]
+    assert "&nbsp;" not in captured_texts[1]
+
+
 def test_rank_defends_against_zero_vectors_and_propagates_errors(monkeypatch):
     books = [_make_book(0), _make_book(1)]
 
