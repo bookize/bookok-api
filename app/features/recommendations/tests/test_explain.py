@@ -110,6 +110,11 @@ def test_explain_falls_back_to_template_only_for_missing_or_invalid_books(monkey
         "노벨문학상 수상 작가의 깊이 있는 통찰을 만날 수 있습니다.",
         "오랜 기간 사랑받아 온 대표 스테디셀러로 입문자에게 알맞습니다.",
         "김철수 교수가 강조한 마음 관리 방법을 쉽게 풀어낸 책입니다.",
+        "박철수 저자가 들려주는 직장 내 고민 해결 방법을 담았습니다.",
+        "'해리포터'는 마음을 따뜻하게 해주는 직장 스트레스 해소 책입니다.",
+        "<해리포터>처럼 깊은 여운을 남기며 일상을 돌아보게 합니다.",
+        "이 책은 운동법을 소개하지만, 재정 관리와는 관련이 적어 추천하지 않습니다.",
+        "이 책은 집중력 회복을 다루지만, 수면 관리에 직접적인 도움을 주지는 않습니다.",
         "짧아서 탈락",
         "가" * 181,
     ],
@@ -203,3 +208,58 @@ def test_explain_does_not_log_concern(monkeypatch, caplog):
 
     assert secret_concern not in caplog.text
     assert explain_module.TEMPLATE_REASON == TEMPLATE_REASON
+
+
+def test_verify_reason_allows_common_non_person_modifiers():
+    pick = _make_pick(0)
+    for good_reason in (
+        "정신과 전문의 시선처럼 직장 내 마음의 거리를 차분히 다룹니다.",
+        "고대 철학자 사유를 떠올리게 하듯 커리어 전환의 기준을 짚습니다.",
+        "따뜻한 작가 문체로 직장 내 관계에서 지친 마음을 다독여 줍니다.",
+    ):
+        assert verify_reason(good_reason, "직장 내 관계와 이직이 고민입니다", pick.book) is True
+
+
+def test_explain_handles_mixed_score_none_and_malformed_llm_payloads(monkeypatch):
+    picks = [_make_pick(0, score=0.9), _make_pick(1, score=None), _make_pick(2, score=0.7)]
+    captured_prompts: list[str] = []
+
+    async def fake_chat_json(sys_prompt: str, user_prompt: str, **kwargs):
+        captured_prompts.append(user_prompt)
+        return {
+            "reasons": [
+                {
+                    "isbn13": picks[0].book.isbn13,
+                    "reason": "첫 번째 책의 커리어 전환 가이드가 이직 고민에 도움이 됩니다.",
+                },
+                {
+                    "isbn13": picks[0].book.isbn13,  # 중복 ISBN (무시되어야 함)
+                    "reason": "중복 항목으로 무시되는 문장입니다. 무시되어야 합니다.",
+                },
+                {"isbn13": "9799999999999", "reason": "목록에 없는 ISBN입니다."},
+                "invalid-item",
+                {
+                    "isbn13": picks[2].book.isbn13,
+                    "reason": "세 번째 책이 흔들리는 마음을 정리하는 데 길잡이가 됩니다.",
+                },
+            ]
+        }
+
+    monkeypatch.setattr(llm_client, "chat_json", fake_chat_json)
+
+    reasons = asyncio.run(explain("이직 고민", picks))
+    assert len(captured_prompts) == 1
+    assert picks[1].book.isbn13 not in captured_prompts[0]
+    assert [(r.isbn13, r.type) for r in reasons] == [
+        (picks[0].book.isbn13, "llm"),
+        (picks[1].book.isbn13, "template"),
+        (picks[2].book.isbn13, "llm"),
+    ]
+    assert reasons[0].text == "첫 번째 책의 커리어 전환 가이드가 이직 고민에 도움이 됩니다."
+
+    async def non_list_reasons(*args, **kwargs):
+        return {"reasons": "not-a-list"}
+
+    monkeypatch.setattr(llm_client, "chat_json", non_list_reasons)
+    fallback_reasons = asyncio.run(explain("이직 고민", picks))
+    assert all(r.type == "template" for r in fallback_reasons)

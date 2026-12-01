@@ -18,8 +18,8 @@ log = logging.getLogger(__name__)
 
 _NUMBER_RE = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
 _QUOTED_RE = re.compile(
-    r"『([^』]+)』|《([^》]+)》|「([^」]+)」|〈([^〉]+)〉|\"([^\"]+)\""
-    r"|(?:^|(?<=[\s(\[]))'([^'\n]{2,})'(?=$|[\s.,!?;:)\]])"
+    r"『([^』]+)』|《([^》]+)》|「([^」]+)」|〈([^〉]+)〉|<([^<>]{2,})>|\"([^\"]+)\""
+    r"|(?:^|(?<=[\s(\[]))'([^'\n]{2,})'(?=$|[\s.,!?;:)\]'\"은는이가을를의에와과도만처로])"
 )
 _ENGLISH_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9.+&'-]{1,}")
 _ORG_AWARD_RE = re.compile(
@@ -27,8 +27,15 @@ _ORG_AWARD_RE = re.compile(
     r"(?=$|[\s.,!?;:'\"」』》〉에의로와과을를은는이가도만])"
 )
 _PERSON_TITLE_RE = re.compile(
-    r"([가-힣]{2,4})\s+(?:교수|박사|작가|철학자|심리학자|전문의|대표|회장|대통령)"
+    r"([가-힣]{2,4})\s+(?:저자|교수|박사|작가|철학자|심리학자|전문의|대표|회장|대통령)"
     r"(?=$|[\s.,!?;:에의로와과을를은는이가도만])"
+)
+_DISMISSIVE_PHRASES = (
+    "추천하지 않",
+    "관련이 적",
+    "관련이 없",
+    "직접적인 도움을 주지",
+    "도움이 되지 않",
 )
 _HALLUCINATION_KEYWORDS = (
     "노벨문학상",
@@ -63,6 +70,23 @@ _NON_PERSON_MODIFIERS = {
     "공동",
     "원작",
     "현역",
+    "고대",
+    "근대",
+    "현대",
+    "중세",
+    "동양",
+    "서양",
+    "정신과",
+    "신경과",
+    "소아과",
+    "내과",
+    "외과",
+    "베테랑",
+    "중견",
+    "초보",
+    "선배",
+    "후배",
+    "원로",
 }
 
 _SYSTEM_PROMPT = (
@@ -72,8 +96,11 @@ _SYSTEM_PROMPT = (
     "근거해 각 책의 추천 이유를 작성합니다.\n"
     "2. 제공되지 않은 인물, 기관, 대학, 지명, 다른 작품명, 수상 이력, 판매량, 숫자, "
     "연령대(예: 20대, 30대), 통계를 절대 지어내지 마세요.\n"
-    "3. 문체는 정중한 합니다체 1~2문장, 공백 포함 60~140자 분량으로 작성합니다.\n"
-    "4. 책마다 제공된 `isbn13`을 정확히 그대로 반환하세요."
+    "3. '추천하지 않습니다', '관련이 적습니다', '도움이 되지 않습니다' 같은 "
+    "부정·거절 표현을 쓰지 말고, 제공된 책 정보 중 고민과 이어지는 관점을 "
+    "중립적이고 정중하게 서술하세요.\n"
+    "4. 문체는 정중한 합니다체 1~2문장, 공백 포함 60~140자 분량으로 작성합니다.\n"
+    "5. 책마다 제공된 `isbn13`을 정확히 그대로 반환하세요."
 )
 
 _REASONS_JSON_SCHEMA: dict[str, Any] = {
@@ -121,6 +148,9 @@ def verify_reason(reason: str, concern: str, book: Book) -> bool:
     if not (MIN_REASON_CHARS <= len(cleaned) <= MAX_REASON_CHARS):
         return False
 
+    if any(phrase in cleaned for phrase in _DISMISSIVE_PHRASES):
+        return False
+
     source_text = _build_source_text(concern, book)
     source_lower = source_text.lower()
     source_compact = re.sub(r"\s+", "", source_lower)
@@ -156,7 +186,11 @@ def verify_reason(reason: str, concern: str, book: Book) -> bool:
 
     for match in _PERSON_TITLE_RE.finditer(cleaned):
         name = match.group(1)
-        if name not in _NON_PERSON_MODIFIERS and name not in source_compact:
+        if (
+            name not in _NON_PERSON_MODIFIERS
+            and not name.endswith(("한", "적", "과", "의"))
+            and name not in source_compact
+        ):
             return False
 
     return True
