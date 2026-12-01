@@ -1,6 +1,8 @@
 """call(): 파라미터 부착, 재시도 범위, 실패 시 예외."""
 
 import asyncio
+import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -94,3 +96,25 @@ def test_missing_key_raises(monkeypatch):
     monkeypatch.setattr(settings, "data4library_key", None)
     with pytest.raises(UpstreamUnavailable):
         run()
+
+
+FIXTURES = Path(client.__file__).parent / "fixtures"
+
+
+@pytest.mark.parametrize("name", ["error_auth.json", "error_region.json", "error_isbn.json"])
+def test_real_error_bodies_raise_without_retry(transport, name):
+    """실제 오류 응답: HTTP 200 + {"response": {"errCode", "error"}}."""
+    body = json.loads((FIXTURES / name).read_text())
+    calls = transport(lambda req, n: httpx.Response(200, json=body))
+    with pytest.raises(UpstreamUnavailable):
+        run()
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "name", ["loanItemSrch_age30_kdc1.json", "libSrchByBook.json", "bookExist.json"]
+)
+def test_real_ok_bodies_pass(transport, name):
+    body = json.loads((FIXTURES / name).read_text())
+    transport(lambda req, n: httpx.Response(200, json=body))
+    assert run() == body

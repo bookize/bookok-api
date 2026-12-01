@@ -1,7 +1,7 @@
 """정보나루 Open API 클라이언트 (BE-1). 호출 규칙은 docs/05-roles.md.
 
-응답 감싸개({"response": {...}})와 오류 형식({"response": {"error": "..."}})은
-매뉴얼에 없어 아직 가정이다. 실제 응답을 fixtures/에 받으면 _check_body를 맞춘다.
+응답은 {"response": {...}}로 감싸 오고, 오류도 HTTP 200에
+{"response": {"errCode": "...", "error": "..."}}로 온다(실제 샘플은 fixtures/).
 """
 
 import httpx
@@ -9,8 +9,8 @@ import httpx
 from app.core.config import settings
 from app.core.errors import UpstreamUnavailable
 
-# 매뉴얼의 기본 URL은 http://. HTTPS 지원은 키 승인 후 확인한다(docs/05-roles.md '미확인').
-BASE_URL = "http://data4library.kr/api"
+# 매뉴얼에는 http://로 적혀 있지만 HTTPS도 된다(authKey를 평문으로 보내지 않기 위해).
+BASE_URL = "https://data4library.kr/api"
 TIMEOUT_SECONDS = 3.0
 SOURCE = "data4library"
 
@@ -58,7 +58,7 @@ async def _get_with_retry(client: httpx.AsyncClient, endpoint: str, query: dict)
 
 
 def _check_body(endpoint: str, body: object) -> None:
-    """HTTP 200이어도 본문이 오류인 경우를 거른다(형식은 가정, 실제 응답으로 확인 필요)."""
+    """HTTP 200이어도 본문이 오류인 경우를 거른다(errCode·error, fixtures/error_*.json)."""
     if not isinstance(body, dict) or not isinstance(body.get("response"), dict):
         raise UpstreamUnavailable(SOURCE, f"{endpoint} unexpected body")
     if body["response"].get("error"):
