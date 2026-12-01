@@ -10,19 +10,17 @@ INTRO_MAX_CHARS = 700
 TOC_MAX_CHARS = 300
 BOOK_EMBED_MAX_CHARS = 1000
 
-_BLOCK_TAG_RE = re.compile(r"</?(?:br|p|div|li|ul|ol|h[1-6]|tr|td|th)\b[^>]*>", re.IGNORECASE)
-_ANY_TAG_RE = re.compile(r"</?[a-zA-Z][^>]*>")
+_HTML_TAG_RE = re.compile(r"</?[a-zA-Z][^>]*>")
 _WHITESPACE_RE = re.compile(r"\s+")
 
 
 def clean_text(text: str | None) -> str:
-    """HTML 태그를 제거하고 엔티티를 복원한 뒤 연속 공백을 하나로 줄인다."""
+    """HTML 엔티티를 복원하고 HTML 태그를 제거한 뒤 연속 공백을 하나로 줄인다."""
     if not text:
         return ""
-    without_blocks = _BLOCK_TAG_RE.sub(" ", text)
-    without_tags = _ANY_TAG_RE.sub(" ", without_blocks)
-    unescaped = html.unescape(without_tags)
-    return _WHITESPACE_RE.sub(" ", unescaped).strip()
+    unescaped = html.unescape(text)
+    without_tags = _HTML_TAG_RE.sub(" ", unescaped)
+    return _WHITESPACE_RE.sub(" ", without_tags).strip()
 
 
 def truncate(text: str, limit: int) -> str:

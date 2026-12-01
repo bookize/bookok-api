@@ -202,3 +202,52 @@ def test_rank_does_not_log_concern(monkeypatch, caplog):
             asyncio.run(rank_module.rank(secret_concern, books, n=1))
 
     assert secret_concern not in caplog.text
+
+
+def test_clean_text_strips_escaped_html_tags_while_keeping_korean_titles():
+    from app.features.recommendations._text import clean_text
+
+    assert clean_text("&lt;b&gt;제목&lt;/b&gt;&lt;br/&gt;&lt;아몬드&gt;") == "제목 <아몬드>"
+
+
+def test_rank_handles_non_positive_n_and_invalid_book_vectors(monkeypatch):
+    books = [_make_book(0), _make_book(1), _make_book(2)]
+    called = 0
+
+    async def should_not_call(texts: list[str], **kwargs):
+        nonlocal called
+        called += 1
+        return []
+
+    monkeypatch.setattr(llm_client, "embed", should_not_call)
+    assert asyncio.run(rank_module.rank("고민", books, n=0)) == []
+    assert asyncio.run(rank_module.rank("고민", books, n=-1)) == []
+    assert called == 0
+
+    async def mixed_invalid_embed(texts: list[str], **kwargs):
+        return [
+            [1.0, 0.0],
+            [float("nan"), 0.0],  # book 0: NaN
+            [1.0, 0.0, 0.0],  # book 1: 차원 불일치
+            [0.6, 0.8],  # book 2: 정상
+        ]
+
+    monkeypatch.setattr(llm_client, "embed", mixed_invalid_embed)
+    picks = asyncio.run(rank_module.rank("고민", books, n=3))
+    assert picks[0].book.isbn13 == books[2].isbn13
+    assert picks[0].score == pytest.approx(0.6)
+    assert picks[1].score == -1.0
+    assert picks[2].score == -1.0
+
+    async def all_invalid_embed(texts: list[str], **kwargs):
+        return [
+            [1.0, 0.0],
+            [0.0, 0.0],
+            [float("inf"), 1.0],
+            [1.0],
+        ]
+
+    monkeypatch.setattr(llm_client, "embed", all_invalid_embed)
+    with pytest.raises(UpstreamUnavailable) as exc_info:
+        asyncio.run(rank_module.rank("고민", books, n=3))
+    assert exc_info.value.source == "embedding"

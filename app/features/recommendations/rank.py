@@ -9,14 +9,15 @@ from ._text import CONCERN_MAX_CHARS, clean_text, format_book_for_embedding, tru
 from .schemas import Book, Pick
 
 
-def _cosine_similarity(query: np.ndarray, query_norm: float, raw_vec: list[float]) -> float:
+def _cosine_similarity(query_unit: np.ndarray, raw_vec: list[float]) -> float | None:
     vec = np.asarray(raw_vec, dtype=np.float64)
-    if vec.shape != query.shape or not np.all(np.isfinite(vec)):
-        return -1.0
+    if vec.shape != query_unit.shape or not np.all(np.isfinite(vec)):
+        return None
     vec_norm = float(np.linalg.norm(vec))
     if not np.isfinite(vec_norm) or vec_norm <= 0.0:
-        return -1.0
-    return float(np.clip(np.dot(query, vec) / (query_norm * vec_norm), -1.0, 1.0))
+        return None
+    vec_unit = vec / vec_norm
+    return float(np.clip(np.dot(query_unit, vec_unit), -1.0, 1.0))
 
 
 async def rank(concern: str, books: list[Book], n: int = 3) -> list[Pick]:
@@ -42,10 +43,15 @@ async def rank(concern: str, books: list[Book], n: int = 3) -> list[Pick]:
     query_norm = float(np.linalg.norm(query))
     if not np.isfinite(query_norm) or query_norm <= 0.0:
         raise UpstreamUnavailable("embedding", "invalid_query_vector")
+    query_unit = query / query_norm
+
+    raw_scores = [_cosine_similarity(query_unit, vectors[idx + 1]) for idx in range(len(books))]
+    if all(score is None for score in raw_scores):
+        raise UpstreamUnavailable("embedding", "invalid_book_vectors")
 
     scored = [
-        (_cosine_similarity(query, query_norm, vectors[idx + 1]), idx, book)
-        for idx, book in enumerate(books)
+        (-1.0 if score is None else score, idx, book)
+        for idx, (book, score) in enumerate(zip(books, raw_scores, strict=True))
     ]
     scored.sort(key=lambda item: (-item[0], -item[2].loan_count, item[1]))
     return [Pick(book=book, score=score) for score, _, book in scored[:n]]
