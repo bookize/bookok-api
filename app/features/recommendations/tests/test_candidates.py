@@ -1,0 +1,168 @@
+"""fetch_candidates: 분야별 배분·부족분 채우기, 아동·학습참고서 제외, 시리즈 중복 제거, 동순위."""
+
+import asyncio
+from itertools import count
+
+import pytest
+
+from app.core.errors import UpstreamUnavailable
+from app.features.recommendations import candidates
+from app.integrations.data4library import client as data4library
+
+_isbn = count(1)
+
+
+def doc(**kw) -> dict:
+    """loanItemSrch doc 1건(정보나루는 숫자도 문자열로 준다고 가정)."""
+    n = next(_isbn)
+    base = {
+        "ranking": str(n),
+        "bookname": f"책{n}",
+        "authors": f"저자{n}",
+        "vol": "",
+        "isbn13": f"979110000{n:04d}",
+        "addition_symbol": "03810",
+        "class_no": "813.7",
+        "loan_count": str(1000 - n),
+    }
+    base.update({key: str(v) for key, v in kw.items()})
+    return {"doc": base}
+
+
+def body(docs: list[dict]) -> dict:
+    return {"response": {"resultNum": len(docs), "docs": docs}}
+
+
+@pytest.fixture
+def api(monkeypatch):
+    """kdc → docs 로 응답을 정하고, 호출 파라미터를 기록한다."""
+    calls: list[tuple[str, dict]] = []
+
+    def install(by_kdc: dict[str, list[dict]]):
+        async def fake_call(endpoint, params):
+            calls.append((endpoint, params))
+            return body(by_kdc[params["kdc"]])
+
+        monkeypatch.setattr(data4library, "call", fake_call)
+        return calls
+
+    return install
+
+
+def run(kdc, k=30, age="30"):
+    return asyncio.run(candidates.fetch_candidates(age, kdc, k))
+
+
+def test_calls_loan_item_srch_once_per_field(api):
+    calls = api({"1": [doc()], "8": [doc()]})
+    run(["1", "8"])
+    assert [c[0] for c in calls] == ["loanItemSrch", "loanItemSrch"]
+    assert [c[1]["kdc"] for c in calls] == ["1", "8"]
+    for _, params in calls:
+        assert params["age"] == "30"
+        assert params["pageSize"] == 60
+        assert len(params["startDt"]) == 10  # yyyy-mm-dd
+
+
+def test_total_is_k_regardless_of_field_count(api):
+    api({code: [doc() for _ in range(60)] for code in "189"})
+    assert len(run(["1"])) == 30
+    assert len(run(["1", "8"])) == 30
+    assert len(run(["1", "8", "9"])) == 30
+
+
+def test_quota_split_remainder_goes_to_front_fields(api):
+    by_kdc = {code: [doc(class_no=code) for _ in range(20)] for code in "189"}
+    api(by_kdc)
+    result = run(["1", "8", "9"], k=10)  # 4, 3, 3
+    by_field = [sum(c.class_no == code for c in result) for code in "189"]
+    assert by_field == [4, 3, 3]
+
+
+def test_quota_takes_top_loans_per_field(api):
+    docs = [doc(loan_count=c) for c in (5, 50, 30, 10)]
+    api({"1": docs})
+    result = run(["1"], k=2)
+    assert [c.loan_count for c in result] == [50, 30]
+
+
+def test_short_field_is_filled_from_other_fields(api):
+    small = [doc(class_no="1") for _ in range(3)]
+    big = [doc(class_no="8") for _ in range(40)]
+    api({"1": small, "8": big})
+    result = run(["1", "8"], k=30)
+    assert len(result) == 30
+    assert sum(c.class_no == "1" for c in result) == 3
+    assert sum(c.class_no == "8" for c in result) == 27
+
+
+def test_fewer_than_k_in_total_returns_all(api):
+    api({"1": [doc() for _ in range(4)], "8": [doc() for _ in range(5)]})
+    assert len(run(["1", "8"])) == 9
+
+
+@pytest.mark.parametrize("symbol", ["53710", "63000", "77810"])
+def test_excludes_study_and_children_books(api, symbol):
+    api({"1": [doc(addition_symbol=symbol), doc(addition_symbol="03810")]})
+    result = run(["1"])
+    assert [c.addition_symbol for c in result] == ["03810"]
+
+
+def test_keeps_books_without_addition_symbol(api):
+    api({"1": [doc(addition_symbol="")]})
+    result = run(["1"])
+    assert len(result) == 1
+    assert result[0].addition_symbol is None
+
+
+def test_series_keeps_first_volume(api):
+    series = [
+        doc(bookname="흔한남매", authors="흔한남매", vol=v, loan_count=lc)
+        for v, lc in [("3", 900), ("1", 500), ("2", 800)]
+    ]
+    api({"1": series})
+    result = run(["1"])
+    assert len(result) == 1
+    assert result[0].vol == "1"
+
+
+def test_series_without_first_volume_keeps_most_loaned(api):
+    series = [
+        doc(bookname="흔한 남매", authors="흔한남매", vol="2", loan_count=300),
+        doc(bookname="흔한남매!", authors="흔한 남매", vol="5", loan_count=700),
+    ]
+    api({"1": series})
+    result = run(["1"])
+    assert [c.vol for c in result] == ["5"]
+
+
+def test_same_title_different_author_is_not_duplicate(api):
+    api({"1": [doc(bookname="데미안", authors="헤세"), doc(bookname="데미안", authors="다른")]})
+    assert len(run(["1"])) == 2
+
+
+def test_tied_ranking_is_kept_and_converted_to_int(api):
+    api({"1": [doc(ranking="3", loan_count="1,200"), doc(ranking="3", loan_count="1200")]})
+    result = run(["1"])
+    assert [(c.ranking, c.loan_count) for c in result] == [(3, 1200), (3, 1200)]
+
+
+def test_skips_docs_without_isbn13(api):
+    api({"1": [doc(isbn13=""), doc()]})
+    assert len(run(["1"])) == 1
+
+
+def test_same_book_in_two_fields_is_picked_once(api):
+    shared = doc()
+    api({"1": [shared], "8": [shared, doc()]})
+    result = run(["1", "8"])
+    assert len({c.isbn13 for c in result}) == len(result) == 2
+
+
+def test_upstream_failure_propagates(monkeypatch):
+    async def broken(endpoint, params):
+        raise UpstreamUnavailable("data4library")
+
+    monkeypatch.setattr(data4library, "call", broken)
+    with pytest.raises(UpstreamUnavailable):
+        run(["1"])
