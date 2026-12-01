@@ -4,17 +4,21 @@
 입력 텍스트(고민 원문), 응답 본문, API 키는 예외 메시지와 로그에 절대 남기지 않는다.
 """
 
+from __future__ import annotations
+
 import json
 import logging
 import re
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
-import httpx2
 from openai import AsyncOpenAI
 from openai.types.chat.completion_create_params import ResponseFormat
 
 from app.core.config import settings
 from app.core.errors import UpstreamUnavailable
+
+if TYPE_CHECKING:
+    import httpx2
 
 DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
 DEFAULT_LLM_MODEL = "gpt-4o-mini"
@@ -66,9 +70,22 @@ async def embed(
         return []
 
     resolved_model = _resolve_model(model, settings.embedding_model, DEFAULT_EMBEDDING_MODEL)
+    client = _build_client("embedding", http_client=http_client)
     try:
-        async with _build_client("embedding", http_client=http_client) as client:
-            resp = await client.embeddings.create(model=resolved_model, input=texts)
+        resp = await client.embeddings.create(model=resolved_model, input=texts)
+        raw_data = resp.data
+        if not isinstance(raw_data, list):
+            log.warning("embedding_failed error=invalid_response")
+            raise UpstreamUnavailable("embedding", "invalid_response")
+
+        ordered = sorted(raw_data, key=lambda item: item.index)
+        if [item.index for item in ordered] != list(range(len(texts))) or any(
+            not item.embedding for item in ordered
+        ):
+            log.warning("embedding_failed error=invalid_response")
+            raise UpstreamUnavailable("embedding", "invalid_response")
+
+        return [list(item.embedding) for item in ordered]
     except UpstreamUnavailable:
         raise
     except Exception as exc:
@@ -78,13 +95,9 @@ async def embed(
             getattr(exc, "status_code", None),
         )
         raise UpstreamUnavailable("embedding", type(exc).__name__) from None
-
-    ordered = sorted(resp.data, key=lambda item: item.index)
-    if len(ordered) != len(texts) or any(not item.embedding for item in ordered):
-        log.warning("embedding_failed error=invalid_response")
-        raise UpstreamUnavailable("embedding", "invalid_response")
-
-    return [list(item.embedding) for item in ordered]
+    finally:
+        if http_client is None:
+            await client.close()
 
 
 async def chat_json(
@@ -115,18 +128,24 @@ async def chat_json(
     else:
         response_format = cast(ResponseFormat, {"type": "json_object"})
 
+    client = _build_client("llm", http_client=http_client)
     try:
-        async with _build_client("llm", http_client=http_client) as client:
-            resp = await client.chat.completions.create(
-                model=resolved_model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                response_format=response_format,
-                temperature=temperature,
-                max_tokens=max_tokens,
-            )
+        resp = await client.chat.completions.create(
+            model=resolved_model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            response_format=response_format,
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+        choices = resp.choices
+        content = (
+            choices[0].message.content
+            if isinstance(choices, list) and choices and choices[0].message is not None
+            else None
+        )
     except UpstreamUnavailable:
         raise
     except Exception as exc:
@@ -136,8 +155,10 @@ async def chat_json(
             getattr(exc, "status_code", None),
         )
         raise UpstreamUnavailable("llm", type(exc).__name__) from None
+    finally:
+        if http_client is None:
+            await client.close()
 
-    content = resp.choices[0].message.content if resp.choices else None
     if not isinstance(content, str) or not content.strip():
         log.warning("llm_failed error=invalid_json")
         raise UpstreamUnavailable("llm", "invalid_json")

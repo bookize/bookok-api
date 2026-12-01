@@ -247,3 +247,104 @@ def test_failures_do_not_log_concern_or_api_key(caplog):
     assert "sk-secret-test-key" not in str(emb_exc.value)
     assert secret_concern not in str(llm_exc.value)
     assert "sk-secret-test-key" not in str(llm_exc.value)
+
+
+def test_caller_http_client_is_not_closed_across_calls():
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/v1/embeddings":
+            return httpx2.Response(
+                200,
+                json={
+                    "object": "list",
+                    "data": [{"object": "embedding", "index": 0, "embedding": [1.0, 0.0]}],
+                },
+            )
+        return httpx2.Response(
+            200,
+            json={
+                "choices": [{"index": 0, "message": {"role": "assistant", "content": '{"ok": 1}'}}]
+            },
+        )
+
+    shared_client = _make_http_client(handler)
+    assert asyncio.run(llm_client.embed(["하나"], http_client=shared_client)) == [[1.0, 0.0]]
+    assert asyncio.run(llm_client.chat_json("s", "u", http_client=shared_client)) == {"ok": 1}
+    assert not shared_client.is_closed
+
+
+def test_embed_rejects_duplicate_or_shifted_indices_and_null_data():
+    def duplicate_index(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
+            200,
+            json={
+                "data": [
+                    {"index": 0, "embedding": [1.0, 0.0]},
+                    {"index": 0, "embedding": [0.0, 1.0]},
+                ]
+            },
+        )
+
+    with pytest.raises(UpstreamUnavailable) as exc1:
+        asyncio.run(llm_client.embed(["a", "b"], http_client=_make_http_client(duplicate_index)))
+    assert exc1.value.source == "embedding"
+
+    def null_data(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, json={"data": None})
+
+    with pytest.raises(UpstreamUnavailable) as exc2:
+        asyncio.run(llm_client.embed(["a"], http_client=_make_http_client(null_data)))
+    assert exc2.value.source == "embedding"
+
+
+def test_embed_retries_once_on_read_timeout():
+    attempts = 0
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise httpx2.ReadTimeout("timed out", request=request)
+        return httpx2.Response(
+            200,
+            json={"data": [{"index": 0, "embedding": [0.3, 0.7]}]},
+        )
+
+    vectors = asyncio.run(llm_client.embed(["고민"], http_client=_make_http_client(handler)))
+    assert attempts == 2
+    assert vectors == [[0.3, 0.7]]
+
+
+def test_chat_json_handles_fences_and_malformed_choices():
+    def fenced(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": '```json\n{"ok": true}\n```'},
+                    }
+                ]
+            },
+        )
+
+    assert asyncio.run(llm_client.chat_json("s", "u", http_client=_make_http_client(fenced))) == {
+        "ok": True
+    }
+
+    for bad_body in (
+        {"choices": []},
+        {"choices": [{"index": 0, "message": {"role": "assistant", "content": None}}]},
+        {"choices": [{"index": 0, "message": {"role": "assistant", "content": "[1, 2]"}}]},
+    ):
+        with pytest.raises(UpstreamUnavailable) as exc:
+            asyncio.run(
+                llm_client.chat_json(
+                    "s",
+                    "u",
+                    http_client=_make_http_client(
+                        lambda req, b=bad_body: httpx2.Response(200, json=b)
+                    ),
+                )
+            )
+        assert exc.value.source == "llm"
