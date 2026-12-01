@@ -37,6 +37,11 @@ class Candidate(BaseModel):  # 정보나루 loanItemSrch doc 1건
     ranking: int  # 동순위 있음
 
 
+class CandidateResult(BaseModel):  # fetch_candidates 결과
+    candidates: list[Candidate]
+    failed_kdc: list[str]  # 실패한 분야(남은 분야로 k권을 채움), 없으면 []
+
+
 class Book(BaseModel):  # 예스24 itemDetail(detail=Y) 1건 + 대출 정보
     isbn13: str
     title: str  # title
@@ -67,6 +72,8 @@ class Library(BaseModel):  # libSrchByBook lib 1건
     name: str  # libName
     address: str
     homepage: str | None
+    latitude: float | None  # 위도(정보나루는 문자열로 줌)
+    longitude: float | None  # 경도
 
 
 class Holding(BaseModel):
@@ -80,7 +87,7 @@ class Holding(BaseModel):
 # integrations/data4library/client.py (BE-1)
 async def call(endpoint: str, params: dict) -> dict
 # candidates.py (BE-1)
-async def fetch_candidates(age: str, kdc: list[str], k: int = 30) -> list[Candidate]
+async def fetch_candidates(age: str, kdc: list[str], k: int = 30) -> CandidateResult
 # books.py (BE-2)
 async def fetch_books(cands: list[Candidate]) -> list[Book]
 def filter_pages(books: list[Book], page_range: str) -> list[Book]
@@ -99,7 +106,7 @@ async def find_holdings(isbn13: str, dtl_region: str, limit: int = 5) -> list[Ho
 
 | 함수 | 실패하면 | service.py의 처리 |
 | --- | --- | --- |
-| `fetch_candidates` | 예외 | 503 `upstream_unavailable` |
+| `fetch_candidates` | 일부 분야 실패면 남은 분야로 채우고 `failed_kdc`에 적음, 전부 실패면 예외 | `failed_kdc`가 있으면 `degraded`에 `data4library`, 예외면 503 |
 | `fetch_books` | 실패한 책은 빼고 반환, 전부 실패면 예외 | 예외면 503 |
 | `rank` | 예외 | 대출순 3권(`score=None`), `degraded`에 `embedding` |
 | `explain` | 예외 없음. LLM 실패·검사 실패는 내부에서 `template` | — |
@@ -129,6 +136,8 @@ async def find_holdings(isbn13: str, dtl_region: str, limit: int = 5) -> list[Ho
 | 대출건수 | `loan_count` | `loan_count` |
 
 - **분야별 호출**: `kdc=1;8`처럼 한 번에 보낼 수도 있지만, 순위가 합쳐져 문학 같은 큰 분야가 다른 분야를 밀어낼 수 있다. 분야마다 60권씩 받아 거른 뒤, 후보는 분야 수와 상관없이 총 k권(30권)으로 둔다. 분야당 k/분야 수권(나머지는 앞 분야)씩 고르고, 부족한 분야의 몫은 다른 분야의 다음 순위로 채운다. 후보를 분야 수만큼 늘리지 않는 것은 예스24 조회(초당 10회)가 응답 시간을 정하기 때문이다. 최종 3권은 분야와 상관없이 유사도로만 고른다(`;` 인코딩 문제도 피함)
+- **하루 캐시**: (연령, 분야)별로 거르고 중복 제거한 목록을 서버 메모리에 그날 하루 둔다. 응답이 최대 13초까지 걸리고(아래), 인기 대출 순위는 하루 사이에 거의 바뀌지 않기 때문이다. 조합은 50개(연령 5 × 분야 10)라 비우지 않고, 실패한 호출은 캐시하지 않는다. 정보나루 데이터라 예스24 저장 금지와 무관
+- **동률**: 대출 수가 같으면 `isbn13` 오름차순. 응답 순서가 바뀌어도 같은 후보가 나오게 한다
 - **거르기**: 부가기호 첫 자리가 5·6(학습참고서)·7(아동)인 책은 뺀다. `addCode` 파라미터 대신 서버에서 거르는 것은 부가기호가 빈 책까지 빠지지 않게 하려고
 - **중복 제거**: (정규화한 서명, 저자)가 같으면 한 권만 남긴다. `vol`이 비거나 1인 권을 우선하고, 그다음 대출이 많은 권(CSV에서 '흔한남매' 1\~21권이 상위를 채움)
 - **소장 조회**: `libSrchByBook`에는 대출 가능 여부가 없어 `bookExist`를 따로 부른다. `hasBook`이 아니오면 그 도서관은 뺀다. `hasBook`·`loanAvailable` 값은 `Y`/`true`는 True, `N`/`false`는 False, 그 밖은 None으로 읽는다(매뉴얼에 형식 없음)
@@ -140,10 +149,13 @@ async def find_holdings(isbn13: str, dtl_region: str, limit: int = 5) -> list[Ho
   - 오류: **HTTP 200**에 `{"response": {"errCode": "authErr", "error": "인증정보가 일치하지 않습니다."}}`. 확인한 코드는 `authErr`·`regionCodeErr`·`isbnLengthErr`·`libCodeErr`. 없는 엔드포인트는 404
   - `request` 메아리에 `authKey`는 들어 있지 않다
   - HTTPS 지원(`https://data4library.kr/api`)
-  - **응답 시간**: `loanItemSrch` 22회 중 9회가 3초를 넘었고 최대 13초(중앙값 0.5초). 3초 타임아웃·1회 재시도로는 자주 실패한다 → 타임아웃·캐시 결정 필요
+  - **응답 시간**: `loanItemSrch` 22회 중 9회가 3초를 넘었고 최대 13초(중앙값 0.5초). 3초 타임아웃·1회 재시도로는 자주 실패한다 → (연령, 분야)별 하루 캐시로 결정(위)
   - 30·40대는 아동 도서 비율이 높다(거른 뒤 60권 중 30대 문학 25권, 40대 문학 20권). 20·50·60대는 거의 그대로 남는다
   - `vol`은 시리즈 권차만이 아니다(세계문학전집 번호 `179` 등). 중복 제거는 (서명, 저자)가 같을 때만 쓰므로 영향 없음
-  - `bookExist`는 존재하지 않는 ISBN13(`9780000000002`)에도 `hasBook: "Y"`를 돌려줬고, `libSrchByBook`도 그 ISBN으로 도서관 목록을 돌려줬다. 소장 조회 결과를 그대로 믿기 전에 확인 필요
+  - `libSrchByBook`의 `lib`에는 `latitude`·`longitude`(문자열), `tel`, `closed`·`operatingTime`(형식 없는 문장)도 온다. `Library`에는 위도·경도까지 담는다
+  - `libSrchByBook`은 `isbn` 파라미터(13자리)를 쓴다. `isbn13`으로 보내면 `isbnLengthErr`. 인기 도서는 서울(`region=11`) 전체에서 250곳까지 나오므로 `dtl_region`으로 좁힌다
+  - 소장 조회는 믿을 수 있다: `9780000000002`는 ISBN이 없는 자료에 도서관이 붙이는 자리표시 ISBN이라 실제로 서울 26곳에 등록돼 있다(목록에 없는 도서관의 `bookExist`는 `hasBook: "N"`). 체크섬이 틀린 ISBN은 `isbnLengthErr`
+  - `bookExist`의 `loanAvailable: "N"`은 소장했지만 대출 중이라는 뜻(`hasBook: "Y"`와 함께 옴)
 
 ## 혼자 개발하는 방법
 
