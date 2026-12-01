@@ -11,6 +11,8 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.0",
     "asyncpg>=0.29",
     "alembic>=1.13",
+    "openai>=3.61.0",
+    "numpy>=2.5.5",
 ]
 
 [dependency-groups]
