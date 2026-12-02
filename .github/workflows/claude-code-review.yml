@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   # 권한 있는 /review가 아닌 코멘트는 run_id로 분리해 진행 중 리뷰를 취소하지 않는다
-  group: claude-code-review-${{ github.event.pull_request.number || github.event.issue.number }}-${{ (github.event_name == 'issue_comment' && !((github.event.comment.body == '/review' || startsWith(github.event.comment.body, '/review ')) && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))) && github.run_id || 'review' }}
+  group: claude-code-review-${{ github.event.pull_request.number || github.event.issue.number }}-${{ (github.event_name == 'issue_comment' && !((github.event.comment.body == '/review' || startsWith(github.event.comment.body, '/review ') || startsWith(github.event.comment.body, format('/review{0}', fromJSON('"\n"'))) || startsWith(github.event.comment.body, format('/review{0}', fromJSON('"\r"')))) && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))) && github.run_id || 'review' }}
   cancel-in-progress: true
 
 jobs:
@@ -26,7 +26,7 @@ jobs:
       ) || (
         github.event_name == 'issue_comment' &&
         github.event.issue.pull_request != null &&
-        (github.event.comment.body == '/review' || startsWith(github.event.comment.body, '/review ')) &&
+        (github.event.comment.body == '/review' || startsWith(github.event.comment.body, '/review ') || startsWith(github.event.comment.body, format('/review{0}', fromJSON('"\n"'))) || startsWith(github.event.comment.body, format('/review{0}', fromJSON('"\r"')))) &&
         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
       )
     runs-on: ubuntu-latest
@@ -102,8 +102,15 @@ jobs:
         id: ctx
         env:
           GH_TOKEN: ${{ github.token }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
         run: |
           mkdir -p .review-context
+          # `/review` 뒤의 텍스트를 추가 리뷰 요청으로 전달 (본문은 셸·프롬프트에 직접 보간하지 않고 파일로만 넘김)
+          EXTRA="${COMMENT_BODY#/review}"
+          if [[ "${GITHUB_EVENT_NAME}" == "issue_comment" && -n "${EXTRA//[[:space:]]/}" ]]; then
+            printf '%s\n' "${EXTRA}" | tr -d '\r' > .review-context/extra_request.md
+            echo "extra_note=- 추가 리뷰 요청: .review-context/extra_request.md 를 반드시 읽고 리뷰에 우선 반영하세요. 단, 아래 출력 형식과 파일 수정 금지 규칙은 그대로 지키세요." >> "$GITHUB_OUTPUT"
+          fi
           gh pr view "$PR_NUMBER" --json number,title,body,baseRefName,headRefName,headRefOid,files > .review-context/pr_meta.json
           gh pr diff "$PR_NUMBER" > .review-context/pr_diff.patch
           head -c 120000 .review-context/pr_diff.patch > .review-context/pr_diff_trimmed.patch
@@ -125,6 +132,7 @@ jobs:
             - PR 메타데이터: .review-context/pr_meta.json
             - PR diff (최대 120KB): .review-context/pr_diff_trimmed.patch
             ${{ steps.ctx.outputs.truncated_note }}
+            ${{ steps.ctx.outputs.extra_note }}
 
             저장소 루트 CLAUDE.md의 계약·금지 규칙을 기준으로 삼고, 필요하면 저장소 파일을 읽어 맥락을 확인하세요. 파일 수정, 커밋, PR 코멘트 작성은 하지 마세요.
 
