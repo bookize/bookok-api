@@ -40,38 +40,10 @@ def parse_valid_right_lines(diff_text: str) -> set[tuple[str, int]]:
 RESULT_PATH, MARKER, TITLE = sys.argv[1:4]
 
 meta = json.loads(Path("/tmp/pr_meta.json").read_text())
-result = json.loads(Path(RESULT_PATH).read_text())
+structured = json.loads(Path(RESULT_PATH).read_text())
 diff_text = Path("/tmp/pr_diff.patch").read_text(errors="replace")
 valid_lines = parse_valid_right_lines(diff_text)
 
-
-def extract_structured(res: dict) -> dict:
-    if "walkthrough" in res:
-        return res
-    if isinstance(res.get("structured_output"), dict):
-        return res["structured_output"]
-    for key in ("structured_output", "response", "result", "output", "text"):
-        val = res.get(key)
-        if isinstance(val, dict):
-            return val
-        if not isinstance(val, str) or not val.strip():
-            continue
-        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", val.strip())
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError:
-            m = re.search(r"\{.*\}", text, re.S)
-            if m:
-                try:
-                    return json.loads(m.group(0))
-                except json.JSONDecodeError:
-                    pass
-        # 스키마를 따르지 않은 평문 응답은 요약으로 그대로 게시
-        return {"walkthrough": "", "review_summary": val.strip(), "comments": []}
-    return {}
-
-
-structured = extract_structured(result)
 
 walkthrough = (structured.get("walkthrough") or "").strip()
 review_summary = (structured.get("review_summary") or "").strip()

@@ -12,7 +12,8 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: claude-code-review-${{ github.event.pull_request.number || github.event.issue.number }}
+  # /review가 아닌 일반 코멘트는 run_id로 분리해 진행 중 리뷰를 취소하지 않는다
+  group: claude-code-review-${{ github.event.pull_request.number || github.event.issue.number }}-${{ (github.event_name == 'issue_comment' && !startsWith(github.event.comment.body, '/review')) && github.run_id || 'review' }}
   cancel-in-progress: true
 
 jobs:
@@ -35,6 +36,17 @@ jobs:
         run: |
           PR_NUMBER="${{ github.event.pull_request.number || github.event.issue.number }}"
           echo "PR_NUMBER=${PR_NUMBER}" >> "$GITHUB_ENV"
+
+      - name: Reject fork PRs (/review)
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # PR 헤드의 스크립트·설정이 쓰기 토큰·시크릿과 함께 실행되므로 같은 저장소 PR만 허용
+          if [[ "$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json isCrossRepository --jq .isCrossRepository)" != "false" ]]; then
+            echo "::error::/review는 fork PR에서 실행할 수 없습니다."
+            exit 1
+          fi
 
       - name: React to PR body
         env:
@@ -115,6 +127,8 @@ jobs:
             2. `review_summary`: 종합 판정(`Approve` / `Approve with Suggestions` / `Request Changes`), 중요도별 지적 건수, 계약·보안·테스트 체크리스트만 간결히 적으세요. `walkthrough`의 변경 내역을 반복하지 마세요.
             3. `comments`: 반드시 PR diff에 실제로 포함된 파일의 변경/문맥 라인 번호(`RIGHT` 측 1-based line)만 지정해 구체적인 지적과 개선안을 작성하세요.
           claude_args: >-
+            --model claude-opus-5-5
+            --effort medium
             --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git show:*),Bash(git log:*)"
             --json-schema '${{ steps.ctx.outputs.schema }}'
 
@@ -131,7 +145,7 @@ jobs:
           cp .review-context/pr_meta.json /tmp/pr_meta.json
           cp .review-context/pr_diff.patch /tmp/pr_diff.patch
 
-          python3 .github/scripts/post_review.py /tmp/claude_result.json "<!-- claude-walkthrough -->" "Claude Code 리뷰"
+          python3 .github/scripts/post_review.py /tmp/claude_result.json "<!-- claude-walkthrough -->" "Opus 5.5 리뷰"
 
           if ! gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews" \
             --method POST \
