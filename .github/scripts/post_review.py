@@ -8,6 +8,7 @@ import re
 import sys
 from pathlib import Path
 
+
 def parse_valid_right_lines(diff_text: str) -> set[tuple[str, int]]:
     valid: set[tuple[str, int]] = set()
     current_path: str | None = None
@@ -35,12 +36,14 @@ def parse_valid_right_lines(diff_text: str) -> set[tuple[str, int]]:
                 pass
     return valid
 
+
 RESULT_PATH, MARKER, TITLE = sys.argv[1:4]
 
 meta = json.loads(Path("/tmp/pr_meta.json").read_text())
 result = json.loads(Path(RESULT_PATH).read_text())
 diff_text = Path("/tmp/pr_diff.patch").read_text(errors="replace")
 valid_lines = parse_valid_right_lines(diff_text)
+
 
 def extract_structured(res: dict) -> dict:
     if "walkthrough" in res:
@@ -67,6 +70,7 @@ def extract_structured(res: dict) -> dict:
         return {"walkthrough": "", "review_summary": val.strip(), "comments": []}
     return {}
 
+
 structured = extract_structured(result)
 
 walkthrough = (structured.get("walkthrough") or "").strip()
@@ -89,12 +93,14 @@ for c in raw_comments:
     all_comments_md.append(f"- **[{sev}]** `{path}:{line}` — {body}")
 
     if isinstance(line, int) and (path, line) in valid_lines:
-        inline_comments.append({
-            "path": path,
-            "line": line,
-            "side": "RIGHT",
-            "body": formatted,
-        })
+        inline_comments.append(
+            {
+                "path": path,
+                "line": line,
+                "side": "RIGHT",
+                "body": formatted,
+            }
+        )
     else:
         off_diff_comments.append(f"- **[{sev}]** `{path}:{line}` — {body}")
 
@@ -108,11 +114,13 @@ Path("/tmp/walkthrough_comment.md").write_text("\n".join(walkthrough_parts))
 
 review_body_parts = [f"## {TITLE}", "", review_summary]
 if off_diff_comments:
-    review_body_parts.extend([
-        "",
-        "### 추가 코멘트 (diff 외 위치)",
-        *off_diff_comments,
-    ])
+    review_body_parts.extend(
+        [
+            "",
+            "### 추가 코멘트 (diff 외 위치)",
+            *off_diff_comments,
+        ]
+    )
 
 payload = {
     "commit_id": meta["headRefOid"],
