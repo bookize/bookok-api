@@ -16,24 +16,21 @@ def parse_valid_right_lines(diff_text: str) -> set[tuple[str, int]]:
     hunk_re = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
     for raw in diff_text.splitlines():
-        if raw.startswith("+++ b/"):
-            current_path = raw[6:]
-            right_line = None
-        elif raw.startswith("+++ /dev/null"):
-            current_path = None
-            right_line = None
-        elif raw.startswith("@@ ") and current_path is not None:
+        if raw.startswith("diff --git "):
+            # 새 파일 블록: 첫 hunk 전까지만 ---/+++를 헤더로 본다(본문의 "++" 라인 오인 방지)
+            current_path, right_line = None, None
+        elif right_line is None:
+            if raw.startswith("+++ "):
+                current_path = raw[6:] if raw.startswith("+++ b/") else None
+            elif raw.startswith("@@ ") and current_path is not None:
+                m = hunk_re.match(raw)
+                right_line = int(m.group(1)) if m else None
+        elif raw.startswith("@@ "):
             m = hunk_re.match(raw)
             right_line = int(m.group(1)) if m else None
-        elif current_path is not None and right_line is not None:
-            if raw.startswith("+") and not raw.startswith("+++"):
-                valid.add((current_path, right_line))
-                right_line += 1
-            elif raw.startswith(" "):
-                valid.add((current_path, right_line))
-                right_line += 1
-            elif raw.startswith("-") and not raw.startswith("---"):
-                pass
+        elif raw.startswith(("+", " ")):
+            valid.add((current_path, right_line))
+            right_line += 1
     return valid
 
 

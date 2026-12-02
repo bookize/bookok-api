@@ -12,8 +12,8 @@ permissions:
   pull-requests: write
 
 concurrency:
-  # /review가 아닌 일반 코멘트는 run_id로 분리해 진행 중 리뷰를 취소하지 않는다
-  group: claude-code-review-${{ github.event.pull_request.number || github.event.issue.number }}-${{ (github.event_name == 'issue_comment' && !startsWith(github.event.comment.body, '/review')) && github.run_id || 'review' }}
+  # 권한 있는 /review가 아닌 코멘트는 run_id로 분리해 진행 중 리뷰를 취소하지 않는다
+  group: claude-code-review-${{ github.event.pull_request.number || github.event.issue.number }}-${{ (github.event_name == 'issue_comment' && !(startsWith(github.event.comment.body, '/review') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))) && github.run_id || 'review' }}
   cancel-in-progress: true
 
 jobs:
@@ -71,7 +71,8 @@ jobs:
           BODY=$(printf '<!-- claude-walkthrough -->\n⏳ **Claude Code가 코드 리뷰 및 변경사항 요약을 진행 중입니다...** ([실행 로그 보기](%s))' "${RUN_URL}")
           EXISTING_ID=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
             --paginate \
-            --jq '[.[] | select(.body | contains("<!-- claude-walkthrough -->"))][0].id // empty')
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- claude-walkthrough -->"))) | .id' \
+            | head -n1)
 
           if [[ -n "${EXISTING_ID}" ]]; then
             gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${EXISTING_ID}" \
@@ -105,7 +106,7 @@ jobs:
           gh pr view "$PR_NUMBER" --json number,title,body,baseRefName,headRefName,headRefOid,files > .review-context/pr_meta.json
           gh pr diff "$PR_NUMBER" > .review-context/pr_diff.patch
           head -c 120000 .review-context/pr_diff.patch > .review-context/pr_diff_trimmed.patch
-          echo "schema=$(jq -c . .github/scripts/review_schema.json)" >> "$GITHUB_OUTPUT"
+          echo "schema=$(jq -c . .github/scripts/review_schema.json | sed "s/'/\\\\u0027/g")" >> "$GITHUB_OUTPUT"
 
       - name: Run Claude Code review
         id: claude
@@ -120,7 +121,7 @@ jobs:
             - PR 메타데이터: .review-context/pr_meta.json
             - PR diff (최대 120KB): .review-context/pr_diff_trimmed.patch
 
-            저장소 루트 CLAUDE.md의 계약·금지 규칙을 기준으로 삼고, 필요하면 저장소 파일과 읽기 전용 git 명령(`git diff`, `git show`, `git log`)으로 맥락을 확인하세요. 파일 수정, 커밋, PR 코멘트 작성은 하지 마세요.
+            저장소 루트 CLAUDE.md의 계약·금지 규칙을 기준으로 삼고, 필요하면 저장소 파일을 읽어 맥락을 확인하세요. 파일 수정, 커밋, PR 코멘트 작성은 하지 마세요.
 
             역할을 분리해 중복 없이 작성하세요:
             1. `walkthrough`: PR이 무엇을 바꿨는지(개요, 파일·모듈별 변경 표, 핵심 흐름)만 객관적으로 정리하세요. 평가 판정이나 리뷰 지적은 넣지 마세요.
@@ -129,7 +130,7 @@ jobs:
           claude_args: >-
             --model claude-opus-5-5
             --effort medium
-            --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git show:*),Bash(git log:*)"
+            --allowedTools "Read,Grep,Glob"
             --json-schema '${{ steps.ctx.outputs.schema }}'
 
       - name: Build review payloads and post PR review
