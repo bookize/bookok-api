@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "walkthrough": {
+      "type": "string",
+      "description": "PR 개요, 파일·모듈별 주요 변경사항 표, 핵심 데이터 흐름을 담은 한국어 마크다운 (평가 판정·지적사항은 제외)"
+    },
+    "review_summary": {
+      "type": "string",
+      "description": "종합 판정(Approve / Approve with Suggestions / Request Changes), 중요도별 지적 건수 요약, 계약·보안·테스트 체크리스트만 담은 간결한 한국어 마크다운 (변경사항 요약 반복 제외)"
+    },
+    "comments": {
+      "type": "array",
+      "description": "PR diff 내 특정 파일·라인에 달 개별 인라인 스레드 코멘트 목록",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "description": "저장소 루트 기준 상대 파일 경로" },
+          "line": { "type": "integer", "description": "변경 후 파일(RIGHT) 기준 라인 번호" },
+          "severity": {
+            "type": "string",
+            "enum": ["blocker", "high", "medium", "low"]
+          },
+          "body": { "type": "string", "description": "원인과 개선안을 담은 한국어 마크다운 코멘트" }
+        },
+        "required": ["path", "line", "severity", "body"]
+      }
+    }
+  },
+  "required": ["walkthrough", "review_summary", "comments"]
+}

@@ -2,40 +2,153 @@ name: Claude Code Review
 
 on:
   pull_request:
-    types: [opened, synchronize, ready_for_review, reopened]
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
 
 concurrency:
-  group: claude-code-review-${{ github.event.pull_request.number }}
+  group: claude-code-review-${{ github.event.pull_request.number || github.event.issue.number }}
   cancel-in-progress: true
 
 jobs:
-  claude-review:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+  review:
+    if: >-
+      (
+        github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository
+      ) || (
+        github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request != null &&
+        startsWith(github.event.comment.body, '/review') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
-      pull-requests: write
-      issues: read
-      id-token: write
-    env:
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
     steps:
-      - name: Skip when token is missing
-        if: env.CLAUDE_CODE_OAUTH_TOKEN == ''
-        run: echo "::warning::CLAUDE_CODE_OAUTH_TOKEN secret is not configured; skipping Claude review."
+      - name: Resolve PR number
+        run: |
+          PR_NUMBER="${{ github.event.pull_request.number || github.event.issue.number }}"
+          echo "PR_NUMBER=${PR_NUMBER}" >> "$GITHUB_ENV"
 
-      - uses: actions/checkout@v4
-        if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
+      - name: React to /review comment
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${{ github.event.comment.id }}/reactions" \
+            -f content=eyes || true
+
+      - name: Post or update temporary reviewing comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          BODY=$(printf '<!-- claude-walkthrough -->\n⏳ **Claude Code가 코드 리뷰 및 변경사항 요약을 진행 중입니다...** ([실행 로그 보기](%s))' "${RUN_URL}")
+          EXISTING_ID=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+            --paginate \
+            --jq '[.[] | select(.body | contains("<!-- claude-walkthrough -->"))][0].id // empty')
+
+          if [[ -n "${EXISTING_ID}" ]]; then
+            gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${EXISTING_ID}" \
+              --method PATCH \
+              -f body="${BODY}" > /dev/null
+            COMMENT_ID="${EXISTING_ID}"
+          else
+            COMMENT_ID=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+              -f body="${BODY}" \
+              --jq '.id')
+          fi
+          echo "STATUS_COMMENT_ID=${COMMENT_ID}" >> "$GITHUB_ENV"
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
 
-      - name: Run Claude Code Review
-        if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
+      - name: Checkout target PR (issue_comment)
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr checkout "$PR_NUMBER"
+
+      - name: Prepare PR context
+        id: ctx
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p .review-context
+          gh pr view "$PR_NUMBER" --json number,title,body,baseRefName,headRefName,headRefOid,files > .review-context/pr_meta.json
+          gh pr diff "$PR_NUMBER" > .review-context/pr_diff.patch
+          head -c 120000 .review-context/pr_diff.patch > .review-context/pr_diff_trimmed.patch
+          echo "schema=$(jq -c . .github/scripts/review_schema.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Run Claude Code review
+        id: claude
         uses: anthropics/claude-code-action@v1
         with:
-          claude_code_oauth_token: ${{ env.CLAUDE_CODE_OAUTH_TOKEN }}
-          plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
-          plugins: 'code-review@claude-code-plugins'
-          prompt: '/code-review:code-review ${{ github.repository }}/pull/${{ github.event.pull_request.number }} 리뷰는 한국어로, 저장소 루트 CLAUDE.md 규칙을 기준으로 작성하세요.'
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # GitHub App 대신 워크플로 토큰 사용 (리뷰 게시는 아래 단계가 직접 수행)
+          github_token: ${{ github.token }}
+          prompt: |
+            현재 체크아웃된 저장소의 PR #${{ env.PR_NUMBER }}을 한국어로 코드 리뷰해 주세요.
+            참고 파일:
+            - PR 메타데이터: .review-context/pr_meta.json
+            - PR diff (최대 120KB): .review-context/pr_diff_trimmed.patch
+
+            저장소 루트 CLAUDE.md의 계약·금지 규칙을 기준으로 삼고, 필요하면 저장소 파일과 읽기 전용 git 명령(`git diff`, `git show`, `git log`)으로 맥락을 확인하세요. 파일 수정, 커밋, PR 코멘트 작성은 하지 마세요.
+
+            역할을 분리해 중복 없이 작성하세요:
+            1. `walkthrough`: PR이 무엇을 바꿨는지(개요, 파일·모듈별 변경 표, 핵심 흐름)만 객관적으로 정리하세요. 평가 판정이나 리뷰 지적은 넣지 마세요.
+            2. `review_summary`: 종합 판정(`Approve` / `Approve with Suggestions` / `Request Changes`), 중요도별 지적 건수, 계약·보안·테스트 체크리스트만 간결히 적으세요. `walkthrough`의 변경 내역을 반복하지 마세요.
+            3. `comments`: 반드시 PR diff에 실제로 포함된 파일의 변경/문맥 라인 번호(`RIGHT` 측 1-based line)만 지정해 구체적인 지적과 개선안을 작성하세요.
+          claude_args: >-
+            --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git show:*),Bash(git log:*)"
+            --json-schema '${{ steps.ctx.outputs.schema }}'
+
+      - name: Build review payloads and post PR review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STRUCTURED_OUTPUT: ${{ steps.claude.outputs.structured_output }}
+        run: |
+          if [[ -z "${STRUCTURED_OUTPUT}" ]]; then
+            echo "Claude returned no structured output." >&2
+            exit 1
+          fi
+          printf '%s' "${STRUCTURED_OUTPUT}" > /tmp/claude_result.json
+          cp .review-context/pr_meta.json /tmp/pr_meta.json
+          cp .review-context/pr_diff.patch /tmp/pr_diff.patch
+
+          python3 .github/scripts/post_review.py /tmp/claude_result.json "<!-- claude-walkthrough -->" "Claude Code 리뷰"
+
+          if ! gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews" \
+            --method POST \
+            --input /tmp/review_payload.json; then
+            echo "Inline review failed, falling back to single PR comment." >&2
+            gh pr comment "$PR_NUMBER" --body-file /tmp/fallback_comment.md
+          fi
+
+      - name: Update walkthrough comment on success
+        if: success() && env.STATUS_COMMENT_ID != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${STATUS_COMMENT_ID}" \
+            --method PATCH \
+            -F body=@/tmp/walkthrough_comment.md > /dev/null
+
+      - name: Update walkthrough comment on failure
+        if: failure() && env.STATUS_COMMENT_ID != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          BODY=$(printf '<!-- claude-walkthrough -->\n❌ **Claude Code 자동 코드 리뷰에 실패했습니다.** ([실행 로그 확인](%s))' "${RUN_URL}")
+          gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${STATUS_COMMENT_ID}" \
+            --method PATCH \
+            -f body="${BODY}" || true
