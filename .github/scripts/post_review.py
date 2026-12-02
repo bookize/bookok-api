@@ -82,7 +82,7 @@ off_diff_comments = []
 all_comments_md = []
 
 for c in raw_comments:
-    path = str(c.get("path", "")).lstrip("./")
+    path = str(c.get("path", "")).removeprefix("./")
     line = c.get("line")
     sev = str(c.get("severity", "medium")).upper()
     body = str(c.get("body", "")).strip()
