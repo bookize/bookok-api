@@ -1,4 +1,5 @@
 import importlib.util
+import json
 from pathlib import Path
 
 _spec = importlib.util.spec_from_file_location(
@@ -43,3 +44,33 @@ def test_parse_valid_right_lines() -> None:
         ("my file.txt", 1),  # 공백 경로 뒤 탭
         ("한.py", 1),  # git C 스타일 인용 경로
     }
+
+
+def test_main_builds_review_files(tmp_path: Path) -> None:
+    (tmp_path / "pr_meta.json").write_text('{"headRefOid": "abc123"}')
+    (tmp_path / "pr_diff.patch").write_text(DIFF)
+    (tmp_path / "result.json").write_text(
+        json.dumps(
+            {
+                "walkthrough": "W",
+                "review_summary": "R",
+                "comments": [
+                    {"path": "./a.c", "line": 2, "severity": "high", "body": "inline"},
+                    {"path": "a.c", "line": 99, "severity": "low", "body": "off-diff"},
+                    {"path": "b.py", "line": None, "severity": "low", "body": "no line"},
+                ],
+            }
+        )
+    )
+
+    post_review.main([str(tmp_path), "<!-- m -->", "T"])
+
+    payload = json.loads((tmp_path / "review_payload.json").read_text())
+    assert payload["commit_id"] == "abc123"
+    assert payload["comments"] == [
+        {"path": "a.c", "line": 2, "side": "RIGHT", "body": "**[HIGH]** inline"}
+    ]
+    assert "- **[LOW]** `a.c:99` — off-diff" in payload["body"]
+    assert "- **[LOW]** `b.py` — no line" in payload["body"]  # path:None 아님
+    assert (tmp_path / "walkthrough_comment.md").read_text().startswith("<!-- m -->\n")
+    assert "`a.c:2` — inline" in (tmp_path / "fallback_comment.md").read_text()

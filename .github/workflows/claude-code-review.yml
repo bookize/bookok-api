@@ -1,9 +1,9 @@
 name: Claude Code Review
 
 on:
-  # 자동 리뷰는 PR 최초 오픈 시 1회만. 이후 재리뷰는 `/review` 코멘트로만 실행한다
+  # 자동 리뷰는 PR 최초 오픈(draft면 ready 전환) 시 1회만. 이후 재리뷰는 `/review` 코멘트로만 실행한다
   pull_request:
-    types: [opened]
+    types: [opened, ready_for_review]
   issue_comment:
     types: [created]
 
@@ -22,6 +22,7 @@ jobs:
     if: >-
       (
         github.event_name == 'pull_request' &&
+        !github.event.pull_request.draft &&
         github.event.pull_request.head.repo.full_name == github.repository
       ) || (
         github.event_name == 'issue_comment' &&
@@ -37,6 +38,16 @@ jobs:
         run: |
           PR_NUMBER="${{ github.event.pull_request.number || github.event.issue.number }}"
           echo "PR_NUMBER=${PR_NUMBER}" >> "$GITHUB_ENV"
+
+      - name: Check Claude token
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          # 임시 코멘트를 남기기 전에 실패시켜, 원인이 로그 첫 오류로 바로 보이게 한다
+          if [[ -z "${CLAUDE_CODE_OAUTH_TOKEN}" ]]; then
+            echo "::error::CLAUDE_CODE_OAUTH_TOKEN secret이 없습니다. 'claude setup-token'으로 발급해 저장소 secret에 등록하세요."
+            exit 1
+          fi
 
       - name: Reject fork PRs (/review)
         if: github.event_name == 'issue_comment'
@@ -155,17 +166,15 @@ jobs:
             echo "Claude returned no structured output." >&2
             exit 1
           fi
-          printf '%s' "${STRUCTURED_OUTPUT}" > /tmp/claude_result.json
-          cp .review-context/pr_meta.json /tmp/pr_meta.json
-          cp .review-context/pr_diff.patch /tmp/pr_diff.patch
+          printf '%s' "${STRUCTURED_OUTPUT}" > .review-context/result.json
 
-          python3 .github/scripts/post_review.py /tmp/claude_result.json "<!-- claude-walkthrough -->" "Opus 5.5 리뷰"
+          python3 .github/scripts/post_review.py .review-context "<!-- claude-walkthrough -->" "Opus 5.5 리뷰"
 
           if ! gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews" \
             --method POST \
-            --input /tmp/review_payload.json; then
+            --input .review-context/review_payload.json; then
             echo "Inline review failed, falling back to single PR comment." >&2
-            gh pr comment "$PR_NUMBER" --body-file /tmp/fallback_comment.md
+            gh pr comment "$PR_NUMBER" --body-file .review-context/fallback_comment.md
           fi
 
       - name: Update walkthrough comment on success
@@ -175,7 +184,7 @@ jobs:
         run: |
           gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${STATUS_COMMENT_ID}" \
             --method PATCH \
-            -F body=@/tmp/walkthrough_comment.md > /dev/null
+            -F body=@.review-context/walkthrough_comment.md > /dev/null
 
       - name: Update walkthrough comment on failure
         if: failure() && env.STATUS_COMMENT_ID != ''

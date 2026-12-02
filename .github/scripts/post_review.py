@@ -1,6 +1,6 @@
 """AI 리뷰 결과(JSON)를 PR Review 페이로드·Walkthrough 코멘트로 변환한다.
 
-usage: post_review.py <result.json> <marker> <title>
+usage: post_review.py <context_dir> <marker> <title>
 """
 
 import json
@@ -47,22 +47,21 @@ def parse_valid_right_lines(diff_text: str) -> set[tuple[str, int]]:
 
 
 def main(argv: list[str]) -> None:
-    result_path, marker, title = argv
+    """<ctx>의 pr_meta.json·pr_diff.patch·result.json을 읽어 같은 디렉터리에 게시용 파일을 쓴다."""
+    ctx, marker, title = Path(argv[0]), argv[1], argv[2]
 
-    meta = json.loads(Path("/tmp/pr_meta.json").read_text())
-    structured = json.loads(Path(result_path).read_text())
-    diff_text = Path("/tmp/pr_diff.patch").read_text(errors="replace")
-    valid_lines = parse_valid_right_lines(diff_text)
+    meta = json.loads((ctx / "pr_meta.json").read_text())
+    structured = json.loads((ctx / "result.json").read_text())
+    valid_lines = parse_valid_right_lines((ctx / "pr_diff.patch").read_text(errors="replace"))
 
     walkthrough = (structured.get("walkthrough") or "").strip()
     review_summary = (structured.get("review_summary") or "").strip()
-    raw_comments = structured.get("comments") or []
 
     inline_comments = []
     off_diff_comments = []
     all_comments_md = []
 
-    for c in raw_comments:
+    for c in structured.get("comments") or []:
         path = str(c.get("path", "")).removeprefix("./")
         line = c.get("line")
         sev = str(c.get("severity", "medium")).upper()
@@ -70,20 +69,16 @@ def main(argv: list[str]) -> None:
         if not path or not body:
             continue
 
-        formatted = f"**[{sev}]** {body}"
-        all_comments_md.append(f"- **[{sev}]** `{path}:{line}` — {body}")
+        loc = f"{path}:{line}" if isinstance(line, int) else path
+        item = f"- **[{sev}]** `{loc}` — {body}"
+        all_comments_md.append(item)
 
         if isinstance(line, int) and (path, line) in valid_lines:
             inline_comments.append(
-                {
-                    "path": path,
-                    "line": line,
-                    "side": "RIGHT",
-                    "body": formatted,
-                }
+                {"path": path, "line": line, "side": "RIGHT", "body": f"**[{sev}]** {body}"}
             )
         else:
-            off_diff_comments.append(f"- **[{sev}]** `{path}:{line}` — {body}")
+            off_diff_comments.append(item)
 
     walkthrough_parts = [
         marker,
@@ -91,17 +86,11 @@ def main(argv: list[str]) -> None:
         "",
         walkthrough or "변경사항 요약을 생성하지 못했습니다.",
     ]
-    Path("/tmp/walkthrough_comment.md").write_text("\n".join(walkthrough_parts))
+    (ctx / "walkthrough_comment.md").write_text("\n".join(walkthrough_parts))
 
     review_body_parts = [f"## {title}", "", review_summary]
     if off_diff_comments:
-        review_body_parts.extend(
-            [
-                "",
-                "### 추가 코멘트 (diff 외 위치)",
-                *off_diff_comments,
-            ]
-        )
+        review_body_parts.extend(["", "### 추가 코멘트 (diff 외 위치)", *off_diff_comments])
 
     payload = {
         "commit_id": meta["headRefOid"],
@@ -109,12 +98,12 @@ def main(argv: list[str]) -> None:
         "body": "\n".join(review_body_parts),
         "comments": inline_comments,
     }
-    Path("/tmp/review_payload.json").write_text(json.dumps(payload, ensure_ascii=False))
+    (ctx / "review_payload.json").write_text(json.dumps(payload, ensure_ascii=False))
 
     fallback_parts = [f"## {title}", "", review_summary]
     if all_comments_md:
         fallback_parts.extend(["", "### 상세 리뷰 코멘트", *all_comments_md])
-    Path("/tmp/fallback_comment.md").write_text("\n".join(fallback_parts))
+    (ctx / "fallback_comment.md").write_text("\n".join(fallback_parts))
 
 
 if __name__ == "__main__":
