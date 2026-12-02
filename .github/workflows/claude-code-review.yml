@@ -36,6 +36,13 @@ jobs:
           PR_NUMBER="${{ github.event.pull_request.number || github.event.issue.number }}"
           echo "PR_NUMBER=${PR_NUMBER}" >> "$GITHUB_ENV"
 
+      - name: React to PR body
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/reactions" \
+            -f content=eyes > /dev/null || true
+
       - name: React to /review comment
         if: github.event_name == 'issue_comment'
         env:
