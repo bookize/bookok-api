@@ -240,7 +240,7 @@ jobs:
                   return {"walkthrough": "", "review_summary": val.strip(), "comments": []}
               return {}
 
-          print("agy result keys:", sorted(result))
+          print("agy result:", {k: str(v)[:500] for k, v in result.items() if k != "usage"})
           structured = extract_structured(result)
 
           walkthrough = (structured.get("walkthrough") or "").strip()
