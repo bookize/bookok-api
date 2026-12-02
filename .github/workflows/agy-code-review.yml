@@ -150,11 +150,9 @@ jobs:
 
           PROMPT="$(cat <<'EOF'
           현재 체크아웃된 저장소의 PR을 한국어로 코드 리뷰해 주세요.
-          참고 파일:
-          - PR 메타데이터: /tmp/pr_meta.json
-          - PR diff (최대 120KB): /tmp/pr_diff_trimmed.patch
+          PR 메타데이터와 diff(최대 120KB)는 이 프롬프트 끝에 포함되어 있습니다.
 
-          필요하면 읽기 전용 git 명령(`git diff`, `git show`, `git log`)과 저장소 파일 읽기를 활용해 맥락을 확인하세요. 파일 수정이나 커밋은 하지 마세요.
+          필요하면 읽기 전용 git 명령(`git diff`, `git show`, `git log`)으로 맥락을 확인하세요. 파일 수정이나 커밋은 하지 마세요.
 
           역할을 분리해 중복 없이 작성하세요:
           1. `walkthrough`: PR이 무엇을 바꿨는지(개요, 파일·모듈별 변경 표, 핵심 흐름)만 객관적으로 정리하세요. 평가 판정이나 리뷰 지적은 넣지 마세요.
@@ -162,6 +160,7 @@ jobs:
           3. `comments`: 반드시 PR diff에 실제로 포함된 파일의 변경/문맥 라인 번호(`RIGHT` 측 1-based line)만 지정해 구체적인 지적과 개선안을 작성하세요.
           EOF
           )"
+          PROMPT+=$'\n\n## PR 메타데이터\n```json\n'"$(cat /tmp/pr_meta.json)"$'\n```\n\n## PR diff\n```diff\n'"$(cat /tmp/pr_diff_trimmed.patch)"$'\n```'
 
           agy -p "$PROMPT" \
             --model gemini-4-hydrogen \
@@ -173,6 +172,10 @@ jobs:
           status=$(jq -r '.status' /tmp/agy_result.json)
           if [[ "$status" != "SUCCESS" ]]; then
             echo "Agent run failed: $(jq -r '.error // "unknown error"' /tmp/agy_result.json)" >&2
+            exit 1
+          fi
+          if [[ -z "$(jq -r '.structured_output // .response // empty' /tmp/agy_result.json)" ]]; then
+            echo "Agent returned an empty response. denied_actions: $(jq -c '.denied_actions // []' /tmp/agy_result.json)" >&2
             exit 1
           fi
 
@@ -240,7 +243,6 @@ jobs:
                   return {"walkthrough": "", "review_summary": val.strip(), "comments": []}
               return {}
 
-          print("agy result:", {k: str(v)[:500] for k, v in result.items() if k != "usage"})
           structured = extract_structured(result)
 
           walkthrough = (structured.get("walkthrough") or "").strip()
