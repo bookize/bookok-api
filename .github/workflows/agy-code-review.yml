@@ -217,9 +217,31 @@ jobs:
           diff_text = Path("/tmp/pr_diff.patch").read_text(errors="replace")
           valid_lines = parse_valid_right_lines(diff_text)
 
-          structured = result.get("structured_output")
-          if not isinstance(structured, dict):
-              structured = json.loads(result.get("response", "{}"))
+          def extract_structured(res: dict) -> dict:
+              if isinstance(res.get("structured_output"), dict):
+                  return res["structured_output"]
+              for key in ("structured_output", "response", "result", "output", "text"):
+                  val = res.get(key)
+                  if isinstance(val, dict):
+                      return val
+                  if not isinstance(val, str) or not val.strip():
+                      continue
+                  text = re.sub(r"^```(?:json)?\s*|\s*```$", "", val.strip())
+                  try:
+                      return json.loads(text)
+                  except json.JSONDecodeError:
+                      m = re.search(r"\{.*\}", text, re.S)
+                      if m:
+                          try:
+                              return json.loads(m.group(0))
+                          except json.JSONDecodeError:
+                              pass
+                  # 스키마를 따르지 않은 평문 응답은 요약으로 그대로 게시
+                  return {"walkthrough": "", "review_summary": val.strip(), "comments": []}
+              return {}
+
+          print("agy result keys:", sorted(result))
+          structured = extract_structured(result)
 
           walkthrough = (structured.get("walkthrough") or "").strip()
           review_summary = (structured.get("review_summary") or "").strip()
