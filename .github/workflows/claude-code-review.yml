@@ -1,8 +1,9 @@
 name: Claude Code Review
 
 on:
+  # 자동 리뷰는 PR 최초 오픈 시 1회만. 이후 재리뷰는 `/review` 코멘트로만 실행한다
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened]
   issue_comment:
     types: [created]
 
