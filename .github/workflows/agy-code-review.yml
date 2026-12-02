@@ -1,0 +1,308 @@
+name: Antigravity Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: agy-code-review-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: >-
+      (
+        github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository
+      ) || (
+        github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request != null &&
+        startsWith(github.event.comment.body, '/review') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Resolve PR number
+        run: |
+          PR_NUMBER="${{ github.event.pull_request.number || github.event.issue.number }}"
+          echo "PR_NUMBER=${PR_NUMBER}" >> "$GITHUB_ENV"
+
+      - name: React to /review comment
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${{ github.event.comment.id }}/reactions" \
+            -f content=eyes || true
+
+      - name: Post or update temporary reviewing comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          BODY=$(printf '<!-- agy-walkthrough -->\n⏳ **Antigravity 에이전트가 코드 리뷰 및 변경사항 요약을 진행 중입니다...** ([실행 로그 보기](%s))' "${RUN_URL}")
+          EXISTING_ID=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+            --paginate \
+            --jq '[.[] | select(.body | contains("<!-- agy-walkthrough -->"))][0].id // empty')
+
+          if [[ -n "${EXISTING_ID}" ]]; then
+            gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${EXISTING_ID}" \
+              --method PATCH \
+              -f body="${BODY}" > /dev/null
+            COMMENT_ID="${EXISTING_ID}"
+          else
+            COMMENT_ID=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+              -f body="${BODY}" \
+              --jq '.id')
+          fi
+          echo "STATUS_COMMENT_ID=${COMMENT_ID}" >> "$GITHUB_ENV"
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout target PR (issue_comment)
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr checkout "$PR_NUMBER"
+
+      - name: Install Antigravity CLI (agy)
+        run: |
+          curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --skip-aliases --skip-path
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/agy" --version
+
+      - name: Configure Antigravity CLI for headless CI
+        run: |
+          mkdir -p "$HOME/.gemini/antigravity-cli"
+          cat <<'EOF' > "$HOME/.gemini/antigravity-cli/settings.json"
+          {
+            "modelProvider": "gemini",
+            "permissions": {
+              "allow": [
+                "command(git)"
+              ]
+            }
+          }
+          EOF
+
+      - name: Prepare PR context
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr view "$PR_NUMBER" --json number,title,body,baseRefName,headRefName,headRefOid,files > /tmp/pr_meta.json
+          gh pr diff "$PR_NUMBER" > /tmp/pr_diff.patch
+          head -c 120000 /tmp/pr_diff.patch > /tmp/pr_diff_trimmed.patch
+
+      - name: Run Antigravity headless code review
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [[ -z "${GEMINI_API_KEY}" ]]; then
+            echo "GEMINI_API_KEY secret is not configured." >&2
+            exit 1
+          fi
+
+          cat <<'EOF' > /tmp/review_schema.json
+          {
+            "type": "object",
+            "properties": {
+              "walkthrough": {
+                "type": "string",
+                "description": "PR 개요, 파일·모듈별 주요 변경사항 표, 핵심 데이터 흐름을 담은 한국어 마크다운 (평가 판정·지적사항은 제외)"
+              },
+              "review_summary": {
+                "type": "string",
+                "description": "종합 판정(Approve / Approve with Suggestions / Request Changes), 중요도별 지적 건수 요약, 계약·보안·테스트 체크리스트만 담은 간결한 한국어 마크다운 (변경사항 요약 반복 제외)"
+              },
+              "comments": {
+                "type": "array",
+                "description": "PR diff 내 특정 파일·라인에 달 개별 인라인 스레드 코멘트 목록",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": { "type": "string", "description": "저장소 루트 기준 상대 파일 경로" },
+                    "line": { "type": "integer", "description": "변경 후 파일(RIGHT) 기준 라인 번호" },
+                    "severity": {
+                      "type": "string",
+                      "enum": ["blocker", "high", "medium", "low"]
+                    },
+                    "body": { "type": "string", "description": "원인과 개선안을 담은 한국어 마크다운 코멘트" }
+                  },
+                  "required": ["path", "line", "severity", "body"]
+                }
+              }
+            },
+            "required": ["walkthrough", "review_summary", "comments"]
+          }
+          EOF
+
+          PROMPT="$(cat <<'EOF'
+          현재 체크아웃된 저장소의 PR을 한국어로 코드 리뷰해 주세요.
+          참고 파일:
+          - PR 메타데이터: /tmp/pr_meta.json
+          - PR diff (최대 120KB): /tmp/pr_diff_trimmed.patch
+
+          필요하면 읽기 전용 git 명령(`git diff`, `git show`, `git log`)과 저장소 파일 읽기를 활용해 맥락을 확인하세요. 파일 수정이나 커밋은 하지 마세요.
+
+          역할을 분리해 중복 없이 작성하세요:
+          1. `walkthrough`: PR이 무엇을 바꿨는지(개요, 파일·모듈별 변경 표, 핵심 흐름)만 객관적으로 정리하세요. 평가 판정이나 리뷰 지적은 넣지 마세요.
+          2. `review_summary`: 종합 판정(`Approve` / `Approve with Suggestions` / `Request Changes`), 중요도별 지적 건수, 계약·보안·테스트 체크리스트만 간결히 적으세요. `walkthrough`의 변경 내역을 반복하지 마세요.
+          3. `comments`: 반드시 PR diff에 실제로 포함된 파일의 변경/문맥 라인 번호(`RIGHT` 측 1-based line)만 지정해 구체적인 지적과 개선안을 작성하세요.
+          EOF
+          )"
+
+          agy -p "$PROMPT" \
+            --model gemini-4-hydrogen \
+            --effort high \
+            --output-format json \
+            --json-schema /tmp/review_schema.json \
+            --print-timeout 10m > /tmp/agy_result.json
+
+          status=$(jq -r '.status' /tmp/agy_result.json)
+          if [[ "$status" != "SUCCESS" ]]; then
+            echo "Agent run failed: $(jq -r '.error // "unknown error"' /tmp/agy_result.json)" >&2
+            exit 1
+          fi
+
+      - name: Build review payloads and post PR review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          def parse_valid_right_lines(diff_text: str) -> set[tuple[str, int]]:
+              valid: set[tuple[str, int]] = set()
+              current_path: str | None = None
+              right_line: int | None = None
+              hunk_re = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+
+              for raw in diff_text.splitlines():
+                  if raw.startswith("+++ b/"):
+                      current_path = raw[6:]
+                      right_line = None
+                  elif raw.startswith("+++ /dev/null"):
+                      current_path = None
+                      right_line = None
+                  elif raw.startswith("@@ ") and current_path is not None:
+                      m = hunk_re.match(raw)
+                      right_line = int(m.group(1)) if m else None
+                  elif current_path is not None and right_line is not None:
+                      if raw.startswith("+") and not raw.startswith("+++"):
+                          valid.add((current_path, right_line))
+                          right_line += 1
+                      elif raw.startswith(" "):
+                          valid.add((current_path, right_line))
+                          right_line += 1
+                      elif raw.startswith("-") and not raw.startswith("---"):
+                          pass
+              return valid
+
+          meta = json.loads(Path("/tmp/pr_meta.json").read_text())
+          result = json.loads(Path("/tmp/agy_result.json").read_text())
+          diff_text = Path("/tmp/pr_diff.patch").read_text(errors="replace")
+          valid_lines = parse_valid_right_lines(diff_text)
+
+          structured = result.get("structured_output")
+          if not isinstance(structured, dict):
+              structured = json.loads(result.get("response", "{}"))
+
+          walkthrough = (structured.get("walkthrough") or "").strip()
+          review_summary = (structured.get("review_summary") or "").strip()
+          raw_comments = structured.get("comments") or []
+
+          inline_comments = []
+          off_diff_comments = []
+          all_comments_md = []
+
+          for c in raw_comments:
+              path = str(c.get("path", "")).lstrip("./")
+              line = c.get("line")
+              sev = str(c.get("severity", "medium")).upper()
+              body = str(c.get("body", "")).strip()
+              if not path or not body:
+                  continue
+
+              formatted = f"**[{sev}]** {body}"
+              all_comments_md.append(f"- **[{sev}]** `{path}:{line}` — {body}")
+
+              if isinstance(line, int) and (path, line) in valid_lines:
+                  inline_comments.append({
+                      "path": path,
+                      "line": line,
+                      "side": "RIGHT",
+                      "body": formatted,
+                  })
+              else:
+                  off_diff_comments.append(f"- **[{sev}]** `{path}:{line}` — {body}")
+
+          walkthrough_parts = [
+              "<!-- agy-walkthrough -->",
+              "## 📋 PR 주요 변경사항 요약",
+              "",
+              walkthrough or "변경사항 요약을 생성하지 못했습니다.",
+          ]
+          Path("/tmp/walkthrough_comment.md").write_text("\n".join(walkthrough_parts))
+
+          review_body_parts = ["## Gemini 4 Hydrogen 코드 리뷰", "", review_summary]
+          if off_diff_comments:
+              review_body_parts.extend([
+                  "",
+                  "### 추가 코멘트 (diff 외 위치)",
+                  *off_diff_comments,
+              ])
+
+          payload = {
+              "commit_id": meta["headRefOid"],
+              "event": "COMMENT",
+              "body": "\n".join(review_body_parts),
+              "comments": inline_comments,
+          }
+          Path("/tmp/review_payload.json").write_text(json.dumps(payload, ensure_ascii=False))
+
+          fallback_parts = ["## Gemini 4 Hydrogen 코드 리뷰", "", review_summary]
+          if all_comments_md:
+              fallback_parts.extend(["", "### 상세 리뷰 코멘트", *all_comments_md])
+          Path("/tmp/fallback_comment.md").write_text("\n".join(fallback_parts))
+          PY
+
+          if ! gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews" \
+            --method POST \
+            --input /tmp/review_payload.json; then
+            echo "Inline review failed, falling back to single PR comment." >&2
+            gh pr comment "$PR_NUMBER" --body-file /tmp/fallback_comment.md
+          fi
+
+      - name: Update walkthrough comment on success
+        if: success() && env.STATUS_COMMENT_ID != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${STATUS_COMMENT_ID}" \
+            --method PATCH \
+            -F body=@/tmp/walkthrough_comment.md > /dev/null
+
+      - name: Update walkthrough comment on failure
+        if: failure() && env.STATUS_COMMENT_ID != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          BODY=$(printf '<!-- agy-walkthrough -->\n❌ **Antigravity 자동 코드 리뷰에 실패했습니다.** ([실행 로그 확인](%s))' "${RUN_URL}")
+          gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${STATUS_COMMENT_ID}" \
+            --method PATCH \
+            -f body="${BODY}" || true
