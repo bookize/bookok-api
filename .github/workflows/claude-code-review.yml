@@ -23,6 +23,7 @@ jobs:
       (
         github.event_name == 'pull_request' &&
         !github.event.pull_request.draft &&
+        github.actor != 'dependabot[bot]' &&
         github.event.pull_request.head.repo.full_name == github.repository
       ) || (
         github.event_name == 'issue_comment' &&
@@ -102,6 +103,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          # merge ref가 아니라 PR head를 받아야 RIGHT 라인 번호와 작업 트리가 일치한다
+          ref: ${{ github.event.pull_request.head.sha || '' }}
 
       - name: Checkout target PR (issue_comment)
         if: github.event_name == 'issue_comment'
@@ -123,9 +126,15 @@ jobs:
             echo "extra_note=- 추가 리뷰 요청: .review-context/extra_request.md 를 반드시 읽고 리뷰에 우선 반영하세요. 단, 아래 출력 형식과 파일 수정 금지 규칙은 그대로 지키세요." >> "$GITHUB_OUTPUT"
           fi
           gh pr view "$PR_NUMBER" --json number,title,body,url,state,author,baseRefName,headRefName,headRefOid,additions,deletions,changedFiles,files,commits > .review-context/pr_meta.json
-          gh pr diff "$PR_NUMBER" > .review-context/pr_diff.patch
-          head -c 120000 .review-context/pr_diff.patch > .review-context/pr_diff_trimmed.patch
+          # GitHub 한도(약 2만 줄·300파일)를 넘으면 gh pr diff가 406으로 실패하므로 로컬에서 만든다
+          if ! gh pr diff "$PR_NUMBER" > .review-context/pr_diff.patch; then
+            BASE_REF=$(jq -r .baseRefName .review-context/pr_meta.json)
+            git diff "origin/${BASE_REF}...HEAD" > .review-context/pr_diff.patch
+          fi
+          cp .review-context/pr_diff.patch .review-context/pr_diff_trimmed.patch
           if [[ $(wc -c < .review-context/pr_diff.patch) -gt 120000 ]]; then
+            # 바이트 위치에서 자르면 마지막 줄·한글이 깨지므로 잘린 마지막 줄은 버린다
+            head -c 120000 .review-context/pr_diff.patch | sed '$d' > .review-context/pr_diff_trimmed.patch
             echo "truncated_note=⚠️ diff가 120KB를 넘어 잘렸습니다. 전체 변경 파일은 pr_meta.json의 files를 기준으로 삼고, diff에 없는 파일은 저장소에서 직접 읽어 확인하세요. 인라인 코멘트는 잘린 diff에 포함된 라인에만 다세요." >> "$GITHUB_OUTPUT"
           fi
           echo "schema=$(jq -c . .github/scripts/review_schema.json | sed "s/'/\\\\u0027/g")" >> "$GITHUB_OUTPUT"
@@ -185,9 +194,14 @@ jobs:
           # 토큰을 URL·.git/config에 남기지 않고 이 셸의 git 호출에만 헤더로 전달한다
           AUTH=$(printf 'x-access-token:%s' "${PAGES_TOKEN}" | base64 -w0)
           echo "::add-mask::${AUTH}"
-          export GIT_CONFIG_COUNT=1
+          # 인증 헤더와 커미터 정보를 clone·commit·pull --rebase·push 전부에 적용
+          export GIT_CONFIG_COUNT=3
           export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
           export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${AUTH}"
+          export GIT_CONFIG_KEY_1="user.name"
+          export GIT_CONFIG_VALUE_1="github-actions[bot]"
+          export GIT_CONFIG_KEY_2="user.email"
+          export GIT_CONFIG_VALUE_2="41898282+github-actions[bot]@users.noreply.github.com"
 
           PAGES_DIR="${RUNNER_TEMP}/pages"
           git clone --depth 1 "https://github.com/${PAGES_REPO}.git" "${PAGES_DIR}"
@@ -195,9 +209,7 @@ jobs:
           cd "${PAGES_DIR}"
           git add "content/pr-reviews/${SLUG}.md"
           if ! git diff --cached --quiet; then
-            git -c user.name="github-actions[bot]" \
-                -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-                commit -q -m "docs(pr-reviews): ${GITHUB_REPOSITORY} PR #${PR_NUMBER} 리뷰 갱신"
+            git commit -q -m "docs(pr-reviews): ${GITHUB_REPOSITORY} PR #${PR_NUMBER} 리뷰 갱신"
             # 다른 PR 리뷰가 동시에 push하면 rebase 후 재시도 (PR마다 파일이 달라 충돌하지 않음)
             for attempt in 1 2 3; do
               git push -q origin HEAD:main && break
@@ -236,7 +248,8 @@ jobs:
             -F body=@.review-context/walkthrough_comment.md > /dev/null
 
       - name: Update walkthrough comment on failure
-        if: failure() && env.STATUS_COMMENT_ID != ''
+        # 타임아웃·cancel-in-progress 취소는 failure()가 아니라 cancelled()로 끝난다
+        if: (failure() || cancelled()) && env.STATUS_COMMENT_ID != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

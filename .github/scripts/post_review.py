@@ -31,7 +31,9 @@ def parse_valid_right_lines(diff_text: str) -> set[tuple[str, int]]:
     right_line: int | None = None
     hunk_re = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
-    for raw in diff_text.splitlines():
+    # splitlines()는 \x0c·U+2028 등에서도 나눠 라인 번호가 밀리므로 \n으로만 나눈다
+    for raw in diff_text.split("\n"):
+        raw = raw.removesuffix("\r")
         if raw.startswith("diff --git "):
             # 새 파일 블록: 첫 hunk 전까지만 ---/+++를 헤더로 본다(본문의 "++" 라인 오인 방지)
             current_path, right_line = None, None
@@ -54,9 +56,11 @@ def main(argv: list[str]) -> None:
     """<ctx>의 pr_meta.json·pr_diff.patch·result.json을 읽어 같은 디렉터리에 게시용 파일을 쓴다."""
     ctx, marker, title = Path(argv[0]), argv[1], argv[2]
 
-    meta = json.loads((ctx / "pr_meta.json").read_text())
-    structured = json.loads((ctx / "result.json").read_text())
-    valid_lines = parse_valid_right_lines((ctx / "pr_diff.patch").read_text(errors="replace"))
+    meta = json.loads((ctx / "pr_meta.json").read_text(encoding="utf-8"))
+    structured = json.loads((ctx / "result.json").read_text(encoding="utf-8"))
+    valid_lines = parse_valid_right_lines(
+        (ctx / "pr_diff.patch").read_bytes().decode("utf-8", errors="replace")
+    )
 
     walkthrough = (structured.get("walkthrough") or "").strip()
     review_summary = (structured.get("review_summary") or "").strip()
@@ -98,7 +102,7 @@ def main(argv: list[str]) -> None:
         "",
         walkthrough or "변경사항 요약을 생성하지 못했습니다.",
     ]
-    (ctx / "walkthrough_comment.md").write_text("\n".join(walkthrough_parts))
+    (ctx / "walkthrough_comment.md").write_text("\n".join(walkthrough_parts), encoding="utf-8")
 
     review_body_parts = [f"## {title}", "", review_summary]
     if off_diff_comments:
@@ -110,16 +114,18 @@ def main(argv: list[str]) -> None:
         "body": "\n".join(review_body_parts),
         "comments": inline_comments,
     }
-    (ctx / "review_payload.json").write_text(json.dumps(payload, ensure_ascii=False))
+    (ctx / "review_payload.json").write_text(
+        json.dumps(payload, ensure_ascii=False), encoding="utf-8"
+    )
 
     fallback_parts = [f"## {title}", "", review_summary]
     if all_comments_md:
         fallback_parts.extend(["", "### 상세 리뷰 코멘트", *all_comments_md])
-    (ctx / "fallback_comment.md").write_text("\n".join(fallback_parts))
+    (ctx / "fallback_comment.md").write_text("\n".join(fallback_parts), encoding="utf-8")
 
     slug, page = build_page(meta, structured, findings, title)
-    (ctx / "page_slug").write_text(slug)
-    (ctx / "review_page.md").write_text(page)
+    (ctx / "page_slug").write_text(slug, encoding="utf-8")
+    (ctx / "review_page.md").write_text(page, encoding="utf-8")
 
 
 def build_page(

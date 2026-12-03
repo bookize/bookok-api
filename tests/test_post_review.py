@@ -46,6 +46,12 @@ def test_parse_valid_right_lines() -> None:
     }
 
 
+def test_parse_only_splits_on_newline() -> None:
+    # 폼피드·U+2028·단독 CR은 git에선 줄 구분자가 아니다
+    diff = "diff --git a/x b/x\n+++ b/x\n@@ -0,0 +1,3 @@\n+a\x0cb\n+c\u2028d\r\n+e\rf\n"
+    assert post_review.parse_valid_right_lines(diff) == {("x", 1), ("x", 2), ("x", 3)}
+
+
 META = {
     "number": 7,
     "title": "ci: 리뷰",
