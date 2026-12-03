@@ -31,6 +31,10 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "ASYNC"]
 
+[tool.ruff.lint.per-file-ignores]
+# 일회성 실측 스크립트: 요청이 끝난 뒤 한 번 파일을 쓰므로 이벤트 루프를 막아도 상관없다.
+"scripts/*" = ["ASYNC240"]
+
 [tool.pyright]
 pythonVersion = "3.12"
 typeCheckingMode = "standard"

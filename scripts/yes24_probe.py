@@ -36,7 +36,9 @@ from pathlib import Path
 import httpx
 
 BASE = os.environ.get("YES24_BASE_URL", "https://apis.yes24.com/v1").rstrip("/")
-KEY = os.environ.get("YES24_KEY") or os.environ.get("YES24_API_KEY", "")  # 레포 .env 이름은 YES24_KEY
+KEY = os.environ.get("YES24_KEY") or os.environ.get(
+    "YES24_API_KEY", ""
+)  # 레포 .env 이름은 YES24_KEY
 SEARCH_QUERY = os.environ.get("YES24_PROBE_QUERY", "에세이")
 NOT_FOUND_ISBN = "9788900000009"  # 13자리·체크섬은 맞지만 없을 가능성이 높은 ISBN
 BAD_ISBN = "12345"
@@ -141,20 +143,32 @@ async def main() -> int:
         # 1. 인증
         r = await client.get(detail_url, params={"searchType": "ISBN13", "query": NOT_FOUND_ISBN})
         report["auth_missing_key"] = summarize(r)
-        r = await client.get(detail_url, headers={"X-Api-Key": "invalid-key"},
-                             params={"searchType": "ISBN13", "query": NOT_FOUND_ISBN})
+        r = await client.get(
+            detail_url,
+            headers={"X-Api-Key": "invalid-key"},
+            params={"searchType": "ISBN13", "query": NOT_FOUND_ISBN},
+        )
         report["auth_invalid_key"] = summarize(r)
 
         # 2. 검색으로 ISBN 30개 확보
-        r = await client.get(f"{BASE}/goods/itemList", headers=headers,
-                             params={"query": SEARCH_QUERY, "category": "BOOK", "pageSize": 30})
+        r = await client.get(
+            f"{BASE}/goods/itemList",
+            headers=headers,
+            params={"query": SEARCH_QUERY, "category": "BOOK", "pageSize": 30},
+        )
         body = body_of(r)
         raw["item_list"] = body
         items = (body.get("data") or {}).get("items") or [] if isinstance(body, dict) else []
         isbns = [i["isbn13"] for i in items if i.get("isbn13")]
-        report["search"] = {**summarize(r), "query": SEARCH_QUERY, "items": len(items),
-                            "with_isbn13": len(isbns),
-                            "totalCount": (body.get("data") or {}).get("totalCount") if isinstance(body, dict) else None}
+        report["search"] = {
+            **summarize(r),
+            "query": SEARCH_QUERY,
+            "items": len(items),
+            "with_isbn13": len(isbns),
+            "totalCount": (body.get("data") or {}).get("totalCount")
+            if isinstance(body, dict)
+            else None,
+        }
         if not isbns:
             print(json.dumps(report, ensure_ascii=False, indent=2))
             print("검색 결과에서 ISBN을 얻지 못해 중단합니다.", file=sys.stderr)
@@ -163,33 +177,53 @@ async def main() -> int:
         # 3. detail=N vs Y
         compare = []
         for isbn in isbns[:3]:
-            rn = await client.get(detail_url, headers=headers,
-                                  params={"searchType": "ISBN13", "query": isbn, "detail": "N"})
-            ry = await client.get(detail_url, headers=headers,
-                                  params={"searchType": "ISBN13", "query": isbn, "detail": "Y"})
+            rn = await client.get(
+                detail_url,
+                headers=headers,
+                params={"searchType": "ISBN13", "query": isbn, "detail": "N"},
+            )
+            ry = await client.get(
+                detail_url,
+                headers=headers,
+                params={"searchType": "ISBN13", "query": isbn, "detail": "Y"},
+            )
             n_item, y_item = first_item(body_of(rn)) or {}, first_item(body_of(ry)) or {}
             raw[f"detail_N_{isbn}"] = body_of(rn)
-            compare.append({
-                "isbn13": isbn,
-                "status_N": rn.status_code, "status_Y": ry.status_code,
-                "only_in_Y": sorted(set(y_item) - set(n_item)),
-                "only_in_N": sorted(set(n_item) - set(y_item)),
-                "items_count_Y": len(((body_of(ry).get("data") or {}).get("items") or [])) if isinstance(body_of(ry), dict) else None,
-            })
+            compare.append(
+                {
+                    "isbn13": isbn,
+                    "status_N": rn.status_code,
+                    "status_Y": ry.status_code,
+                    "only_in_Y": sorted(set(y_item) - set(n_item)),
+                    "only_in_N": sorted(set(n_item) - set(y_item)),
+                    "items_count_Y": len((body_of(ry).get("data") or {}).get("items") or [])
+                    if isinstance(body_of(ry), dict)
+                    else None,
+                }
+            )
             if ry.status_code == 200:
-                report.setdefault("success_headers", {k: v for k, v in ry.headers.items() if HEADER_HINT.search(k)})
+                report.setdefault(
+                    "success_headers",
+                    {k: v for k, v in ry.headers.items() if HEADER_HINT.search(k)},
+                )
                 report.setdefault("envelope_keys", sorted(body_of(ry).keys()))
                 report.setdefault("data_keys", sorted((body_of(ry).get("data") or {}).keys()))
                 report.setdefault("item_keys_Y", sorted(y_item.keys()))
         report["detail_compare"] = compare
 
         # 4. 오류 응답
-        r = await client.get(detail_url, headers=headers,
-                             params={"searchType": "ISBN13", "query": NOT_FOUND_ISBN, "detail": "Y"})
+        r = await client.get(
+            detail_url,
+            headers=headers,
+            params={"searchType": "ISBN13", "query": NOT_FOUND_ISBN, "detail": "Y"},
+        )
         report["error_not_found"] = summarize(r)
         raw["error_not_found"] = body_of(r)
-        r = await client.get(detail_url, headers=headers,
-                             params={"searchType": "ISBN13", "query": BAD_ISBN, "detail": "Y"})
+        r = await client.get(
+            detail_url,
+            headers=headers,
+            params={"searchType": "ISBN13", "query": BAD_ISBN, "detail": "Y"},
+        )
         report["error_bad_isbn"] = summarize(r)
         raw["error_bad_isbn"] = body_of(r)
 
@@ -203,14 +237,19 @@ async def main() -> int:
             await limiter.wait()
             t0 = time.perf_counter()
             try:
-                resp = await client.get(detail_url, headers=headers,
-                                        params={"searchType": "ISBN13", "query": isbn, "detail": "Y"})
+                resp = await client.get(
+                    detail_url,
+                    headers=headers,
+                    params={"searchType": "ISBN13", "query": isbn, "detail": "Y"},
+                )
             except httpx.HTTPError as exc:
                 statuses[f"exception:{type(exc).__name__}"] += 1
                 return
             latencies.append(time.perf_counter() - t0)
             b = body_of(resp)
-            statuses[f"{resp.status_code}:{b.get('errorCode') if isinstance(b, dict) else 'non_json'}"] += 1
+            statuses[
+                f"{resp.status_code}:{b.get('errorCode') if isinstance(b, dict) else 'non_json'}"
+            ] += 1
             item = first_item(b)
             if item:
                 described.append(describe_item(item))
@@ -232,30 +271,45 @@ async def main() -> int:
             "statuses": dict(statuses),
             "pages_null_rate": round(sum(d["pages"] is None for d in described) / n, 3),
             "pages_types": dict(Counter(d["pages_type"] for d in described)),
-            "contentDetail_null_rate": round(sum(d["contentDetail_is_null"] for d in described) / n, 3),
+            "contentDetail_null_rate": round(
+                sum(d["contentDetail_is_null"] for d in described) / n, 3
+            ),
             "intro_empty_rate": round(sum(d["intro_len"] == 0 for d in described) / n, 3),
             "summary_empty_rate": round(sum(d["summary_len"] == 0 for d in described) / n, 3),
             "toc_empty_rate": round(sum(d["toc_len"] == 0 for d in described) / n, 3),
-            "intro_len_median": statistics.median([d["intro_len"] for d in described]) if described else None,
-            "toc_len_median": statistics.median([d["toc_len"] for d in described]) if described else None,
+            "intro_len_median": statistics.median([d["intro_len"] for d in described])
+            if described
+            else None,
+            "toc_len_median": statistics.median([d["toc_len"] for d in described])
+            if described
+            else None,
             "intro_html_rate": round(sum(d["intro_has_html"] for d in described) / n, 3),
             "toc_html_rate": round(sum(d["toc_has_html"] for d in described) / n, 3),
             "addOnLink_empty_rate": round(sum(not d["addOnLink"] for d in described) / n, 3),
             "adultYn": dict(Counter(d["adultYn"] for d in described)),
             "itemStatus": dict(Counter(str(d["itemStatus"]) for d in described)),
             "goodsType": dict(Counter(str(d["goodsType"]) for d in described)),
-            "examples": [{k: d[k] for k in ("isbn13", "title", "pages", "link", "addOnLink", "cover")}
-                         for d in described[:3]],
+            "examples": [
+                {k: d[k] for k in ("isbn13", "title", "pages", "link", "addOnLink", "cover")}
+                for d in described[:3]
+            ],
         }
 
         # 6. 초당 한도 초과 확인 (선택)
         if args.burst:
             burst_isbn = isbns[0]
             await asyncio.sleep(1.5)
-            resps = await asyncio.gather(*(
-                client.get(detail_url, headers=headers,
-                           params={"searchType": "ISBN13", "query": burst_isbn, "detail": "N"})
-                for _ in range(15)), return_exceptions=True)
+            resps = await asyncio.gather(
+                *(
+                    client.get(
+                        detail_url,
+                        headers=headers,
+                        params={"searchType": "ISBN13", "query": burst_isbn, "detail": "N"},
+                    )
+                    for _ in range(15)
+                ),
+                return_exceptions=True,
+            )
             summary: Counter = Counter()
             first_429 = None
             for resp in resps:
@@ -264,8 +318,10 @@ async def main() -> int:
                     continue
                 summary[str(resp.status_code)] += 1
                 if resp.status_code == 429 and first_429 is None:
-                    first_429 = {**summarize(resp),
-                                 "headers": {k: v for k, v in resp.headers.items() if HEADER_HINT.search(k)}}
+                    first_429 = {
+                        **summarize(resp),
+                        "headers": {k: v for k, v in resp.headers.items() if HEADER_HINT.search(k)},
+                    }
                     raw["error_rate_limited"] = body_of(resp)
             report["burst_15"] = {"statuses": dict(summary), "first_429": first_429}
 
@@ -281,7 +337,9 @@ async def main() -> int:
         for name, b in raw.items():
             if name.startswith("detail_N_") or name == "item_list":
                 continue
-            (d / f"{name}.json").write_text(json.dumps(b, ensure_ascii=False, indent=2), encoding="utf-8")
+            (d / f"{name}.json").write_text(
+                json.dumps(b, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
             saved += 1
         print(f"fixtures {saved}개 저장: {d.resolve()}  (공개 레포에는 커밋하지 마세요)")
     return 0
