@@ -65,7 +65,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^\\d{13}$",
+              "pattern": "^[0-9]{13}$",
               "title": "Isbn"
             }
           },

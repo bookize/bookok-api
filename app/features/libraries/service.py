@@ -57,7 +57,11 @@ async def find_holdings(isbn13: str, dtl_region: str, limit: int = 5) -> list[Ho
         {"isbn": isbn13, "region": dtl_region[:2], "dtl_region": dtl_region, "pageSize": limit},
     )
     # 정보나루가 pageSize보다 많이 줘도 bookExist는 limit회까지만 부른다(책 한 권당 최대 6회).
-    libraries = [_library(item["lib"]) for item in body["response"].get("libs") or []][:limit]
+    libs = body["response"].get("libs") or []
+    if not isinstance(libs, list):
+        raise UpstreamUnavailable("data4library", "libSrchByBook unexpected body")
+    parsed = (_library(item.get("lib")) if isinstance(item, dict) else None for item in libs)
+    libraries = [lib for lib in parsed if lib is not None][:limit]
     flags = await asyncio.gather(*(_book_exist(lib.lib_code, isbn13) for lib in libraries))
     return [
         Holding(library=lib, loan_available=loan_available)
@@ -71,14 +75,19 @@ async def _book_exist(lib_code: str, isbn13: str) -> tuple[bool | None, bool | N
         body = await data4library.call("bookExist", {"libCode": lib_code, "isbn13": isbn13})
     except UpstreamUnavailable:
         return None, None
-    result = body["response"].get("result") or {}
+    result = body["response"].get("result")
+    if not isinstance(result, dict):
+        return None, None
     return _flag(result.get("hasBook")), _flag(result.get("loanAvailable"))
 
 
-def _library(lib: dict) -> Library:
+def _library(lib: object) -> Library | None:
+    """libCode·libName이 없는 등 형식이 어긋난 항목은 None(건너뜀)."""
+    if not isinstance(lib, dict) or not lib.get("libCode") or not lib.get("libName"):
+        return None
     return Library(
-        lib_code=lib["libCode"],
-        name=lib["libName"],
+        lib_code=str(lib["libCode"]),
+        name=str(lib["libName"]),
         address=lib.get("address") or "",
         homepage=lib.get("homepage") or None,
         latitude=_to_float(lib.get("latitude")),

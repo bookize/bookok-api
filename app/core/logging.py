@@ -8,12 +8,16 @@ import logging
 
 
 class StripQueryString(logging.Filter):
-    """uvicorn access 로그(client, method, path, http_version, status)의 path에서 쿼리를 지운다."""
+    """uvicorn access 로그의 문자열 인자에서 '?' 뒤(쿼리)를 지운다.
+
+    uvicorn이 인자 모양을 바꿔도 새지 않게, 위치를 가정하지 않고 모든 문자열 인자에 적용한다.
+    """
 
     def filter(self, record: logging.LogRecord) -> bool:
-        args = record.args
-        if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str):
-            record.args = (args[0], args[1], args[2].split("?", 1)[0], *args[3:])
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                a.split("?", 1)[0] if isinstance(a, str) else a for a in record.args
+            )
         return True
 
 

@@ -147,3 +147,35 @@ def test_blank_coordinates_become_none(api):
     lib = run()[0].library
     assert lib.latitude is None and lib.longitude is None
     assert lib.homepage is None
+
+
+def test_malformed_lib_entries_are_skipped(api):
+    body = fixture("libSrchByBook")
+    good = body["response"]["libs"][0]
+    body["response"]["libs"] = [
+        {"notlib": {}},
+        {"lib": {"libCode": "1"}},  # libName 없음
+        "x",
+        {"lib": {**good["lib"], "libCode": 111020}},  # 숫자 libCode는 문자열로
+    ]
+    api(body, {"111020": fixture("bookExist")})
+    holdings = run()
+    assert [h.library.lib_code for h in holdings] == ["111020"]
+
+
+def test_libs_not_a_list_raises_upstream(api):
+    body = fixture("libSrchByBook")
+    body["response"]["libs"] = {"lib": {}}
+    api(body)
+    with pytest.raises(UpstreamUnavailable):
+        run()
+
+
+@pytest.mark.parametrize("result", [[], "Y", None])
+def test_malformed_book_exist_result_keeps_library_with_none(api, result):
+    bad = fixture("bookExist")
+    bad["response"]["result"] = result
+    two_libs(api, bad)
+    holdings = run()
+    assert [h.library.lib_code for h in holdings] == ["111020", "111021"]
+    assert holdings[1].loan_available is None

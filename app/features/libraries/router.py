@@ -30,7 +30,7 @@ def _check_region(region: str) -> str:
     return region
 
 
-Isbn13 = Annotated[str, Path(pattern=r"^\d{13}$"), AfterValidator(_check_isbn13)]
+Isbn13 = Annotated[str, Path(pattern=r"^[0-9]{13}$"), AfterValidator(_check_isbn13)]
 DtlRegion = Annotated[
     str, Query(description="정보나루 세부지역 코드 5자리"), AfterValidator(_check_region)
 ]

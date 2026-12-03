@@ -114,3 +114,11 @@ def test_invalid_isbn_checksum_is_400(calls):
 def test_placeholder_isbn_is_accepted(calls):
     """9780000000002는 도서관이 쓰는 자리표시 ISBN이지만 체크섬은 맞다(docs/05-roles.md)."""
     assert get(isbn="9780000000002", params={"region": "11010"}).status_code == 200
+
+
+def test_non_ascii_digit_isbn_is_400(calls):
+    recorded, _ = calls
+    r = get(isbn="９７９１１６２５４４３２７", params={"region": "11010"})
+    assert r.status_code == 400
+    assert r.json() == {"error": "invalid_input", "field": "isbn"}
+    assert recorded == []
