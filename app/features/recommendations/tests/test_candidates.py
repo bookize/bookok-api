@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from itertools import count
 from pathlib import Path
 
@@ -39,8 +39,10 @@ def body(docs: list[dict]) -> dict:
 @pytest.fixture(autouse=True)
 def clear_cache():
     candidates._cache.clear()
+    candidates._inflight.clear()
     yield
     candidates._cache.clear()
+    candidates._inflight.clear()
 
 
 @pytest.fixture
@@ -253,14 +255,66 @@ def test_cache_expires_next_day(api, monkeypatch):
     calls = api({"1": [doc()]})
     run(["1"])
 
-    class Tomorrow(date):
-        @classmethod
-        def today(cls):
-            return date.today() + timedelta(days=1)
-
-    monkeypatch.setattr(candidates, "date", Tomorrow)
+    tomorrow = candidates._today() + timedelta(days=1)
+    monkeypatch.setattr(candidates, "_today", lambda: tomorrow)
     run(["1"])
     assert len(calls) == 2
+
+
+def test_cache_day_is_kst(monkeypatch):
+    # UTC 2026-12-01 15:30 = KST 2026-12-02 00:30 → 캐시 날짜는 12-02
+    class FixedNow(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 1, 15, 30, tzinfo=UTC).astimezone(tz)
+
+    monkeypatch.setattr(candidates, "datetime", FixedNow)
+    assert candidates._today() == date(2026, 12, 2)
+
+
+def test_concurrent_misses_share_one_call(monkeypatch):
+    calls = []
+
+    async def slow_call(endpoint, params):
+        calls.append(params["kdc"])
+        await asyncio.sleep(0.01)
+        return body([doc()])
+
+    monkeypatch.setattr(data4library, "call", slow_call)
+
+    async def both():
+        return await asyncio.gather(
+            candidates.fetch_candidates("30", ["1"]),
+            candidates.fetch_candidates("30", ["1"]),
+        )
+
+    a, b = asyncio.run(both())
+    assert calls == ["1"]
+    assert a.candidates == b.candidates
+    assert candidates._inflight == {}
+
+
+def test_concurrent_failure_reaches_all_waiters_and_is_not_cached(monkeypatch):
+    calls = []
+
+    async def slow_fail(endpoint, params):
+        calls.append(params["kdc"])
+        await asyncio.sleep(0.01)
+        raise UpstreamUnavailable("data4library")
+
+    monkeypatch.setattr(data4library, "call", slow_fail)
+
+    async def both():
+        return await asyncio.gather(
+            candidates.fetch_candidates("30", ["1"]),
+            candidates.fetch_candidates("30", ["1"]),
+            return_exceptions=True,
+        )
+
+    results = asyncio.run(both())
+    assert calls == ["1"]
+    assert all(isinstance(r, UpstreamUnavailable) for r in results)
+    assert candidates._cache == {} and candidates._inflight == {}
 
 
 def test_failure_is_not_cached(monkeypatch):

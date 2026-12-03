@@ -4,7 +4,8 @@ import asyncio
 import logging
 import re
 import unicodedata
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from app.core.errors import UpstreamUnavailable
 from app.integrations.data4library import client as data4library
@@ -15,12 +16,20 @@ PAGE_SIZE = 60
 EXCLUDED_ADDITION_PREFIXES = ("5", "6", "7")  # 학습참고서(5·6)·아동(7)
 _FIRST_VOL = re.compile(r"제?0*1권?")
 _NON_WORD = re.compile(r"[\W_]+")
+KST = ZoneInfo("Asia/Seoul")
 log = logging.getLogger(__name__)
 
 # (연령, 분야) → (받은 날, 거르고 중복 제거한 대출순 목록). 그날 안에서만 쓴다.
 # 정보나루 loanItemSrch가 최대 13초까지 걸려(docs/05-roles.md) 하루 단위로 캐시한다.
 # 조합은 연령 5 × 분야 10 = 50개라 따로 비우지 않는다. 서버 메모리라 재시작하면 비워진다.
 _cache: dict[tuple[str, str], tuple[date, list[Candidate]]] = {}
+# 캐시가 빈 (연령, 분야)에 동시 요청이 몰리면 loanItemSrch를 한 번만 부르고 결과를 나눠 쓴다.
+_inflight: dict[tuple[str, str], asyncio.Task[list[Candidate]]] = {}
+
+
+def _today() -> date:
+    """캐시 경계는 한국 날짜 기준(서버가 UTC여도 KST 자정에 바뀐다)."""
+    return datetime.now(KST).date()
 
 
 async def fetch_candidates(age: str, kdc: list[str], k: int = 30) -> CandidateResult:
@@ -61,10 +70,21 @@ async def fetch_candidates(age: str, kdc: list[str], k: int = 30) -> CandidateRe
 
 async def _fetch_field(age: str, code: str) -> list[Candidate]:
     """분야 하나의 거르고 중복 제거한 대출순 목록. 그날 받은 적이 있으면 캐시를 쓴다."""
-    today = date.today()
-    cached = _cache.get((age, code))
+    key = (age, code)
+    today = _today()
+    cached = _cache.get(key)
     if cached and cached[0] == today:
         return cached[1]
+    task = _inflight.get(key)
+    if task is None:
+        task = asyncio.create_task(_load_field(age, code, today))
+        _inflight[key] = task
+        task.add_done_callback(lambda _: _inflight.pop(key, None))
+    # 한 요청이 취소돼도 같은 호출을 기다리는 다른 요청은 계속 받게 shield
+    return await asyncio.shield(task)
+
+
+async def _load_field(age: str, code: str, today: date) -> list[Candidate]:
     body = await data4library.call(
         "loanItemSrch",
         {
