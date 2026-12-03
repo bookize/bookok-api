@@ -14,11 +14,13 @@ permissions:
 
 concurrency:
   # 권한 있는 /review가 아닌 코멘트는 run_id로 분리해 진행 중 리뷰를 취소하지 않는다
+  # ⚠️ /review 판별식과 권한 목록은 아래 job `if:`와 반드시 함께 수정한다
   group: claude-code-review-${{ github.event.pull_request.number || github.event.issue.number }}-${{ (github.event_name == 'issue_comment' && !((github.event.comment.body == '/review' || startsWith(github.event.comment.body, '/review ') || startsWith(github.event.comment.body, format('/review{0}', fromJSON('"\n"'))) || startsWith(github.event.comment.body, format('/review{0}', fromJSON('"\r"')))) && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))) && github.run_id || 'review' }}
   cancel-in-progress: true
 
 jobs:
   review:
+    # ⚠️ 아래 /review 판별식과 권한 목록은 위 concurrency group과 반드시 함께 수정한다
     if: >-
       (
         github.event_name == 'pull_request' &&
@@ -88,6 +90,11 @@ jobs:
             | head -n1)
 
           if [[ -n "${EXISTING_ID}" ]]; then
+            # 재리뷰가 실패해도 이전 요약을 되살릴 수 있게 백업 (진행 중·실패 문구는 제외)
+            PREV_BODY=$(gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${EXISTING_ID}" --jq .body)
+            if grep -q '^## 📋 PR 주요 변경사항 요약' <<< "${PREV_BODY}"; then
+              printf '%s\n' "${PREV_BODY}" > "${RUNNER_TEMP}/prev_walkthrough.md"
+            fi
             gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${EXISTING_ID}" \
               --method PATCH \
               -f body="${BODY}" > /dev/null
@@ -126,9 +133,16 @@ jobs:
             echo "extra_note=- 추가 리뷰 요청: .review-context/extra_request.md 를 반드시 읽고 리뷰에 우선 반영하세요. 단, 아래 출력 형식과 파일 수정 금지 규칙은 그대로 지키세요." >> "$GITHUB_OUTPUT"
           fi
           gh pr view "$PR_NUMBER" --json number,title,body,url,state,author,baseRefName,headRefName,headRefOid,additions,deletions,changedFiles,files,commits > .review-context/pr_meta.json
+          BASE_REF=$(jq -r .baseRefName .review-context/pr_meta.json)
+          HEAD_SHA=$(git rev-parse HEAD)
+          if [[ "$(jq -r .headRefOid .review-context/pr_meta.json)" != "${HEAD_SHA}" ]]; then
+            # 이벤트 이후 push로 head가 바뀌면 작업 트리(체크아웃) 기준으로 diff·commit_id를 맞춘다
+            echo "::warning::PR head가 체크아웃 이후 바뀌어 체크아웃 커밋(${HEAD_SHA}) 기준으로 리뷰합니다."
+            jq --arg s "${HEAD_SHA}" '.headRefOid = $s' .review-context/pr_meta.json > .review-context/m.json
+            mv .review-context/m.json .review-context/pr_meta.json
+            git diff "origin/${BASE_REF}...HEAD" > .review-context/pr_diff.patch
           # GitHub 한도(약 2만 줄·300파일)를 넘으면 gh pr diff가 406으로 실패하므로 로컬에서 만든다
-          if ! gh pr diff "$PR_NUMBER" > .review-context/pr_diff.patch; then
-            BASE_REF=$(jq -r .baseRefName .review-context/pr_meta.json)
+          elif ! gh pr diff "$PR_NUMBER" > .review-context/pr_diff.patch; then
             git diff "origin/${BASE_REF}...HEAD" > .review-context/pr_diff.patch
           fi
           cp .review-context/pr_diff.patch .review-context/pr_diff_trimmed.patch
@@ -255,6 +269,10 @@ jobs:
         run: |
           RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           BODY=$(printf '<!-- claude-walkthrough -->\n❌ **Opus 5.5 자동 코드 리뷰에 실패했습니다.** ([실행 로그 확인](%s))' "${RUN_URL}")
+          PREV="${RUNNER_TEMP}/prev_walkthrough.md"
+          if [[ -s "${PREV}" ]]; then
+            BODY=$(printf '%s\n\n> 아래는 이전 리뷰의 변경사항 요약입니다.\n\n%s' "${BODY}" "$(sed '1d' "${PREV}")")
+          fi
           gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${STATUS_COMMENT_ID}" \
             --method PATCH \
             -f body="${BODY}" || true

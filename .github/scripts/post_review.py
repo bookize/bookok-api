@@ -46,7 +46,7 @@ def parse_valid_right_lines(diff_text: str) -> set[tuple[str, int]]:
         elif raw.startswith("@@ "):
             m = hunk_re.match(raw)
             right_line = int(m.group(1)) if m else None
-        elif raw.startswith(("+", " ")):
+        elif raw.startswith(("+", " ")) and current_path is not None:
             valid.add((current_path, right_line))
             right_line += 1
     return valid
@@ -71,8 +71,13 @@ def main(argv: list[str]) -> None:
     findings: list[tuple[str, str, str, str, str]] = []
 
     for c in structured.get("comments") or []:
-        path = str(c.get("path", "")).removeprefix("./")
+        path = str(c.get("path", "")).strip().removeprefix("./")
         line = c.get("line")
+        if isinstance(line, str) and line.strip().isdigit():  # 모델이 "12"처럼 문자열로 준 경우
+            line = int(line)
+        # 모델이 diff 헤더의 a/·b/ 접두사를 그대로 따라 쓴 경우
+        if path.startswith(("a/", "b/")) and (path[2:], line) in valid_lines:
+            path = path[2:]
         sev = str(c.get("severity", "medium")).upper()
         head = str(c.get("title", "")).strip()
         body = str(c.get("body", "")).strip()

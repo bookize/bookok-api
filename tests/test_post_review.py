@@ -2,6 +2,8 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
+
 _spec = importlib.util.spec_from_file_location(
     "post_review", Path(__file__).parents[1] / ".github/scripts/post_review.py"
 )
@@ -87,6 +89,8 @@ def test_main_builds_review_files(tmp_path: Path) -> None:
                         "suggestion": "fix it",
                     },
                     {"path": "a.c", "line": 99, "severity": "low", "body": "off-diff"},
+                    {"path": "b/a.c", "line": 3, "severity": "low", "body": "prefixed"},
+                    {"path": "a.c", "line": "1", "severity": "low", "body": "str line"},
                     {"path": "b.py", "line": None, "severity": "low", "body": "no line"},
                 ],
             }
@@ -97,14 +101,14 @@ def test_main_builds_review_files(tmp_path: Path) -> None:
 
     payload = json.loads((tmp_path / "review_payload.json").read_text())
     assert payload["commit_id"] == "abc123"
-    assert payload["comments"] == [
-        {
-            "path": "a.c",
-            "line": 2,
-            "side": "RIGHT",
-            "body": "**[BLOCKER] T**\n\ninline\n\n**개선안:** fix it",
-        }
-    ]
+    assert payload["comments"][0] == {
+        "path": "a.c",
+        "line": 2,
+        "side": "RIGHT",
+        "body": "**[BLOCKER] T**\n\ninline\n\n**개선안:** fix it",
+    }
+    assert payload["comments"][1]["path"] == "a.c"  # diff 헤더의 b/ 접두사 제거
+    assert payload["comments"][2]["line"] == 1  # 문자열 line "1"도 인라인으로
     assert "- **[LOW]** `a.c:99` — off-diff" in payload["body"]
     assert "- **[LOW]** `b.py` — no line" in payload["body"]  # path:None 아님
     assert (tmp_path / "walkthrough_comment.md").read_text().startswith("<!-- m -->\n")
@@ -127,3 +131,18 @@ def test_main_builds_review_files(tmp_path: Path) -> None:
     assert front["review"]["commits"] == [{"sha": "1234567", "title": "h", "desc": ""}]
     assert front["metrics"][1]["tone"] == "danger"
     assert "## 주요 변경사항\n\nW" in body
+
+
+@pytest.mark.parametrize(
+    ("verdict", "status"),
+    [
+        ("Approve", "approved"),
+        ("Approve with Suggestions", "open"),
+        ("Request Changes", "changes-requested"),
+    ],
+)
+def test_page_status_mapping(verdict: str, status: str) -> None:
+    _, page = post_review.build_page(META, {"verdict": verdict}, [], "x")
+    front = json.loads(page.split("---\n", 2)[1])
+    assert front["status"] == status
+    assert front["metrics"][0]["tone"] == "danger"  # score 없음 → 0점
