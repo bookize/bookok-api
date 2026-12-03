@@ -92,8 +92,9 @@ jobs:
           if [[ -n "${EXISTING_ID}" ]]; then
             # 재리뷰가 실패해도 이전 요약을 되살릴 수 있게 백업 (진행 중·실패 문구는 제외)
             PREV_BODY=$(gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${EXISTING_ID}" --jq .body)
+            # 요약 제목부터 끝까지만 백업해 실패 문구가 재실패 때마다 겹겹이 쌓이지 않게 한다
             if grep -q '^## 📋 PR 주요 변경사항 요약' <<< "${PREV_BODY}"; then
-              printf '%s\n' "${PREV_BODY}" > "${RUNNER_TEMP}/prev_walkthrough.md"
+              sed -n '/^## 📋 PR 주요 변경사항 요약/,$p' <<< "${PREV_BODY}" > "${RUNNER_TEMP}/prev_walkthrough.md"
             fi
             gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${EXISTING_ID}" \
               --method PATCH \
@@ -271,7 +272,7 @@ jobs:
           BODY=$(printf '<!-- claude-walkthrough -->\n❌ **Opus 5.5 자동 코드 리뷰에 실패했습니다.** ([실행 로그 확인](%s))' "${RUN_URL}")
           PREV="${RUNNER_TEMP}/prev_walkthrough.md"
           if [[ -s "${PREV}" ]]; then
-            BODY=$(printf '%s\n\n> 아래는 이전 리뷰의 변경사항 요약입니다.\n\n%s' "${BODY}" "$(sed '1d' "${PREV}")")
+            BODY=$(printf '%s\n\n> 아래는 이전 리뷰의 변경사항 요약입니다.\n\n%s' "${BODY}" "$(cat "${PREV}")")
           fi
           gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${STATUS_COMMENT_ID}" \
             --method PATCH \
