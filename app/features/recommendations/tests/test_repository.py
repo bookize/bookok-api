@@ -174,6 +174,15 @@ def test_failure_rolls_back_whole_transaction(sessionmaker):
     assert requests == [] and items == []
 
 
+def test_missing_reason_raises_value_error_and_saves_nothing(sessionmaker):
+    """picks와 reasons가 ISBN으로 대응하지 않으면 KeyError가 아니라 원인을 알 수 있는 오류."""
+    picks = [pick("9780000000001"), pick("9780000000002")]
+    with pytest.raises(ValueError, match="missing reason for rank 2"):
+        save(uuid4(), req(), picks, [reason("9780000000001")], meta())
+    requests, items = rows(sessionmaker)
+    assert requests == [] and items == []
+
+
 def test_db_error_does_not_leak_concern(sessionmaker):
     """같은 request_id를 두 번 저장하면 PK 위반. 예외 문자열에 고민 원문이 없어야 한다."""
     rid = uuid4()

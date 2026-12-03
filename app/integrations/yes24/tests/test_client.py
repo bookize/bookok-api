@@ -220,7 +220,7 @@ def test_transient_failure_twice_skips_book(transport):
 
 
 def test_unknown_error_is_skipped_without_retry(transport):
-    calls = transport(lambda req, n: err(403, "WHATEVER_001"))
+    calls = transport(lambda req, n: err(400, "WHATEVER_001"))
     assert run() is None
     assert len(calls) == 1
 
@@ -229,7 +229,14 @@ def test_unknown_error_is_skipped_without_retry(transport):
 
 
 @pytest.mark.parametrize(
-    "status_code", [("429", "RATE_002"), ("401", "AUTH_001"), ("401", "AUTH_002")]
+    "status_code",
+    [
+        ("429", "RATE_002"),
+        ("401", "AUTH_001"),
+        ("401", "AUTH_002"),
+        ("403", ""),  # errorCode 없는 403: 게이트웨이·WAF의 키 차단·IP 제한
+        ("403", "WHATEVER_001"),
+    ],
 )
 def test_fatal_errors_raise_upstream_unavailable(transport, status_code):
     status, code = status_code
@@ -238,6 +245,14 @@ def test_fatal_errors_raise_upstream_unavailable(transport, status_code):
         run()
     assert exc_info.value.source == "yes24"
     assert len(calls) == 1  # 재시도하지 않는다
+
+
+def test_bodyless_403_is_fatal_not_skipped_per_book(transport):
+    """본문 없는 403이 '그 책만 제외'가 되면 후보 수만큼 헛호출하고 원인이 가려진다."""
+    calls = transport(lambda req, n: httpx.Response(403, text="Forbidden"))
+    with pytest.raises(UpstreamUnavailable):
+        run()
+    assert len(calls) == 1
 
 
 def test_error_message_has_no_key_or_url(transport):

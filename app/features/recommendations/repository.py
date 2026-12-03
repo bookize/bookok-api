@@ -40,7 +40,9 @@ async def save_recommendation(
         )
         await session.flush()  # 책 행이 요청 행을 참조하므로 요청을 먼저 쓴다
         for rank, pick in enumerate(picks, start=1):
-            reason = reason_by_isbn[pick.book.isbn13]
+            reason = reason_by_isbn.get(pick.book.isbn13)
+            if reason is None:
+                raise ValueError(f"missing reason for rank {rank}")
             session.add(
                 RecommendationItem(
                     request_id=request_id,

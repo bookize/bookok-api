@@ -11,7 +11,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 
 from app.core.config import settings
-from app.core.db import Base, make_engine
+from app.core.db import Base, make_engine, normalize_database_url
 from app.features.recommendations import models as _recommendation_models  # noqa: F401
 
 config = context.config
@@ -24,7 +24,7 @@ target_metadata = Base.metadata
 def _database_url() -> str:
     if not settings.database_url:
         raise RuntimeError("DATABASE_URL not set")
-    return settings.database_url
+    return normalize_database_url(settings.database_url)
 
 
 def run_migrations_offline() -> None:

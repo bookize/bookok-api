@@ -151,6 +151,33 @@ def test_fatal_error_for_any_book_aborts_everything(transport, status, code):
     assert exc_info.value.source == "yes24"
 
 
+def test_response_isbn_mismatch_is_skipped(transport):
+    """예스24가 다른 ISBN의 상품(세트·개정판)을 돌려주면 그 책은 제외한다."""
+    cands = [cand(1), cand(2), cand(3)]
+    wrong = cands[1].isbn13
+    other = cands[0].isbn13  # 1번 책과 같은 ISBN을 돌려준다 → 그대로 두면 Book이 중복된다
+    transport(
+        lambda isbn: ok(other, link="https://www.example/other") if isbn == wrong else ok(isbn)
+    )
+    got = fetch(cands)
+    assert [b.isbn13 for b in got] == [cands[0].isbn13, cands[2].isbn13]
+    assert len({b.isbn13 for b in got}) == len(got)  # 저장 단계의 (request_id, isbn) 유니크 보호
+
+
+def test_all_isbn_mismatch_raises(transport):
+    transport(lambda isbn: ok("9789999999999"))
+    with pytest.raises(UpstreamUnavailable):
+        fetch([cand(1), cand(2)])
+
+
+def test_duplicate_candidate_isbn_is_fetched_once(transport):
+    c = cand(1)
+    calls = transport(lambda isbn: ok(isbn))
+    got = fetch([c, c, cand(2)])
+    assert [b.isbn13 for b in got] == [c.isbn13, cand(2).isbn13]
+    assert sorted(calls) == sorted([c.isbn13, cand(2).isbn13])
+
+
 def test_empty_candidates_returns_empty_without_calling(transport, monkeypatch):
     calls = transport(lambda isbn: ok(isbn))
     monkeypatch.setattr(settings, "yes24_key", None)  # 키가 없어도 호출하지 않으니 통과

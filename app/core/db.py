@@ -10,6 +10,7 @@ from functools import lru_cache
 from typing import Any
 
 from sqlalchemy import MetaData
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -36,6 +37,28 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
+def normalize_database_url(url: str) -> str:
+    """Neon 대시보드의 연결 문자열을 asyncpg용으로 바꾼다.
+
+    - `postgresql://`·`postgres://` → `postgresql+asyncpg://` (그대로 두면 동기 드라이버를 고른다)
+    - asyncpg는 `sslmode`를 받지 않으므로 `ssl`로 바꾼다
+      (값은 그대로 넘겨 verify-full 등이 require로 약해지지 않게 한다)
+    - asyncpg가 모르는 `channel_binding`은 뺀다
+    잘못된 설정이 저장 실패로 조용히 묻히지 않도록 엔진을 만들기 전에 고친다.
+    다른 드라이버(예: 테스트용 sqlite)는 건드리지 않는다.
+    """
+    parsed = make_url(url)
+    if parsed.drivername not in ("postgresql", "postgres", "postgresql+asyncpg"):
+        return url
+    query = dict(parsed.query)
+    sslmode = query.pop("sslmode", None)
+    if sslmode is not None and "ssl" not in query:
+        query["ssl"] = sslmode
+    query.pop("channel_binding", None)
+    parsed = parsed.set(drivername="postgresql+asyncpg", query=query)
+    return parsed.render_as_string(hide_password=False)
+
+
 def make_engine(url: str, **kwargs: Any) -> AsyncEngine:
     """hide_parameters=True인 비동기 엔진. Neon이 유휴 연결을 끊으므로 pool_pre_ping을 켠다."""
     kwargs.setdefault("pool_pre_ping", True)
@@ -46,9 +69,10 @@ def make_engine(url: str, **kwargs: Any) -> AsyncEngine:
 def get_engine() -> AsyncEngine:
     if not settings.database_url:
         raise RuntimeError("DATABASE_URL not set")
-    return make_engine(settings.database_url)
+    return make_engine(normalize_database_url(settings.database_url))
 
 
+@lru_cache(maxsize=1)
 def get_sessionmaker() -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(get_engine(), expire_on_commit=False)
 

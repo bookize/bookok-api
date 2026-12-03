@@ -7,7 +7,7 @@
 - 그 책만 건너뛴다(None): 없는 책(GOODS_001·002), 검색 장애(SEARCH_002), ISBN 형식 오류(PARAM_004),
   재시도 후에도 실패한 일시 오류, 알 수 없는 응답
 - 1회 재시도: 429 RATE_001(Retry-After만큼 대기), 5xx·타임아웃·연결 오류·JSON이 아닌 응답
-- 호출 전체를 중단: 일 한도 소진(RATE_002), 키 오류(AUTH_*), 키 미설정
+- 호출 전체를 중단: 일 한도 소진(RATE_002), 키 오류(AUTH_*, 401·403), 키 미설정
   → UpstreamUnavailable("yes24")
   (전부 건너뛰었을 때 UpstreamUnavailable을 던지는 것은 fetch_books의 몫)
 
@@ -177,8 +177,10 @@ def _classify(res: httpx.Response) -> _Verdict:
         return _Verdict("skip", code)
     if code == "RATE_002":
         return _Verdict("fatal", "RATE_002 daily limit exhausted")
-    if code.startswith("AUTH_") or status == 401:
-        return _Verdict("fatal", code or "HTTP 401")
+    if code.startswith("AUTH_") or status in (401, 403):
+        # 게이트웨이·WAF가 본문 없이 보내는 403(키 차단·IP 제한)도 멈춘다.
+        # 그래야 후보 수만큼 헛호출하며 '책을 못 찾음'으로 보이는 일이 없다.
+        return _Verdict("fatal", code or f"HTTP {status}")
     if code == "RATE_001" or status == 429:
         delay = _retry_after(res)
         if delay > MAX_RETRY_AFTER_SECONDS:
