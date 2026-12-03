@@ -80,7 +80,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          BODY=$(printf '<!-- claude-walkthrough -->\n⏳ **Claude Code가 코드 리뷰 및 변경사항 요약을 진행 중입니다...** ([실행 로그 보기](%s))' "${RUN_URL}")
+          BODY=$(printf '<!-- claude-walkthrough -->\n⏳ **Opus 5.5가 코드 리뷰 및 변경사항 요약을 진행 중입니다...** ([실행 로그 보기](%s))' "${RUN_URL}")
           EXISTING_ID=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
             --paginate \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- claude-walkthrough -->"))) | .id' \
@@ -241,7 +241,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          BODY=$(printf '<!-- claude-walkthrough -->\n❌ **Claude Code 자동 코드 리뷰에 실패했습니다.** ([실행 로그 확인](%s))' "${RUN_URL}")
+          BODY=$(printf '<!-- claude-walkthrough -->\n❌ **Opus 5.5 자동 코드 리뷰에 실패했습니다.** ([실행 로그 확인](%s))' "${RUN_URL}")
           gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${STATUS_COMMENT_ID}" \
             --method PATCH \
             -f body="${BODY}" || true
