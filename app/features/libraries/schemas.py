@@ -10,6 +10,8 @@ class Library(BaseModel):
     name: str  # libName
     address: str
     homepage: str | None = None
+    latitude: float | None = None  # 정보나루는 문자열로 줌, 빈 값이면 None
+    longitude: float | None = None
 
 
 class Holding(BaseModel):

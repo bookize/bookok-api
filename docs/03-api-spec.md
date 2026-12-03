@@ -83,7 +83,14 @@
   "status": "ok",
   "baseDate": "2026-11-23",
   "libraries": [
-    { "name": "…도서관", "address": "…", "homepage": "…", "loanAvailable": true }
+    {
+      "name": "…도서관",
+      "address": "…",
+      "homepage": "…",
+      "latitude": 37.5810398,
+      "longitude": 126.982952,
+      "loanAvailable": true
+    }
   ]
 }
 ```
@@ -105,6 +112,8 @@
 | `libraries[].name` | string | 도서관 이름 |
 | `libraries[].address` | string | 주소 |
 | `libraries[].homepage` | string(URL) \| null | 도서관 홈페이지. 클릭 target=library가 이동하는 곳 |
+| `libraries[].latitude` | number \| null | 위도(정보나루 `latitude`, 값이 없으면 `null`) |
+| `libraries[].longitude` | number \| null | 경도(정보나루 `longitude`, 값이 없으면 `null`) |
 | `libraries[].loanAvailable` | boolean \| null | `baseDate` 기준 대출 가능 여부(확인 실패 시 `null`) |
 
 ## 추천 피드백

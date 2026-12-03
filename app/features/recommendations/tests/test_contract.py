@@ -10,7 +10,14 @@ from fastapi.testclient import TestClient
 
 from app.core.errors import UpstreamUnavailable
 from app.features.recommendations import books, candidates, explain, rank, repository
-from app.features.recommendations.schemas import Book, Candidate, Pick, Reason, RecommendRequest
+from app.features.recommendations.schemas import (
+    Book,
+    Candidate,
+    CandidateResult,
+    Pick,
+    Reason,
+    RecommendRequest,
+)
 from app.features.recommendations.service import recommend
 from app.main import app
 
@@ -35,16 +42,18 @@ def fakes(monkeypatch):
     saved = {}
 
     async def fetch_candidates(age, kdc, k=30):
-        return [
-            Candidate(
-                isbn13=b.isbn13,
-                title=b.title,
-                authors="저자",
-                loan_count=b.loan_count,
-                ranking=i + 1,
-            )
-            for i, b in enumerate(BOOKS)
-        ]
+        return CandidateResult(
+            candidates=[
+                Candidate(
+                    isbn13=b.isbn13,
+                    title=b.title,
+                    authors="저자",
+                    loan_count=b.loan_count,
+                    ranking=i + 1,
+                )
+                for i, b in enumerate(BOOKS)
+            ]
+        )
 
     async def fetch_books(cands):
         return BOOKS
@@ -88,6 +97,21 @@ def test_embedding_failure_falls_back_to_loan_order(fakes, monkeypatch):
     assert fakes["meta"].selection == "loan_order"
     assert fakes["meta"].degraded == ["embedding"]
     assert all(p.score is None for p in fakes["picks"])
+
+
+def test_partial_candidate_failure_marks_data4library_degraded(fakes, monkeypatch):
+    async def partial(age, kdc, k=30):
+        cands = [
+            Candidate(isbn13=b.isbn13, title=b.title, authors="저자", loan_count=1, ranking=1)
+            for b in BOOKS
+        ]
+        return CandidateResult(candidates=cands, failed_kdc=["8"])
+
+    monkeypatch.setattr(candidates, "fetch_candidates", partial)
+    res = asyncio.run(recommend(REQ))
+    assert len(res.items) == 3
+    assert res.concern_applied is True
+    assert fakes["meta"].degraded == ["data4library"]
 
 
 def test_save_failure_still_returns_result(fakes, monkeypatch):

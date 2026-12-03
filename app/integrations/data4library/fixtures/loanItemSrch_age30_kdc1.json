@@ -1,0 +1,1097 @@
+{
+  "response": {
+    "request": {
+      "startDt": "2025-12-01",
+      "endDt": "2026-11-30",
+      "age": "30",
+      "kdc": "1",
+      "pageNo": 1,
+      "pageSize": 60,
+      "format": "json"
+    },
+    "resultNum": 60,
+    "numFound": 5000,
+    "docs": [
+      {
+        "doc": {
+          "no": 1,
+          "ranking": "1",
+          "bookname": "렛뎀 이론 :인생이 '나'로 충만해지는 내버려두기의 기술 ",
+          "authors": "멜 로빈스,윤효원 옮김",
+          "publisher": "비즈니스북스",
+          "publication_year": "2025",
+          "isbn13": "9791162544327",
+          "addition_symbol": "03190",
+          "vol": "",
+          "class_no": "189.1",
+          "class_nm": "철학 > 심리학 > 응용심리학 일반",
+          "bookImageURL": "https://image.aladin.co.kr/product/36949/35/cover200/k532030618_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7109186",
+          "loan_count": "4421"
+        }
+      },
+      {
+        "doc": {
+          "no": 2,
+          "ranking": "2",
+          "bookname": "아주 작은 습관의 힘 :최고의 변화는 어떻게 만들어지는가 ",
+          "authors": "제임스 클리어 지음 ;이한이 옮김",
+          "publisher": "비즈니스북스",
+          "publication_year": "2019",
+          "isbn13": "9791162540640",
+          "addition_symbol": "03190",
+          "vol": "",
+          "class_no": "181.845",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/18228/51/cover/k832534441_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5368180",
+          "loan_count": "3258"
+        }
+      },
+      {
+        "doc": {
+          "no": 3,
+          "ranking": "3",
+          "bookname": "마흔에 읽는 쇼펜하우어 :마음의 위기를 다스리는 철학 수업 ",
+          "authors": "강용수 지음",
+          "publisher": "유노콘텐츠그룹",
+          "publication_year": "2023",
+          "isbn13": "9791192300818",
+          "addition_symbol": "03160",
+          "vol": "",
+          "class_no": "165.47",
+          "class_nm": "철학 > 서양철학 > 독일, 오스트리아철학",
+          "bookImageURL": "https://image.aladin.co.kr/product/32361/59/cover/k592935565_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6754766",
+          "loan_count": "3010"
+        }
+      },
+      {
+        "doc": {
+          "no": 4,
+          "ranking": "4",
+          "bookname": "위버멘쉬 :누구의 시선도 아닌, 내 의지대로 살겠다는 선언 ",
+          "authors": "프리디리히 니체 지음 ;어나니머스 옮김",
+          "publisher": "Rise(떠오름코퍼레이션)",
+          "publication_year": "2025",
+          "isbn13": "9791192372730",
+          "addition_symbol": "03100",
+          "vol": "",
+          "class_no": "165.77",
+          "class_nm": "철학 > 서양철학 > 독일, 오스트리아철학",
+          "bookImageURL": "https://image.aladin.co.kr/product/35902/54/cover200/k962037084_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7020792",
+          "loan_count": "2931"
+        }
+      },
+      {
+        "doc": {
+          "no": 5,
+          "ranking": "5",
+          "bookname": "나쁜 일이 있어도 나쁜 날은 아니야 ",
+          "authors": "글: 정문정 ;그림: 피도크",
+          "publisher": "서교책방",
+          "publication_year": "2026",
+          "isbn13": "9791199555136",
+          "addition_symbol": "77810",
+          "vol": "",
+          "class_no": "181",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/38445/94/cover200/k432135590_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7208630",
+          "loan_count": "2641"
+        }
+      },
+      {
+        "doc": {
+          "no": 6,
+          "ranking": "6",
+          "bookname": "도둑맞은 집중력 :집중력 위기의 시대, 삶의 주도권을 되찾는 법 ",
+          "authors": "요한 하리 지음 ;김하현 옮김",
+          "publisher": "어크로스(어크로스출판그룹)",
+          "publication_year": "2023",
+          "isbn13": "9791167740984",
+          "addition_symbol": "03180",
+          "vol": "",
+          "class_no": "181.27",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/31559/97/cover/k682832859_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6682845",
+          "loan_count": "2622"
+        }
+      },
+      {
+        "doc": {
+          "no": 7,
+          "ranking": "7",
+          "bookname": "아홉 살 마음 사전 ",
+          "authors": "박성우 글 ;김효은 그림",
+          "publisher": "창비",
+          "publication_year": "2017",
+          "isbn13": "9788936447014",
+          "addition_symbol": "73710",
+          "vol": "",
+          "class_no": "181",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "http://image.aladin.co.kr/product/10537/49/cover/8936447017_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=3421838",
+          "loan_count": "2590"
+        }
+      },
+      {
+        "doc": {
+          "no": 8,
+          "ranking": "8",
+          "bookname": "부처님 말씀대로 살아보니 :인생이 가벼워지는 15가지 불교 수업 ",
+          "authors": "토니 페르난도 지음 ;강정선 옮김",
+          "publisher": "Wilma(윌마)",
+          "publication_year": "2026",
+          "isbn13": "9791199496651",
+          "addition_symbol": "03100",
+          "vol": "",
+          "class_no": "189.1",
+          "class_nm": "철학 > 심리학 > 응용심리학 일반",
+          "bookImageURL": "https://image.aladin.co.kr/product/38537/5/cover200/k732135332_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7215689",
+          "loan_count": "2468"
+        }
+      },
+      {
+        "doc": {
+          "no": 9,
+          "ranking": "9",
+          "bookname": "감정 호텔 :내 마음이 머무는 곳 ",
+          "authors": "리디아 브란코비치 글·그림 ;장미란 옮김",
+          "publisher": "책읽는곰",
+          "publication_year": "2024",
+          "isbn13": "9791158364519",
+          "addition_symbol": "77840",
+          "vol": "",
+          "class_no": "181",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/33487/4/cover/k692938256_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6835776",
+          "loan_count": "2338"
+        }
+      },
+      {
+        "doc": {
+          "no": 10,
+          "ranking": "10",
+          "bookname": "(똥볶이 할멈의) 힘 주는 말 ",
+          "authors": "글: 강효미 ;그림: 김무연",
+          "publisher": "따끈따끈책방",
+          "publication_year": "2025",
+          "isbn13": "9791198948724",
+          "addition_symbol": "77810",
+          "vol": "",
+          "class_no": "199",
+          "class_nm": "철학 > 윤리학, 도덕철학 > 도덕훈, 교훈",
+          "bookImageURL": "https://image.aladin.co.kr/product/36023/64/cover200/k232037020_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7025282",
+          "loan_count": "1786"
+        }
+      },
+      {
+        "doc": {
+          "no": 11,
+          "ranking": "11",
+          "bookname": "사과는 이렇게 하는 거야 ",
+          "authors": "데이비드 라로셀 글 ;이다랑 옮김",
+          "publisher": "제이포럼",
+          "publication_year": "2023",
+          "isbn13": "9791197525377",
+          "addition_symbol": "73840",
+          "vol": "",
+          "class_no": "189",
+          "class_nm": "철학 > 심리학 > 응용심리학 일반",
+          "bookImageURL": "https://image.aladin.co.kr/product/32152/19/cover/k322834319_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6740348",
+          "loan_count": "1778"
+        }
+      },
+      {
+        "doc": {
+          "no": 12,
+          "ranking": "12",
+          "bookname": "사랑의 기술 ",
+          "authors": "에리히 프롬 지음 ;황문수 옮김",
+          "publisher": "문예출판사",
+          "publication_year": "2019",
+          "isbn13": "9788931011623",
+          "addition_symbol": "03180",
+          "vol": "",
+          "class_no": "181.71",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/20329/93/cover/8931011628_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5463382",
+          "loan_count": "1681"
+        }
+      },
+      {
+        "doc": {
+          "no": 13,
+          "ranking": "13",
+          "bookname": "(읽으면서 바로 써먹는) 어린이 감정 표현 ",
+          "authors": "글·그림: 한날",
+          "publisher": "파란정원",
+          "publication_year": "2024",
+          "isbn13": "9791158682842",
+          "addition_symbol": "73710",
+          "vol": "",
+          "class_no": "181",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/33850/81/cover200/k902930106_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6867932",
+          "loan_count": "1667"
+        }
+      },
+      {
+        "doc": {
+          "no": 14,
+          "ranking": "14",
+          "bookname": "고전이 답했다 :마땅히 살아야 할 삶에 대하여 ",
+          "authors": "고명환 지음",
+          "publisher": "라곰",
+          "publication_year": "2024",
+          "isbn13": "9791193939130",
+          "addition_symbol": "03320",
+          "vol": "",
+          "class_no": "199.1",
+          "class_nm": "철학 > 윤리학, 도덕철학 > 도덕훈, 교훈",
+          "bookImageURL": "https://image.aladin.co.kr/product/34526/60/cover200/k622932853_2.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6935936",
+          "loan_count": "1631"
+        }
+      },
+      {
+        "doc": {
+          "no": 15,
+          "ranking": "15",
+          "bookname": "쇼펜하우어 인생수업 :한 번뿐인 삶 이렇게 살아라 ",
+          "authors": "쇼펜하우어 저 ;김지민 엮음",
+          "publisher": "Highest(하이스트)",
+          "publication_year": "2024",
+          "isbn13": "9791193282045",
+          "addition_symbol": "03800",
+          "vol": "",
+          "class_no": "165.47",
+          "class_nm": "철학 > 서양철학 > 독일, 오스트리아철학",
+          "bookImageURL": "https://image.aladin.co.kr/product/33464/3/cover/k082938849_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6835030",
+          "loan_count": "1496"
+        }
+      },
+      {
+        "doc": {
+          "no": 16,
+          "ranking": "16",
+          "bookname": "나는 왜 남들보다 쉽게 지칠까 :무던해 보이지만 누구보다 예민한 HSP를 위한 심리학 ",
+          "authors": "최재훈 지음",
+          "publisher": "서스테인",
+          "publication_year": "2024",
+          "isbn13": "9791193388075",
+          "addition_symbol": "03180",
+          "vol": "",
+          "class_no": "182.12",
+          "class_nm": "철학 > 심리학 > 차이심리학",
+          "bookImageURL": "https://image.aladin.co.kr/product/34214/60/cover200/k482931035_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6896698",
+          "loan_count": "1427"
+        }
+      },
+      {
+        "doc": {
+          "no": 17,
+          "ranking": "17",
+          "bookname": "감정에 이름을 붙여 봐 :내 기분을 말하는 45가지 단어 ",
+          "authors": "이라일라 글 ;박현주 그림",
+          "publisher": "파스텔하우스",
+          "publication_year": "2022",
+          "isbn13": "9791197494222",
+          "addition_symbol": "73810",
+          "vol": "",
+          "class_no": "181",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/28759/53/cover/k842836989_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6394775",
+          "loan_count": "1352"
+        }
+      },
+      {
+        "doc": {
+          "no": 18,
+          "ranking": "18",
+          "bookname": "마흔에 읽는 니체 =지금 이순간을 살기 위한 철학 수업 /Nietzsche ",
+          "authors": "장재형 지음",
+          "publisher": "유노콘텐츠그룹",
+          "publication_year": "2022",
+          "isbn13": "9791192300245",
+          "addition_symbol": "03160",
+          "vol": "",
+          "class_no": "165.77",
+          "class_nm": "철학 > 서양철학 > 독일, 오스트리아철학",
+          "bookImageURL": "https://image.aladin.co.kr/product/30006/52/cover/k162838352_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6546065",
+          "loan_count": "1338"
+        }
+      },
+      {
+        "doc": {
+          "no": 19,
+          "ranking": "19",
+          "bookname": "도파민네이션 :쾌락 과잉 시대에서 균형 찾기 ",
+          "authors": "애나 렘키 지음 ;김두완 옮김",
+          "publisher": "흐름출판",
+          "publication_year": "2022",
+          "isbn13": "9788965965046",
+          "addition_symbol": "03180",
+          "vol": "",
+          "class_no": "181.71",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/29125/5/cover/8965965047_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6428072",
+          "loan_count": "1334"
+        }
+      },
+      {
+        "doc": {
+          "no": 20,
+          "ranking": "20",
+          "bookname": "내면소통 =삶의 변화를 가져오는 마음근력 훈련/Inner communication",
+          "authors": "김주환 지음",
+          "publisher": "인플루엔셜",
+          "publication_year": "2023",
+          "isbn13": "9791168340855",
+          "addition_symbol": "03400",
+          "vol": "",
+          "class_no": "189.1",
+          "class_nm": "철학 > 심리학 > 응용심리학 일반",
+          "bookImageURL": "https://image.aladin.co.kr/product/31189/93/cover/k412831855_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6645408",
+          "loan_count": "1310"
+        }
+      },
+      {
+        "doc": {
+          "no": 21,
+          "ranking": "21",
+          "bookname": "부글부글 과자 공장 ",
+          "authors": "글: 유하은 ;그림: 비비",
+          "publisher": "다산북스",
+          "publication_year": "2025",
+          "isbn13": "9791130666679",
+          "addition_symbol": "07810",
+          "vol": "",
+          "class_no": "181",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/36487/72/cover200/k122039016_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7068462",
+          "loan_count": "1308"
+        }
+      },
+      {
+        "doc": {
+          "no": 22,
+          "ranking": "22",
+          "bookname": "너를 미워할 시간에 나를 사랑하기로 했다 :관계에 휘둘리지 않고 나를 지키는 방법 ",
+          "authors": "윤서진 지음",
+          "publisher": "스몰빅미디어",
+          "publication_year": "2024",
+          "isbn13": "9791191731712",
+          "addition_symbol": "03190",
+          "vol": "",
+          "class_no": "189.2",
+          "class_nm": "철학 > 심리학 > 응용심리학 일반",
+          "bookImageURL": "https://image.aladin.co.kr/product/35086/61/cover200/k752934499_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6968590",
+          "loan_count": "1303"
+        }
+      },
+      {
+        "doc": {
+          "no": 23,
+          "ranking": "23",
+          "bookname": "기분이 태도가 되지 않게 :기분 따라 행동하다 손해 보는 당신을 위한 심리 수업 ",
+          "authors": "레몬심리 지음 ;박영란 옮김",
+          "publisher": "웅진씽크빅",
+          "publication_year": "2020",
+          "isbn13": "9788901243658",
+          "addition_symbol": "03180",
+          "vol": "",
+          "class_no": "181.71",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/24368/89/cover/8901243652_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5698929",
+          "loan_count": "1281"
+        }
+      },
+      {
+        "doc": {
+          "no": 24,
+          "ranking": "24",
+          "bookname": "감정 서커스 :내 그림자와 마주하는 곳 ",
+          "authors": "리디아 브란코비치 글·그림 ;장미란 옮김",
+          "publisher": "책읽는곰",
+          "publication_year": "2025",
+          "isbn13": "9791158365141",
+          "addition_symbol": "77840",
+          "vol": "",
+          "class_no": "181",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/35731/27/cover200/k172036531_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7009787",
+          "loan_count": "1252"
+        }
+      },
+      {
+        "doc": {
+          "no": 25,
+          "ranking": "25",
+          "bookname": "무례한 친구가 생겼어요 :건강한 우정을 위한 경계를 설정하는 방법 ",
+          "authors": "크리스티나 퍼니발 글 ;이은경 옮김",
+          "publisher": "포레스트",
+          "publication_year": "2024",
+          "isbn13": "9791193506332",
+          "addition_symbol": "77840",
+          "vol": "",
+          "class_no": "189",
+          "class_nm": "철학 > 심리학 > 응용심리학 일반",
+          "bookImageURL": "https://image.aladin.co.kr/product/33397/42/cover/k292938510_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6831161",
+          "loan_count": "1233"
+        }
+      },
+      {
+        "doc": {
+          "no": 26,
+          "ranking": "26",
+          "bookname": "친구 사이에도 예의가 필요해 :원만한 또래 관계를 위한 예의와 규칙 ",
+          "authors": "지니 킴,박혜림 그림",
+          "publisher": "길벗스쿨",
+          "publication_year": "2025",
+          "isbn13": "9791164069057",
+          "addition_symbol": "74190",
+          "vol": "",
+          "class_no": "190",
+          "class_nm": "철학 > 윤리학, 도덕철학 > 윤리학, 도덕철학",
+          "bookImageURL": "https://image.aladin.co.kr/product/36157/65/cover200/k312038782_2.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7060489",
+          "loan_count": "1209"
+        }
+      },
+      {
+        "doc": {
+          "no": 27,
+          "ranking": "27",
+          "bookname": "다정한 것이 살아남는다 ",
+          "authors": "지은이: 브라이언 헤어,옮긴이: 이민아",
+          "publisher": "디플롯",
+          "publication_year": "2021",
+          "isbn13": "9791197413025",
+          "addition_symbol": "03400",
+          "vol": "",
+          "class_no": "182.4",
+          "class_nm": "철학 > 심리학 > 차이심리학",
+          "bookImageURL": "https://image.aladin.co.kr/product/27608/83/cover/k722733028_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6060921",
+          "loan_count": "1198"
+        }
+      },
+      {
+        "doc": {
+          "no": 28,
+          "ranking": "28",
+          "bookname": "불안이 사르르 사라지는 그림책 :작은 일에도 걱정부터 앞서는 아이를 위한 마음 사용법 ",
+          "authors": "이다랑 글 ;이시누 그림",
+          "publisher": "길벗",
+          "publication_year": "2025",
+          "isbn13": "9791140713585",
+          "addition_symbol": "77810",
+          "vol": "",
+          "class_no": "181",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/36581/52/cover200/k262039452_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7075861",
+          "loan_count": "1196"
+        }
+      },
+      {
+        "doc": {
+          "no": 29,
+          "ranking": "29",
+          "bookname": "미움받을 용기 :자유롭고 행복한 삶을 위한 아들러의 가르침 ",
+          "authors": "기시미 이치로,전경아 옮김",
+          "publisher": "인플루엔셜",
+          "publication_year": "2014",
+          "isbn13": "9788996991342",
+          "addition_symbol": "13180",
+          "vol": "",
+          "class_no": "189.2",
+          "class_nm": "철학 > 심리학 > 응용심리학 일반",
+          "bookImageURL": "https://bookthumb-phinf.pstatic.net/cover/083/399/08339910.jpg?type=m1&udate=20180616",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=2396926",
+          "loan_count": "1192"
+        }
+      },
+      {
+        "doc": {
+          "no": 30,
+          "ranking": "30",
+          "bookname": "행복의 기원 :인간의 행복은 어디서 오는가 ",
+          "authors": "서은국 지음",
+          "publisher": "북이십일 아르테",
+          "publication_year": "2024",
+          "isbn13": "9791171175864",
+          "addition_symbol": "03180",
+          "vol": "",
+          "class_no": "181.71",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/33990/42/cover200/k012930648_2.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6879552",
+          "loan_count": "1191"
+        }
+      },
+      {
+        "doc": {
+          "no": 31,
+          "ranking": "31",
+          "bookname": "나는 나의 주인 ",
+          "authors": "채인선 글 ;안은진 그림",
+          "publisher": "토토북",
+          "publication_year": "2010",
+          "isbn13": "9788964960035",
+          "addition_symbol": "73190",
+          "vol": "",
+          "class_no": "189",
+          "class_nm": "철학 > 심리학 > 응용심리학 일반",
+          "bookImageURL": "https://bookthumb-phinf.pstatic.net/cover/062/805/06280530.jpg?type=m1&udate=20170310",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=1060966",
+          "loan_count": "1176"
+        }
+      },
+      {
+        "doc": {
+          "no": 32,
+          "ranking": "32",
+          "bookname": "이향인 :대범하고 섬세한 개인주의자를 위한 심리학 수업 ",
+          "authors": "라미 카민스키 지음 ;최지숙 옮김",
+          "publisher": "21세기북스(북이십일 21세기북스)",
+          "publication_year": "2026",
+          "isbn13": "9791173578601",
+          "addition_symbol": "03180",
+          "vol": "",
+          "class_no": "191.4",
+          "class_nm": "철학 > 윤리학, 도덕철학 > 일반윤리학 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/38793/3/cover200/k292137262_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7232803",
+          "loan_count": "1174"
+        }
+      },
+      {
+        "doc": {
+          "no": 33,
+          "ranking": "33",
+          "bookname": "생각에 관한 생각 :우리의 행동을 지배하는 생각의 반란 ",
+          "authors": "지은이: 대니얼 카너먼 ;옮긴이: 이창신",
+          "publisher": "김영사",
+          "publication_year": "2018",
+          "isbn13": "9788934981213",
+          "addition_symbol": "03320",
+          "vol": "",
+          "class_no": "181.3",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "http://image.aladin.co.kr/product/14013/55/cover/8934981210_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=3735001",
+          "loan_count": "1149"
+        }
+      },
+      {
+        "doc": {
+          "no": 34,
+          "ranking": "34",
+          "bookname": "자존감 수업 :하루에 하나, 나를 사랑하게 되는 자존감 회복 훈련 ",
+          "authors": "윤홍균 지음",
+          "publisher": "심플라이프",
+          "publication_year": "2016",
+          "isbn13": "9791186757093",
+          "addition_symbol": "03190",
+          "vol": "",
+          "class_no": "182.1",
+          "class_nm": "철학 > 심리학 > 차이심리학",
+          "bookImageURL": "http://image.aladin.co.kr/product/8679/31/cover/k372535696_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=3320490",
+          "loan_count": "1056"
+        }
+      },
+      {
+        "doc": {
+          "no": 35,
+          "ranking": "35",
+          "bookname": "내가 나라서 정말 좋아 :단단한 마음을 만드는 다정한 말 ",
+          "authors": "김지훤 글 ;하꼬방 그림",
+          "publisher": "길벗",
+          "publication_year": "2025",
+          "isbn13": "9791140714292",
+          "addition_symbol": "77810",
+          "vol": "",
+          "class_no": "199",
+          "class_nm": "철학 > 윤리학, 도덕철학 > 도덕훈, 교훈",
+          "bookImageURL": "https://image.aladin.co.kr/product/35431/88/cover200/k022035739_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6992287",
+          "loan_count": "1040"
+        }
+      },
+      {
+        "doc": {
+          "no": 36,
+          "ranking": "36",
+          "bookname": "소중해 소중해 너의 마음도 :5-7세를 위한 첫 회복탄력성 그림책 ",
+          "authors": "아다치 히로미 글 ;[해설]: 최성애",
+          "publisher": "알에이치코리아",
+          "publication_year": "2023",
+          "isbn13": "9788925577142",
+          "addition_symbol": "77830",
+          "vol": "",
+          "class_no": "189",
+          "class_nm": "철학 > 심리학 > 응용심리학 일반",
+          "bookImageURL": "https://image.aladin.co.kr/product/31062/42/cover/8925577143_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6638951",
+          "loan_count": "1038"
+        }
+      },
+      {
+        "doc": {
+          "no": 37,
+          "ranking": "37",
+          "bookname": "내가 말할 차례야 :몬테소리 비폭력 대화법 ",
+          "authors": "크리스티나 테바르 글 ;유 아가다 옮김",
+          "publisher": "다봄",
+          "publication_year": "2021",
+          "isbn13": "9791185018935",
+          "addition_symbol": "77870",
+          "vol": "",
+          "class_no": "189",
+          "class_nm": "철학 > 심리학 > 응용심리학 일반",
+          "bookImageURL": "https://image.aladin.co.kr/product/27357/42/cover/k362732524_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6033255",
+          "loan_count": "1027"
+        }
+      },
+      {
+        "doc": {
+          "no": 38,
+          "ranking": "38",
+          "bookname": "나를 소모하지 않는 현명한 태도에 관하여 ",
+          "authors": "마티아스 뇔케 지음 ;이미옥 옮김",
+          "publisher": "퍼스트펭귄",
+          "publication_year": "2024",
+          "isbn13": "9791198682505",
+          "addition_symbol": "03190",
+          "vol": "",
+          "class_no": "189.2",
+          "class_nm": "철학 > 심리학 > 응용심리학 일반",
+          "bookImageURL": "https://image.aladin.co.kr/product/33562/77/cover/k882939888_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6842078",
+          "loan_count": "1024"
+        }
+      },
+      {
+        "doc": {
+          "no": 39,
+          "ranking": "39",
+          "bookname": "인생을 위한 최소한의 생각 ",
+          "authors": "신영준,고영성 지음",
+          "publisher": "상상스퀘어",
+          "publication_year": "2026",
+          "isbn13": "9791124248171",
+          "addition_symbol": "03190",
+          "vol": "",
+          "class_no": "199.8",
+          "class_nm": "철학 > 윤리학, 도덕철학 > 도덕훈, 교훈",
+          "bookImageURL": "https://image.aladin.co.kr/product/38548/11/cover200/k192135753_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7216392",
+          "loan_count": "1015"
+        }
+      },
+      {
+        "doc": {
+          "no": 40,
+          "ranking": "40",
+          "bookname": "(나이 들수록 지혜, 행복, 가족, 관계, 내면이 충만해지는) 마흔의 기술 ",
+          "authors": "이호선 지음",
+          "publisher": "오아시스",
+          "publication_year": "2025",
+          "isbn13": "9791168273535",
+          "addition_symbol": "03190",
+          "vol": "",
+          "class_no": "199.6",
+          "class_nm": "철학 > 윤리학, 도덕철학 > 도덕훈, 교훈",
+          "bookImageURL": "https://image.aladin.co.kr/product/37297/50/cover200/k642031543_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7159190",
+          "loan_count": "1008"
+        }
+      },
+      {
+        "doc": {
+          "no": 41,
+          "ranking": "41",
+          "bookname": "(고정욱 선생님이 들려주는) 다정한 말 단단한 말 ",
+          "authors": "고정욱 글 ;릴리아 그림",
+          "publisher": "우리학교",
+          "publication_year": "2022",
+          "isbn13": "9791167550743",
+          "addition_symbol": "77810",
+          "vol": "",
+          "class_no": "199",
+          "class_nm": "철학 > 윤리학, 도덕철학 > 도덕훈, 교훈",
+          "bookImageURL": "https://image.aladin.co.kr/product/30335/30/cover/k812839334_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6575657",
+          "loan_count": "1006"
+        }
+      },
+      {
+        "doc": {
+          "no": 42,
+          "ranking": "42",
+          "bookname": "친구를 만드는 커다란 귀 :나의 경청 이야기 ",
+          "authors": "허은미 글 ;소복이 그림",
+          "publisher": "다봄",
+          "publication_year": "2026",
+          "isbn13": "9791194148500",
+          "addition_symbol": "77810",
+          "vol": "",
+          "class_no": "194",
+          "class_nm": "철학 > 윤리학, 도덕철학 > 사회윤리",
+          "bookImageURL": "https://image.aladin.co.kr/product/38081/79/cover200/k462034084_2.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7205650",
+          "loan_count": "1001"
+        }
+      },
+      {
+        "doc": {
+          "no": 43,
+          "ranking": "43",
+          "bookname": "친구가 상처 줄 때 똑똑하게 나를 지키는 법 ",
+          "authors": "이현아 글 ;서영 그림",
+          "publisher": "한빛에듀",
+          "publication_year": "2025",
+          "isbn13": "9791169213684",
+          "addition_symbol": "73190",
+          "vol": "",
+          "class_no": "189",
+          "class_nm": "철학 > 심리학 > 응용심리학 일반",
+          "bookImageURL": "https://shopping-phinf.pstatic.net/main_5421547/54215473887.20250415202505.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7056845",
+          "loan_count": "990"
+        }
+      },
+      {
+        "doc": {
+          "no": 44,
+          "ranking": "44",
+          "bookname": "(읽으면서 바로 써먹는) 어린이 명심보감 ",
+          "authors": "글·그림: 한날",
+          "publisher": "파란정원",
+          "publication_year": "2020",
+          "isbn13": "9791158681791",
+          "addition_symbol": "73710",
+          "vol": "",
+          "class_no": "199",
+          "class_nm": "철학 > 윤리학, 도덕철학 > 도덕훈, 교훈",
+          "bookImageURL": "https://image.aladin.co.kr/product/25103/82/cover/k832632957_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5751759",
+          "loan_count": "989"
+        }
+      },
+      {
+        "doc": {
+          "no": 45,
+          "ranking": "45",
+          "bookname": "신경 끄기의 기술 :인생에서 가장 중요한것만 남기는 힘 ",
+          "authors": "마크 맨슨 지음 ;한재호 옮김",
+          "publisher": "웅진씽크빅",
+          "publication_year": "2017",
+          "isbn13": "9788901219943",
+          "addition_symbol": "03190",
+          "vol": "",
+          "class_no": "199.1",
+          "class_nm": "철학 > 윤리학, 도덕철학 > 도덕훈, 교훈",
+          "bookImageURL": "https://image.aladin.co.kr/product/12005/79/cover/8901219948_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=3649711",
+          "loan_count": "971"
+        }
+      },
+      {
+        "doc": {
+          "no": 46,
+          "ranking": "45",
+          "bookname": "화가 나면 열을 세어 봐 :어린이 감정 조절 그림책 ",
+          "authors": "앨리슨 스체친스키 글 ;한혜원 옮김",
+          "publisher": "다봄",
+          "publication_year": "2025",
+          "isbn13": "9791194148425",
+          "addition_symbol": "77840",
+          "vol": "",
+          "class_no": "181",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/37557/73/cover200/k052032424_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7172594",
+          "loan_count": "971"
+        }
+      },
+      {
+        "doc": {
+          "no": 47,
+          "ranking": "47",
+          "bookname": "감정 호텔 :내 마음이 머무는 곳 ",
+          "authors": "리디아 브란코비치 글·그림 ;장미란 옮김",
+          "publisher": "책읽는곰",
+          "publication_year": "2024",
+          "isbn13": "9791158364519",
+          "addition_symbol": "77840",
+          "vol": "72",
+          "class_no": "181",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/33487/4/cover/k692938256_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6835776",
+          "loan_count": "963"
+        }
+      },
+      {
+        "doc": {
+          "no": 48,
+          "ranking": "48",
+          "bookname": "프로이트의 감정수업 :보이지 않는 무의식의 세계와 마주하기 ",
+          "authors": "강이안 지음",
+          "publisher": "라이프해킹",
+          "publication_year": "2025",
+          "isbn13": "9791199383012",
+          "addition_symbol": "03180",
+          "vol": "",
+          "class_no": "185.5",
+          "class_nm": "철학 > 심리학 > 생리심리학",
+          "bookImageURL": "https://image.aladin.co.kr/product/37593/12/cover200/k972032730_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=7173395",
+          "loan_count": "960"
+        }
+      },
+      {
+        "doc": {
+          "no": 49,
+          "ranking": "49",
+          "bookname": "만일 내가 인생을 다시 산다면 :벌써 마흔이 된 당신에게 해 주고 싶은 말들 42 ",
+          "authors": "김혜남 지음",
+          "publisher": "메이븐",
+          "publication_year": "2022",
+          "isbn13": "9791190538510",
+          "addition_symbol": "03180",
+          "vol": "",
+          "class_no": "199.1",
+          "class_nm": "철학 > 윤리학, 도덕철학 > 도덕훈, 교훈",
+          "bookImageURL": "https://image.aladin.co.kr/product/30396/94/cover/k392830163_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6582176",
+          "loan_count": "959"
+        }
+      },
+      {
+        "doc": {
+          "no": 50,
+          "ranking": "50",
+          "bookname": "소유냐 존재냐 ",
+          "authors": "저자: 에리히 프롬 ;역자: 차경아",
+          "publisher": "까치글방",
+          "publication_year": "2020",
+          "isbn13": "9788972917038",
+          "addition_symbol": "03100",
+          "vol": "",
+          "class_no": "126",
+          "class_nm": "철학 > 인식론, 인과론, 인간학 > 철학적 인간학",
+          "bookImageURL": "https://image.aladin.co.kr/product/23365/34/cover/8972917036_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5599918",
+          "loan_count": "956"
+        }
+      },
+      {
+        "doc": {
+          "no": 51,
+          "ranking": "51",
+          "bookname": "생각이 너무 많은 어른들을 위한 심리학 :후회 없는 삶을 살고 싶은 당신에게 해 주고 싶은 말들 ",
+          "authors": "김혜남 지음",
+          "publisher": "메이븐",
+          "publication_year": "2023",
+          "isbn13": "9791190538602",
+          "addition_symbol": "03180",
+          "vol": "",
+          "class_no": "186.5",
+          "class_nm": "철학 > 심리학 > 임상심리학",
+          "bookImageURL": "https://image.aladin.co.kr/product/32444/93/cover/k972935291_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6761205",
+          "loan_count": "954"
+        }
+      },
+      {
+        "doc": {
+          "no": 52,
+          "ranking": "52",
+          "bookname": "창조적 행위 :존재의 방식 ",
+          "authors": "릭 루빈 지음 ;정지현 옮김",
+          "publisher": "코쿤북스",
+          "publication_year": "2023",
+          "isbn13": "9791197831744",
+          "addition_symbol": "03600",
+          "vol": "",
+          "class_no": "181.53",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/31862/39/cover/k562833421_2.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6724088",
+          "loan_count": "932"
+        }
+      },
+      {
+        "doc": {
+          "no": 53,
+          "ranking": "53",
+          "bookname": "회복탄력성 =시련을 행운으로 바꾸는 마음 근력의 힘 /Resilience ",
+          "authors": "김주환 지음",
+          "publisher": "위즈덤하우스",
+          "publication_year": "2019",
+          "isbn13": "9791189938772",
+          "addition_symbol": "13320",
+          "vol": "",
+          "class_no": "189",
+          "class_nm": "철학 > 심리학 > 응용심리학 일반",
+          "bookImageURL": "https://image.aladin.co.kr/product/18754/45/cover/k522635176_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5385913",
+          "loan_count": "924"
+        }
+      },
+      {
+        "doc": {
+          "no": 54,
+          "ranking": "54",
+          "bookname": "감정을 안아 주는 말 :마음을 조절하고 표현하는 말하기 연습 ",
+          "authors": "이현아 글 ;한연진 그림",
+          "publisher": "한빛에듀",
+          "publication_year": "2024",
+          "isbn13": "9791169212724",
+          "addition_symbol": "73190",
+          "vol": "",
+          "class_no": "181",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://shopping-phinf.pstatic.net/main_4980294/49802947759.20240816041438.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6940197",
+          "loan_count": "921"
+        }
+      },
+      {
+        "doc": {
+          "no": 55,
+          "ranking": "55",
+          "bookname": "우리는 여전히 삶을 사랑하는가 ",
+          "authors": "지은이: 에리히 프롬 ;옮긴이: 장혜경",
+          "publisher": "김영사",
+          "publication_year": "2022",
+          "isbn13": "9788934949671",
+          "addition_symbol": "03180",
+          "vol": "",
+          "class_no": "181.71",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/28784/70/cover/8934949678_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6398890",
+          "loan_count": "916"
+        }
+      },
+      {
+        "doc": {
+          "no": 56,
+          "ranking": "56",
+          "bookname": "(빅터 프랭클의) 죽음의 수용소에서 :죽음조차 희망으로 승화시킨 인간 존엄성의 승리 ",
+          "authors": "빅터 프랭클 지음 ;이시형 옮김",
+          "publisher": "청아출판사",
+          "publication_year": "2020",
+          "isbn13": "9788936811549",
+          "addition_symbol": "03180",
+          "vol": "",
+          "class_no": "185.5",
+          "class_nm": "철학 > 심리학 > 생리심리학",
+          "bookImageURL": "https://image.aladin.co.kr/product/24212/1/cover/8936811541_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=5682111",
+          "loan_count": "911"
+        }
+      },
+      {
+        "doc": {
+          "no": 57,
+          "ranking": "57",
+          "bookname": "너에게 들려주는 단단한 말 ",
+          "authors": "김종원 지음",
+          "publisher": "퍼스트펭귄",
+          "publication_year": "2024",
+          "isbn13": "9791198682550",
+          "addition_symbol": "43190",
+          "vol": "",
+          "class_no": "199",
+          "class_nm": "철학 > 윤리학, 도덕철학 > 도덕훈, 교훈",
+          "bookImageURL": "https://image.aladin.co.kr/product/34233/47/cover200/k212931234_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6897408",
+          "loan_count": "904"
+        }
+      },
+      {
+        "doc": {
+          "no": 58,
+          "ranking": "58",
+          "bookname": "생각 중독 :불안과 후회를 끊어내고 오늘을 사는 법 ",
+          "authors": "닉 트렌턴 지음 ;박지선 옮김",
+          "publisher": "웅진씽크빅",
+          "publication_year": "2024",
+          "isbn13": "9788901280486",
+          "addition_symbol": "03180",
+          "vol": "",
+          "class_no": "181.7",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/33516/57/cover/8901280485_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6837947",
+          "loan_count": "894"
+        }
+      },
+      {
+        "doc": {
+          "no": 59,
+          "ranking": "59",
+          "bookname": "악마와 함께 춤을 :시기, 질투, 분노는 어떻게 삶의 거름이 되는가 ",
+          "authors": "크리스타 K. 토마슨 지음 ;한재호 옮김",
+          "publisher": "흐름출판",
+          "publication_year": "2024",
+          "isbn13": "9788965966814",
+          "addition_symbol": "03100",
+          "vol": "",
+          "class_no": "181.7",
+          "class_nm": "철학 > 심리학 > 각론",
+          "bookImageURL": "https://image.aladin.co.kr/product/35408/73/cover200/8965966817_1.jpg",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=6990327",
+          "loan_count": "887"
+        }
+      },
+      {
+        "doc": {
+          "no": 60,
+          "ranking": "60",
+          "bookname": "아홉 살 함께 사전 ",
+          "authors": "박성우 글 ;김효은 그림",
+          "publisher": "창비",
+          "publication_year": "2018",
+          "isbn13": "9788936447212",
+          "addition_symbol": "73710",
+          "vol": "",
+          "class_no": "199",
+          "class_nm": "철학 > 윤리학, 도덕철학 > 도덕훈, 교훈",
+          "bookImageURL": "https://bookthumb-phinf.pstatic.net/cover/132/993/13299370.jpg?type=m1&udate=20180605",
+          "bookDtlUrl": "https://data4library.kr/bookV?seq=3698314",
+          "loan_count": "886"
+        }
+      }
+    ]
+  }
+}

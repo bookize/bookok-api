@@ -35,8 +35,10 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
     request_id = uuid4()  # 저장이 실패해도 응답에 넣기 위해 먼저 만든다
     degraded: list[str] = []
 
-    cands = await candidates.fetch_candidates(req.age_group, [str(k) for k in req.kdc])
-    fetched = await books.fetch_books(cands)
+    cand_result = await candidates.fetch_candidates(req.age_group, [str(k) for k in req.kdc])
+    if cand_result.failed_kdc:
+        degraded.append("data4library")  # 일부 분야만 실패, 남은 분야로 추천
+    fetched = await books.fetch_books(cand_result.candidates)
     found = books.filter_pages(fetched, req.page_range)
 
     if not found:
