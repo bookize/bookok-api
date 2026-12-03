@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.core.errors import UpstreamUnavailable
 from app.integrations.data4library import client
 
+FIXTURES = Path(client.__file__).parent / "fixtures"
 OK_BODY = {"response": {"resultNum": 0, "docs": []}}
 
 
@@ -85,20 +86,36 @@ def test_bad_response_raises_without_retry(transport, response):
     assert len(calls) == 1
 
 
-def test_error_message_does_not_leak_key(transport):
-    transport(lambda req, n: httpx.ConnectError("c", request=req))
-    with pytest.raises(UpstreamUnavailable) as e:
+def test_error_message_does_not_leak_key(transport, caplog):
+    # httpx 예외 메시지에 URL(authKey 포함)이 들어가도 체인·로그에 남지 않아야 한다
+    transport(lambda req, n: httpx.ConnectError(f"failed {req.url}", request=req))
+    with caplog.at_level("WARNING"), pytest.raises(UpstreamUnavailable) as e:
         run()
     assert "test-key" not in str(e.value)
+    assert e.value.__cause__ is None and e.value.__context__ is None
+    assert "test-key" not in caplog.text
+    assert "ConnectError after retry" in caplog.text
+
+
+def test_error_body_reports_err_code(transport, caplog):
+    body = json.loads((FIXTURES / "error_region.json").read_text())
+    transport(lambda req, n: httpx.Response(200, json=body))
+    with caplog.at_level("WARNING"), pytest.raises(UpstreamUnavailable) as e:
+        run("libSrchByBook")
+    assert "errCode=regionCodeErr" in str(e.value)
+    assert "libSrchByBook" in caplog.text and "regionCodeErr" in caplog.text
+
+
+def test_err_code_without_error_message_is_error(transport):
+    transport(lambda req, n: httpx.Response(200, json={"response": {"errCode": "authErr"}}))
+    with pytest.raises(UpstreamUnavailable, match="errCode=authErr"):
+        run()
 
 
 def test_missing_key_raises(monkeypatch):
     monkeypatch.setattr(settings, "data4library_key", None)
     with pytest.raises(UpstreamUnavailable):
         run()
-
-
-FIXTURES = Path(client.__file__).parent / "fixtures"
 
 
 @pytest.mark.parametrize("name", ["error_auth.json", "error_region.json", "error_isbn.json"])

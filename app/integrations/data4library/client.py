@@ -4,6 +4,9 @@
 {"response": {"errCode": "...", "error": "..."}}로 온다(실제 샘플은 fixtures/).
 """
 
+import logging
+from typing import NoReturn
+
 import httpx
 
 from app.core.config import settings
@@ -13,6 +16,8 @@ from app.core.errors import UpstreamUnavailable
 BASE_URL = "https://data4library.kr/api"
 TIMEOUT_SECONDS = 3.0
 SOURCE = "data4library"
+
+log = logging.getLogger(__name__)
 
 # 테스트에서 httpx.MockTransport로 바꿔 끼운다.
 _transport: httpx.AsyncBaseTransport | None = None
@@ -36,30 +41,46 @@ async def call(endpoint: str, params: dict) -> dict:
 
     # 예외 메시지에 URL(authKey 포함)을 넣지 않는다.
     if res.status_code != 200:
-        raise UpstreamUnavailable(SOURCE, f"{endpoint} HTTP {res.status_code}")
+        _fail(endpoint, f"HTTP {res.status_code}")
     try:
         body = res.json()
     except ValueError:
-        raise UpstreamUnavailable(SOURCE, f"{endpoint} non-JSON body") from None
+        body = None
+    if body is None:
+        _fail(endpoint, "non-JSON body")
     _check_body(endpoint, body)
     return body
 
 
 async def _get_with_retry(client: httpx.AsyncClient, endpoint: str, query: dict) -> httpx.Response:
-    for attempt in range(2):
+    # httpx 예외는 메시지에 URL(authKey 포함)이 들어갈 수 있어 예외 체인에 남기지 않는다:
+    # except 블록 밖에서 _fail을 불러 __context__가 붙지 않게 한다.
+    reason = ""
+    for _ in range(2):
         try:
             return await client.get(f"/{endpoint}", params=query)
         except (httpx.TimeoutException, httpx.NetworkError) as exc:
-            if attempt == 1:
-                raise UpstreamUnavailable(SOURCE, f"{endpoint} {type(exc).__name__}") from None
+            reason = f"{type(exc).__name__} after retry"
         except httpx.HTTPError as exc:
-            raise UpstreamUnavailable(SOURCE, f"{endpoint} {type(exc).__name__}") from None
-    raise AssertionError("unreachable")
+            reason = type(exc).__name__
+            break
+    _fail(endpoint, reason)
 
 
 def _check_body(endpoint: str, body: object) -> None:
     """HTTP 200이어도 본문이 오류인 경우를 거른다(errCode·error, fixtures/error_*.json)."""
     if not isinstance(body, dict) or not isinstance(body.get("response"), dict):
-        raise UpstreamUnavailable(SOURCE, f"{endpoint} unexpected body")
-    if body["response"].get("error"):
-        raise UpstreamUnavailable(SOURCE, f"{endpoint} error body")
+        _fail(endpoint, "unexpected body")
+    resp = body["response"]
+    if resp.get("error") or resp.get("errCode"):
+        _fail(endpoint, f"errCode={resp.get('errCode') or 'unknown'}")
+
+
+def _fail(endpoint: str, reason: str) -> NoReturn:
+    """실패 원인을 남기고 UpstreamUnavailable을 던진다.
+
+    타임아웃 비율을 보고 타임아웃 상향·캐시 워밍업을 정하려고 경고 로그로 남긴다.
+    URL(authKey 포함)과 요청 파라미터는 남기지 않는다.
+    """
+    log.warning("data4library %s failed: %s", endpoint, reason)
+    raise UpstreamUnavailable(SOURCE, f"{endpoint} {reason}")
