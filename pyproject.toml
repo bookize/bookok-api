@@ -17,9 +17,9 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "pyright>=1.1.414",
     "pytest>=8",
     "ruff>=0.17.6",
+    "ty>=1.0.0",
 ]
 
 [tool.pytest.ini_options]
@@ -32,7 +32,8 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "ASYNC"]
 
-[tool.pyright]
-pythonVersion = "3.12"
-typeCheckingMode = "standard"
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.src]
 include = ["app", "tests"]

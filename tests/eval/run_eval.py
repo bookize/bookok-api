@@ -100,8 +100,9 @@ async def evaluate_cases(
     orig_embed = llm_client.embed
     orig_chat_json = llm_client.chat_json
     if dry_run:
-        llm_client.embed = _dry_run_embed
-        llm_client.chat_json = _dry_run_chat_json
+        # 가짜는 키워드 인자를 **kwargs로 받으므로 시그니처가 달라 setattr로 바꾼다
+        setattr(llm_client, "embed", _dry_run_embed)  # noqa: B010
+        setattr(llm_client, "chat_json", _dry_run_chat_json)  # noqa: B010
 
     evaluated: list[dict[str, Any]] = []
     try:
