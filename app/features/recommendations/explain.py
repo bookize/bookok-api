@@ -7,12 +7,16 @@ from typing import Any
 
 from app.integrations.llm import client as llm_client
 
-from ._text import CONCERN_MAX_CHARS, INTRO_MAX_CHARS, TOC_MAX_CHARS, clean_text, truncate
-from .schemas import Book, Pick, Reason
+from ._text import INTRO_MAX_CHARS, TOC_MAX_CHARS, clean_text, truncate
+from .schemas import CONCERN_MAX_CHARS, Book, Pick, Reason
 
 TEMPLATE_REASON = "선택한 조건에 맞는 인기 대출 도서입니다."
 MIN_REASON_CHARS = 15
-MAX_REASON_CHARS = 180
+MAX_REASON_CHARS = 300
+REASON_MAX_TOKENS = 1500  # 3권 x 300자 + JSON. 잘리면 전부 template이 된다
+# ponytail: 임시 하한(text-embedding-3-small 기준, 평가 세트 30권 관찰값).
+# 순위 적합도 사람 채점 후 재보정하고, 모델을 바꾸면 다시 잰다.
+MIN_RELEVANCE_SCORE = 0.22
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +40,12 @@ _DISMISSIVE_PHRASES = (
     "관련이 없",
     "직접적인 도움을 주지",
     "도움이 되지 않",
+    "연관은 적",
+    "연관성이 적",
+    "연관성이 낮",
+    "관련성이 적",
+    "관련성이 낮",
+    "포함되어 있지 않",
 )
 _HALLUCINATION_KEYWORDS = (
     "노벨문학상",
@@ -99,7 +109,7 @@ _SYSTEM_PROMPT = (
     "3. '추천하지 않습니다', '관련이 적습니다', '도움이 되지 않습니다' 같은 "
     "부정·거절 표현을 쓰지 말고, 제공된 책 정보 중 고민과 이어지는 관점을 "
     "중립적이고 정중하게 서술하세요.\n"
-    "4. 문체는 정중한 합니다체 1~2문장, 공백 포함 60~140자 분량으로 작성합니다.\n"
+    "4. 문체는 정중한 합니다체 2~3문장, 공백 포함 300자를 넘지 않게 작성합니다.\n"
     "5. 책마다 제공된 `isbn13`을 정확히 그대로 반환하세요."
 )
 
@@ -215,6 +225,11 @@ def _build_user_prompt(concern: str, picks: list[Pick]) -> str:
     return json.dumps(payload, ensure_ascii=False)
 
 
+def _wants_llm(pick: Pick) -> bool:
+    """임베딩 순위가 있고 고민과 충분히 가까운 책만 LLM 이유를 만든다."""
+    return pick.score is not None and pick.score >= MIN_RELEVANCE_SCORE
+
+
 def _template_reason(isbn13: str) -> Reason:
     return Reason(isbn13=isbn13, text=TEMPLATE_REASON, type="template")
 
@@ -222,13 +237,13 @@ def _template_reason(isbn13: str) -> Reason:
 async def explain(concern: str, picks: list[Pick]) -> list[Reason]:
     """책마다 고민과 연결한 추천 이유를 만든다. picks와 같은 순서로 돌려준다.
 
-    예외를 던지지 않는다. LLM 실패나 검사 실패(입력에 없는 고유명사·숫자)면
-    그 책은 type="template" 문장으로 바꾼다.
+    예외를 던지지 않는다. LLM 실패, 검사 실패(입력에 없는 고유명사·숫자, 부정 표현),
+    유사도가 MIN_RELEVANCE_SCORE 미만인 책은 type="template" 문장으로 바꾼다.
     """
     if not picks:
         return []
 
-    llm_targets = [p for p in picks if p.score is not None]
+    llm_targets = [p for p in picks if _wants_llm(p)]
     if not llm_targets:
         return [_template_reason(p.book.isbn13) for p in picks]
 
@@ -239,6 +254,7 @@ async def explain(concern: str, picks: list[Pick]) -> list[Reason]:
             _build_user_prompt(concern, llm_targets),
             json_schema=_REASONS_JSON_SCHEMA,
             schema_name="book_reasons",
+            max_tokens=REASON_MAX_TOKENS,
         )
         raw_items = data.get("reasons")
         if isinstance(raw_items, list):
@@ -255,7 +271,7 @@ async def explain(concern: str, picks: list[Pick]) -> list[Reason]:
 
     results: list[Reason] = []
     for pick in picks:
-        if pick.score is None:
+        if not _wants_llm(pick):
             results.append(_template_reason(pick.book.isbn13))
             continue
 

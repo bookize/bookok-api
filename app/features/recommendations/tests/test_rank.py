@@ -110,7 +110,7 @@ def test_rank_handles_fewer_books_than_n_and_empty_books(monkeypatch):
 def test_rank_keeps_books_without_intro_and_truncates_html_inputs(monkeypatch):
     long_intro = "<p>" + ("가" * 900) + "</p>"
     long_toc = "<ul><li>" + ("나" * 500) + "</li></ul>"
-    long_concern = "<b>" + ("다" * 450) + "</b>"
+    long_concern = "<b>" + ("다" * 650) + "</b>"
     books = [
         _make_book(0, title="소개 없는 책", intro=None, toc=None),
         _make_book(1, title="긴 책", intro=long_intro, toc=long_toc),
@@ -125,7 +125,7 @@ def test_rank_keeps_books_without_intro_and_truncates_html_inputs(monkeypatch):
 
     picks = asyncio.run(rank_module.rank(long_concern, books, n=2))
     assert len(picks) == 2
-    assert len(captured_texts[0]) == 300
+    assert len(captured_texts[0]) == 500
     assert "<" not in captured_texts[0]
     assert captured_texts[1] == "제목: 소개 없는 책"
     assert len(captured_texts[2]) <= 1000

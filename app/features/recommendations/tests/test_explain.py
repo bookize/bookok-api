@@ -6,7 +6,12 @@ import pytest
 
 from app.core.errors import UpstreamUnavailable
 from app.features.recommendations import explain as explain_module
-from app.features.recommendations.explain import TEMPLATE_REASON, explain, verify_reason
+from app.features.recommendations.explain import (
+    MIN_RELEVANCE_SCORE,
+    TEMPLATE_REASON,
+    explain,
+    verify_reason,
+)
 from app.features.recommendations.schemas import Book, Pick
 from app.integrations.llm import client as llm_client
 
@@ -115,8 +120,15 @@ def test_explain_falls_back_to_template_only_for_missing_or_invalid_books(monkey
         "<해리포터>처럼 깊은 여운을 남기며 일상을 돌아보게 합니다.",
         "이 책은 운동법을 소개하지만, 재정 관리와는 관련이 적어 추천하지 않습니다.",
         "이 책은 집중력 회복을 다루지만, 수면 관리에 직접적인 도움을 주지는 않습니다.",
+        # 2026-12-01 실측에서 통과했던 부정 이유
+        "이 책은 집중력과 루틴 설계에 관한 내용으로, 월급 관리와 직접적인 연관은 적지만 "
+        "자기 관리에 대한 통찰을 제공합니다.",
+        "이 책은 중장년층을 위한 운동법을 다루고 있어, 개발자로서의 취업 준비와는 "
+        "직접적인 연관성이 적습니다.",
+        "이 책은 두려움을 극복하고 커리어를 전환하는 방법을 다루고 있으나, 글쓰기와 "
+        "관련된 내용은 포함되어 있지 않습니다.",
         "짧아서 탈락",
-        "가" * 181,
+        "가" * 301,
     ],
 )
 def test_verify_reason_rejects_ungrounded_claims_and_bad_lengths(bad_reason):
@@ -263,3 +275,27 @@ def test_explain_handles_mixed_score_none_and_malformed_llm_payloads(monkeypatch
     monkeypatch.setattr(llm_client, "chat_json", non_list_reasons)
     fallback_reasons = asyncio.run(explain("이직 고민", picks))
     assert all(r.type == "template" for r in fallback_reasons)
+
+
+def test_explain_uses_template_below_relevance_floor(monkeypatch):
+    low = _make_pick(1, score=MIN_RELEVANCE_SCORE - 0.01)
+    picks = [_make_pick(0, score=MIN_RELEVANCE_SCORE), low]
+    sent: list[str] = []
+
+    async def fake_chat_json(system_prompt, user_prompt, **kwargs):
+        sent.append(user_prompt)
+        return {
+            "reasons": [
+                {
+                    "isbn13": p.book.isbn13,
+                    "reason": "직장 내 관계와 새로운 선택을 고민할 때 차분히 읽기 좋습니다.",
+                }
+                for p in picks
+            ]
+        }
+
+    monkeypatch.setattr(llm_client, "chat_json", fake_chat_json)
+
+    reasons = asyncio.run(explain("이직 고민", picks))
+    assert [r.type for r in reasons] == ["llm", "template"]
+    assert low.book.isbn13 not in sent[0]  # 하한 미만 책은 LLM에 보내지 않는다

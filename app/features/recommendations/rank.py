@@ -5,8 +5,8 @@ import numpy as np
 from app.core.errors import UpstreamUnavailable
 from app.integrations.llm import client as llm_client
 
-from ._text import CONCERN_MAX_CHARS, clean_text, format_book_for_embedding, truncate
-from .schemas import Book, Pick
+from ._text import clean_text, format_book_for_embedding, truncate
+from .schemas import CONCERN_MAX_CHARS, Book, Pick
 
 
 def _cosine_similarity(query_unit: np.ndarray, raw_vec: list[float]) -> float | None:

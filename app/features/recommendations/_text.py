@@ -5,7 +5,6 @@ import re
 
 from .schemas import Book
 
-CONCERN_MAX_CHARS = 300
 INTRO_MAX_CHARS = 700
 TOC_MAX_CHARS = 300
 BOOK_EMBED_MAX_CHARS = 1000
