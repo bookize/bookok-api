@@ -174,25 +174,23 @@ jobs:
         # 게시 실패가 PR 리뷰 게시를 막지 않게 한다 (링크만 빠짐)
         continue-on-error: true
         env:
-          PAGES_DEPLOY_KEY: ${{ secrets.PAGES_DEPLOY_KEY }}
+          PAGES_TOKEN: ${{ secrets.PAGES_TOKEN }}
           PAGES_REPO: bookok-e/bookok-e.github.io
         run: |
-          if [[ -z "${PAGES_DEPLOY_KEY}" ]]; then
-            echo "::warning::PAGES_DEPLOY_KEY secret이 없어 리뷰 페이지 게시를 건너뜁니다."
+          if [[ -z "${PAGES_TOKEN}" ]]; then
+            echo "::warning::PAGES_TOKEN secret이 없어 리뷰 페이지 게시를 건너뜁니다."
             exit 0
           fi
           SLUG=$(cat .review-context/page_slug)
-          KEY_FILE="${RUNNER_TEMP}/pages_deploy_key"
-          KNOWN_HOSTS="${RUNNER_TEMP}/known_hosts"
-          trap 'rm -f "${KEY_FILE}"' EXIT
-          printf '%s\n' "${PAGES_DEPLOY_KEY}" > "${KEY_FILE}"
-          chmod 600 "${KEY_FILE}"
-          # github.com 호스트 키는 HTTPS로 받은 공식 meta API 값으로 고정 (ssh-keyscan TOFU 회피)
-          curl -fsSL https://api.github.com/meta | jq -r '.ssh_keys[] | "github.com " + .' > "${KNOWN_HOSTS}"
-          export GIT_SSH_COMMAND="ssh -i ${KEY_FILE} -o IdentitiesOnly=yes -o UserKnownHostsFile=${KNOWN_HOSTS} -o StrictHostKeyChecking=yes"
+          # 토큰을 URL·.git/config에 남기지 않고 이 셸의 git 호출에만 헤더로 전달한다
+          AUTH=$(printf 'x-access-token:%s' "${PAGES_TOKEN}" | base64 -w0)
+          echo "::add-mask::${AUTH}"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${AUTH}"
 
           PAGES_DIR="${RUNNER_TEMP}/pages"
-          git clone --depth 1 "git@github.com:${PAGES_REPO}.git" "${PAGES_DIR}"
+          git clone --depth 1 "https://github.com/${PAGES_REPO}.git" "${PAGES_DIR}"
           cp .review-context/review_page.md "${PAGES_DIR}/content/pr-reviews/${SLUG}.md"
           cd "${PAGES_DIR}"
           git add "content/pr-reviews/${SLUG}.md"
