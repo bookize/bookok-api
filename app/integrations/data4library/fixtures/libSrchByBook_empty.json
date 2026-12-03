@@ -1,0 +1,17 @@
+{
+  "response": {
+    "request": {
+      "isbn": "9791162544327",
+      "region": "36",
+      "dtl_region": "36110",
+      "pageNo": "",
+      "pageSize": "5",
+      "format": "json"
+    },
+    "pageNo": "",
+    "pageSize": "5",
+    "numFound": 0,
+    "resultNum": 0,
+    "libs": []
+  }
+}
