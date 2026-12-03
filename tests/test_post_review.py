@@ -46,16 +46,40 @@ def test_parse_valid_right_lines() -> None:
     }
 
 
+META = {
+    "number": 7,
+    "title": "ci: 리뷰",
+    "url": "https://github.com/o/r/pull/7",
+    "state": "OPEN",
+    "author": {"login": "dev"},
+    "headRefName": "ci/Agy-Review",
+    "baseRefName": "main",
+    "headRefOid": "abc123",
+    "commits": [{"oid": "1234567890", "messageHeadline": "h", "messageBody": ""}],
+}
+
+
 def test_main_builds_review_files(tmp_path: Path) -> None:
-    (tmp_path / "pr_meta.json").write_text('{"headRefOid": "abc123"}')
+    (tmp_path / "pr_meta.json").write_text(json.dumps(META))
     (tmp_path / "pr_diff.patch").write_text(DIFF)
     (tmp_path / "result.json").write_text(
         json.dumps(
             {
                 "walkthrough": "W",
                 "review_summary": "R",
+                "summary": 'S "quoted"\n---',
+                "verdict": "Request Changes",
+                "score": 60,
+                "risk": "high",
                 "comments": [
-                    {"path": "./a.c", "line": 2, "severity": "high", "body": "inline"},
+                    {
+                        "path": "./a.c",
+                        "line": 2,
+                        "severity": "blocker",
+                        "title": "T",
+                        "body": "inline",
+                        "suggestion": "fix it",
+                    },
                     {"path": "a.c", "line": 99, "severity": "low", "body": "off-diff"},
                     {"path": "b.py", "line": None, "severity": "low", "body": "no line"},
                 ],
@@ -63,14 +87,37 @@ def test_main_builds_review_files(tmp_path: Path) -> None:
         )
     )
 
-    post_review.main([str(tmp_path), "<!-- m -->", "T"])
+    post_review.main([str(tmp_path), "<!-- m -->", "Opus"])
 
     payload = json.loads((tmp_path / "review_payload.json").read_text())
     assert payload["commit_id"] == "abc123"
     assert payload["comments"] == [
-        {"path": "a.c", "line": 2, "side": "RIGHT", "body": "**[HIGH]** inline"}
+        {
+            "path": "a.c",
+            "line": 2,
+            "side": "RIGHT",
+            "body": "**[BLOCKER] T**\n\ninline\n\n**개선안:** fix it",
+        }
     ]
     assert "- **[LOW]** `a.c:99` — off-diff" in payload["body"]
     assert "- **[LOW]** `b.py` — no line" in payload["body"]  # path:None 아님
     assert (tmp_path / "walkthrough_comment.md").read_text().startswith("<!-- m -->\n")
-    assert "`a.c:2` — inline" in (tmp_path / "fallback_comment.md").read_text()
+    assert "`a.c:2` — T — inline (개선안: fix it)" in (tmp_path / "fallback_comment.md").read_text()
+
+    assert (tmp_path / "page_slug").read_text() == "pr-007-ci-agy-review"
+    page = (tmp_path / "review_page.md").read_text()
+    _, front_raw, body = page.split("---\n", 2)  # summary 안의 '---'는 JSON 문자열로 이스케이프됨
+    front = json.loads(front_raw)
+    assert front["status"] == "changes-requested"
+    assert front["pr"]["repo"] == "o/r"
+    assert front["review"]["findings"][0] == {
+        "id": "R1",
+        "severity": "high",
+        "title": "[BLOCKER] T",
+        "location": "a.c:2",
+        "detail": "inline",
+        "fix": "fix it",
+    }
+    assert front["review"]["commits"] == [{"sha": "1234567", "title": "h", "desc": ""}]
+    assert front["metrics"][1]["tone"] == "danger"
+    assert "## 주요 변경사항\n\nW" in body

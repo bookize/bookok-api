@@ -1,4 +1,4 @@
-"""AI 리뷰 결과(JSON)를 PR Review 페이로드·Walkthrough 코멘트로 변환한다.
+"""AI 리뷰 결과(JSON)를 PR Review 페이로드·Walkthrough 코멘트·Pages 리뷰 문서로 변환한다.
 
 usage: post_review.py <context_dir> <marker> <title>
 """
@@ -6,7 +6,11 @@ usage: post_review.py <context_dir> <marker> <title>
 import json
 import re
 import sys
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
+
+VERDICT_STATUS = {"Approve": "approved", "Request Changes": "changes-requested"}
 
 
 def _diff_path(header: str) -> str | None:
@@ -60,23 +64,31 @@ def main(argv: list[str]) -> None:
     inline_comments = []
     off_diff_comments = []
     all_comments_md = []
+    findings: list[tuple[str, str, str, str, str]] = []
 
     for c in structured.get("comments") or []:
         path = str(c.get("path", "")).removeprefix("./")
         line = c.get("line")
         sev = str(c.get("severity", "medium")).upper()
+        head = str(c.get("title", "")).strip()
         body = str(c.get("body", "")).strip()
+        suggestion = str(c.get("suggestion", "")).strip()
         if not path or not body:
             continue
 
         loc = f"{path}:{line}" if isinstance(line, int) else path
-        item = f"- **[{sev}]** `{loc}` — {body}"
+        text = f"{head} — {body}" if head else body
+        if suggestion:
+            text += f" (개선안: {suggestion})"
+        item = f"- **[{sev}]** `{loc}` — {text}"
         all_comments_md.append(item)
+        findings.append((sev, head, loc, body, suggestion))
 
         if isinstance(line, int) and (path, line) in valid_lines:
-            inline_comments.append(
-                {"path": path, "line": line, "side": "RIGHT", "body": f"**[{sev}]** {body}"}
-            )
+            inline = f"**[{sev}] {head}**\n\n{body}" if head else f"**[{sev}]** {body}"
+            if suggestion:
+                inline += f"\n\n**개선안:** {suggestion}"
+            inline_comments.append({"path": path, "line": line, "side": "RIGHT", "body": inline})
         else:
             off_diff_comments.append(item)
 
@@ -104,6 +116,108 @@ def main(argv: list[str]) -> None:
     if all_comments_md:
         fallback_parts.extend(["", "### 상세 리뷰 코멘트", *all_comments_md])
     (ctx / "fallback_comment.md").write_text("\n".join(fallback_parts))
+
+    slug, page = build_page(meta, structured, findings, title)
+    (ctx / "page_slug").write_text(slug)
+    (ctx / "review_page.md").write_text(page)
+
+
+def build_page(
+    meta: dict, structured: dict, findings: list[tuple[str, str, str, str, str]], author: str
+) -> tuple[str, str]:
+    """bookok-e.github.io의 content/pr-reviews 스키마(AGENTS.md 3-1)에 맞는 문서를 만든다.
+
+    frontmatter는 JSON으로 쓴다. YAML의 부분집합이라 gray-matter가 그대로 읽고,
+    모델 출력이 YAML 구조를 깨뜨리지 못한다.
+    """
+    number = int(meta["number"])
+    branch = str(meta.get("headRefName", ""))
+    slug = "-".join(
+        filter(None, [f"pr-{number:03d}", re.sub(r"[^a-z0-9]+", "-", branch.lower()).strip("-")])
+    )
+
+    verdict = str(structured.get("verdict", ""))
+    score = int(structured.get("score") or 0)
+    counts: dict[str, int] = {}
+    for sev, *_ in findings:
+        counts[sev] = counts.get(sev, 0) + 1
+    count_note = " · ".join(f"{k.title()} {v}" for k, v in counts.items())
+
+    front = {
+        "title": f"PR #{number}: {meta.get('title', '')}",
+        "category": "pr-reviews",
+        "date": datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat(),
+        "status": VERDICT_STATUS.get(verdict, "open"),
+        "risk": structured.get("risk", "medium"),
+        "summary": structured.get("summary", ""),
+        "tags": structured.get("tags") or [],
+        "author": author,
+        "pr": {
+            "number": number,
+            # url: https://github.com/<owner>/<repo>/pull/<n>
+            "repo": "/".join(str(meta.get("url", "")).split("/")[3:5]),
+            "url": meta.get("url", ""),
+            "state": meta.get("state", "OPEN"),
+            "author": (meta.get("author") or {}).get("login", ""),
+            "branch": branch,
+            "base": meta.get("baseRefName", ""),
+            "filesChanged": meta.get("changedFiles", 0),
+            "additions": meta.get("additions", 0),
+            "deletions": meta.get("deletions", 0),
+        },
+        "metrics": [
+            {
+                "label": "AI 종합 점수",
+                "value": f"{score} / 100",
+                "tone": "good" if score >= 85 else "warn" if score >= 70 else "danger",
+            },
+            {
+                "label": "리뷰 지적사항",
+                "value": f"{len(findings)}건" + (f" ({count_note})" if count_note else ""),
+                "tone": "danger" if "BLOCKER" in counts else "warn" if findings else "good",
+            },
+        ],
+        "review": {
+            "verdict": verdict,
+            "score": score,
+            "highlights": structured.get("highlights") or [],
+            "aiSummary": structured.get("summary", ""),
+            "scores": structured.get("scores") or [],
+            "findings": [
+                {
+                    "id": f"R{i}",
+                    # 사이트 스키마엔 blocker가 없어 high로 표시하고 제목에 남긴다
+                    "severity": "high" if sev == "BLOCKER" else sev.lower(),
+                    "title": f"[BLOCKER] {head}" if sev == "BLOCKER" else head,
+                    "location": loc,
+                    "detail": body,
+                    "fix": suggestion,
+                }
+                for i, (sev, head, loc, body, suggestion) in enumerate(findings, 1)
+            ],
+            "commits": [
+                {
+                    "sha": c.get("oid", "")[:7],
+                    "title": c.get("messageHeadline", ""),
+                    "desc": c.get("messageBody", ""),
+                }
+                for c in meta.get("commits") or []
+            ],
+        },
+    }
+    body = [
+        "## 주요 변경사항",
+        "",
+        str(structured.get("walkthrough", "")).strip(),
+        "",
+        "## 리뷰 요약",
+        "",
+        str(structured.get("review_summary", "")).strip(),
+        "",
+    ]
+    return slug, "---\n" + json.dumps(
+        front, ensure_ascii=False, indent=2
+    ) + "\n---\n\n" + "\n".join(body)
 
 
 if __name__ == "__main__":
