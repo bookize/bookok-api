@@ -7,7 +7,7 @@
     },
     "review_summary": {
       "type": "string",
-      "description": "종합 판정(Approve / Approve with Suggestions / Request Changes), 중요도별 지적 건수 요약, 계약·보안·테스트 체크리스트만 담은 간결한 한국어 마크다운 (변경사항 요약 반복 제외)"
+      "description": "의사결정 중심 한국어 마크다운: 종합 판정(Approve / Approve with Suggestions / Request Changes)과 근거, 팀이 정할 사항(계약 합의, 설계 트레이드오프, 머지 전 필수 vs 후속 이슈)별 선택지와 권장안 (코드 라인 지적·변경사항 요약 반복 제외)"
     },
     "summary": {
       "type": "string",
@@ -15,14 +15,34 @@
     },
     "verdict": {
       "type": "string",
-      "enum": ["Approve", "Approve with Suggestions", "Request Changes"]
+      "enum": [
+        "Approve",
+        "Approve with Suggestions",
+        "Request Changes"
+      ]
     },
-    "score": { "type": "integer", "minimum": 0, "maximum": 100, "description": "종합 점수" },
-    "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"], "description": "머지 위험도" },
+    "score": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "종합 점수"
+    },
+    "risk": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "description": "머지 위험도"
+    },
     "highlights": {
       "type": "array",
       "description": "주요 변경사항 3~5개, 각 1문장 평문",
-      "items": { "type": "string" }
+      "items": {
+        "type": "string"
+      }
     },
     "scores": {
       "type": "array",
@@ -30,35 +50,77 @@
       "items": {
         "type": "object",
         "properties": {
-          "label": { "type": "string" },
-          "score": { "type": "integer", "minimum": 0, "maximum": 100 },
-          "note": { "type": "string", "description": "평가 근거 1문장" }
+          "label": {
+            "type": "string"
+          },
+          "score": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "note": {
+            "type": "string",
+            "description": "평가 근거 1문장"
+          }
         },
-        "required": ["label", "score", "note"]
+        "required": [
+          "label",
+          "score",
+          "note"
+        ]
       }
     },
     "tags": {
       "type": "array",
       "description": "PR 주제 태그 3~5개 (영문 소문자 kebab-case)",
-      "items": { "type": "string" }
+      "items": {
+        "type": "string"
+      }
     },
     "comments": {
       "type": "array",
-      "description": "PR diff 내 특정 파일·라인에 달 개별 인라인 스레드 코멘트 목록",
+      "description": "코드 세부사항 중심의 인라인 스레드 목록: PR diff 내 특정 파일·라인의 버그·예외 처리·타입·테스트 누락 등 구체적 지적",
       "items": {
         "type": "object",
         "properties": {
-          "path": { "type": "string", "description": "저장소 루트 기준 상대 파일 경로" },
-          "line": { "type": "integer", "description": "변경 후 파일(RIGHT) 기준 라인 번호" },
+          "path": {
+            "type": "string",
+            "description": "저장소 루트 기준 상대 파일 경로"
+          },
+          "line": {
+            "type": "integer",
+            "description": "변경 후 파일(RIGHT) 기준 라인 번호"
+          },
           "severity": {
             "type": "string",
-            "enum": ["blocker", "high", "medium", "low"]
+            "enum": [
+              "blocker",
+              "high",
+              "medium",
+              "low"
+            ]
           },
-          "title": { "type": "string", "description": "지적 사항 한 줄 제목" },
-          "body": { "type": "string", "description": "관찰한 문제와 영향을 담은 한국어 마크다운" },
-          "suggestion": { "type": "string", "description": "권장 개선 방향 한국어 마크다운" }
+          "title": {
+            "type": "string",
+            "description": "지적 사항 한 줄 제목"
+          },
+          "body": {
+            "type": "string",
+            "description": "관찰한 문제와 영향을 담은 한국어 마크다운"
+          },
+          "suggestion": {
+            "type": "string",
+            "description": "구체적인 수정안 한국어 마크다운 (가능하면 코드 예시 포함)"
+          }
         },
-        "required": ["path", "line", "severity", "title", "body", "suggestion"]
+        "required": [
+          "path",
+          "line",
+          "severity",
+          "title",
+          "body",
+          "suggestion"
+        ]
       }
     }
   },
