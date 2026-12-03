@@ -52,6 +52,58 @@
           }
         }
       }
+    },
+    "/api/books/{isbn}/libraries": {
+      "get": {
+        "summary": "Get Book Libraries",
+        "description": "소장 도서관 최대 5곳과 전날 기준 대출 가능 여부. 정보나루 장애도 200(status: unavailable).",
+        "operationId": "get_book_libraries_api_books__isbn__libraries_get",
+        "parameters": [
+          {
+            "name": "isbn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{13}$",
+              "title": "Isbn"
+            }
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "정보나루 세부지역 코드 5자리",
+              "title": "Region"
+            },
+            "description": "정보나루 세부지역 코드 5자리"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrariesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -92,6 +144,105 @@
           "error"
         ],
         "title": "InvalidInputError"
+      },
+      "LibrariesResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "none",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "baseDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Basedate"
+          },
+          "libraries": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryItem"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Libraries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "baseDate",
+          "libraries"
+        ],
+        "title": "LibrariesResponse"
+      },
+      "LibraryItem": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "homepage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Homepage"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "loanAvailable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loanavailable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "address",
+          "homepage",
+          "latitude",
+          "longitude",
+          "loanAvailable"
+        ],
+        "title": "LibraryItem"
       },
       "RecommendItem": {
         "properties": {
