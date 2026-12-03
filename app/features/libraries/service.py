@@ -4,11 +4,44 @@
 """
 
 import asyncio
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from app.core.errors import UpstreamUnavailable
 from app.integrations.data4library import client as data4library
 
-from .schemas import Holding, Library
+from .schemas import Holding, LibrariesResponse, Library, LibraryItem
+
+KST = ZoneInfo("Asia/Seoul")
+LIMIT = 5
+
+
+def _today() -> date:
+    return datetime.now(KST).date()
+
+
+async def get_libraries(isbn13: str, dtl_region: str) -> LibrariesResponse:
+    """라우터용. 정보나루 장애는 오류 대신 status "unavailable"로 돌려준다.
+
+    추천 결과 화면 전체를 깨지 않기 위해서다.
+    """
+    base_date = _today() - timedelta(days=1)  # 대출 가능 여부는 전날 기준으로 갱신된다
+    try:
+        holdings = await find_holdings(isbn13, dtl_region, LIMIT)
+    except UpstreamUnavailable:
+        return LibrariesResponse(status="unavailable", base_date=base_date, libraries=[])
+    items = [
+        LibraryItem(
+            name=h.library.name,
+            address=h.library.address,
+            homepage=h.library.homepage,
+            latitude=h.library.latitude,
+            longitude=h.library.longitude,
+            loan_available=h.loan_available,
+        )
+        for h in holdings
+    ]
+    return LibrariesResponse(status="ok" if items else "none", base_date=base_date, libraries=items)
 
 
 async def find_holdings(isbn13: str, dtl_region: str, limit: int = 5) -> list[Holding]:
