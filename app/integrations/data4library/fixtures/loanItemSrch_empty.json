@@ -1,0 +1,15 @@
+{
+  "response": {
+    "request": {
+      "startDt": "2999-01-01",
+      "endDt": "2026-11-30",
+      "age": "30",
+      "kdc": "1",
+      "pageNo": 1,
+      "pageSize": 3,
+      "format": "json"
+    },
+    "resultNum": 0,
+    "numFound": 0
+  }
+}
