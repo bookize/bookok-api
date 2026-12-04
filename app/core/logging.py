@@ -15,10 +15,14 @@ class StripQueryString(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.args, tuple):
-            record.args = tuple(
-                a.split("?", 1)[0] if isinstance(a, str) else a for a in record.args
-            )
+            record.args = tuple(_strip(a) for a in record.args)
+        elif isinstance(record.args, dict):  # 인자가 매핑 하나면 dict로 저장된다(%(path)s 형식)
+            record.args = {k: _strip(v) for k, v in record.args.items()}
         return True
+
+
+def _strip(value: object) -> object:
+    return value.split("?", 1)[0] if isinstance(value, str) else value
 
 
 def install_log_filters() -> None:

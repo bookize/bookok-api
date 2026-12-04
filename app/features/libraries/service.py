@@ -4,6 +4,7 @@
 """
 
 import asyncio
+import math
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -88,8 +89,8 @@ def _library(lib: object) -> Library | None:
     return Library(
         lib_code=str(lib["libCode"]),
         name=str(lib["libName"]),
-        address=lib.get("address") or "",
-        homepage=lib.get("homepage") or None,
+        address=_str_or_none(lib.get("address")) or "",
+        homepage=_str_or_none(lib.get("homepage")),
         latitude=_to_float(lib.get("latitude")),
         longitude=_to_float(lib.get("longitude")),
     )
@@ -103,11 +104,16 @@ def _flag(value: object) -> bool | None:
     return None
 
 
+def _str_or_none(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
 def _to_float(value: object) -> float | None:
-    """정보나루는 좌표를 문자열로 주고, 빈 값이 올 수 있다."""
-    if not isinstance(value, str | int | float):
+    """정보나루는 좌표를 문자열로 주고, 빈 값이 올 수 있다. NaN·무한대·bool은 None."""
+    if isinstance(value, bool) or not isinstance(value, str | int | float):
         return None
     try:
-        return float(value)
+        number = float(value)
     except ValueError:
         return None
+    return number if math.isfinite(number) else None

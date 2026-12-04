@@ -63,3 +63,19 @@ def test_fails_closed_on_unknown_access_format():
     )
     StripQueryString().filter(rec)
     assert "11010" not in rec.getMessage()
+
+
+def test_strips_query_from_mapping_args():
+    """인자가 매핑 하나면 logging은 record.args를 dict로 둔다(%(path)s 형식)."""
+    rec = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        "",
+        0,
+        "%(method)s %(path)s",
+        ({"method": "GET", "path": "/api/books/1/libraries?region=11010"},),
+        None,
+    )
+    assert isinstance(rec.args, dict)
+    StripQueryString().filter(rec)
+    assert rec.getMessage() == "GET /api/books/1/libraries"

@@ -179,3 +179,21 @@ def test_malformed_book_exist_result_keeps_library_with_none(api, result):
     holdings = run()
     assert [h.library.lib_code for h in holdings] == ["111020", "111021"]
     assert holdings[1].loan_available is None
+
+
+def test_non_string_address_and_homepage_do_not_fail(api):
+    body = fixture("libSrchByBook")
+    body["response"]["libs"][0]["lib"].update(address=123, homepage={})
+    api(body, {"111020": fixture("bookExist"), "111021": fixture("bookExist")})
+    lib = run()[0].library
+    assert lib.address == ""
+    assert lib.homepage is None
+
+
+@pytest.mark.parametrize("value", ["NaN", "inf", "-inf", True, False])
+def test_non_finite_or_bool_coordinates_become_none(api, value):
+    body = fixture("libSrchByBook")
+    body["response"]["libs"][0]["lib"].update(latitude=value, longitude=value)
+    api(body, {"111020": fixture("bookExist"), "111021": fixture("bookExist")})
+    lib = run()[0].library
+    assert lib.latitude is None and lib.longitude is None
