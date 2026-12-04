@@ -78,11 +78,39 @@ class RunMeta(BaseModel):
 
 
 class RecommendRequest(CamelModel):
-    age_group: AgeGroup
-    kdc: list[Kdc] = Field(min_length=1, max_length=3)
-    page_range: PageRange
+    """추천 조건. 연령·분야·분량으로 후보를 고르고, 고민으로 순위와 추천 이유를 만든다."""
+
+    age_group: AgeGroup = Field(
+        description="정보나루 연령 코드: `20` / `30` / `40` / `50` / `60`(60세 이상)",
+        examples=["30"],
+    )
+    kdc: list[Kdc] = Field(
+        min_length=1,
+        max_length=3,
+        description=(
+            "KDC 대주제 코드 1~3개, 중복 없이. "
+            "`0` 총류, `1` 철학, `2` 종교, `3` 사회과학, `4` 자연과학, `5` 기술과학, "
+            "`6` 예술, `7` 언어, `8` 문학, `9` 역사"
+        ),
+        examples=[["1", "8"]],
+    )
+    page_range: PageRange = Field(
+        description=(
+            "분량: `0-200`(200쪽 이하) / `201-350` / `351+`(351쪽 이상) / `any`(상관없음). "
+            "쪽수 정보가 없는 책은 `any`일 때만 포함"
+        ),
+        examples=["201-350"],
+    )
     concern: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1)
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1),
+        Field(
+            description=(
+                "사용자의 고민(자유 입력). 앞뒤 공백을 지운 뒤 빈 문자열이면 400. "
+                "책 순위(임베딩 유사도)와 추천 이유(LLM)에 쓴다. 길이 상한은 미정"
+            ),
+            examples=["이직을 고민 중인데 용기가 나지 않아요"],
+        ),
     ]  # 길이 상한은 팀 결정
 
     @field_validator("kdc")
@@ -94,24 +122,54 @@ class RecommendRequest(CamelModel):
 
 
 class RecommendItem(CamelModel):
-    isbn: str
-    title: str
-    author: str
-    cover_url: str
-    pages: int | None
-    reason: str
-    reason_type: Literal["llm", "template"]
-    buy_url: str
+    """추천 책 1권."""
+
+    isbn: str = Field(
+        description="ISBN-13. 피드백·클릭과 소장 도서관 조회(`/api/books/{isbn}/libraries`)에 쓴다",
+        examples=["9791162544327"],
+    )
+    title: str = Field(description="제목(예스24)")
+    author: str = Field(description="저자(예스24)")
+    cover_url: str = Field(description="표지 이미지 URL(예스24)")
+    pages: int | None = Field(description="쪽수. 예스24에 정보가 없으면 `null`", examples=[248])
+    reason: str = Field(description="이 책을 추천하는 이유(1~2문장)")
+    reason_type: Literal["llm", "template"] = Field(
+        description=(
+            "`llm`: 고민을 반영해 LLM이 생성 / "
+            "`template`: LLM 장애나 생성 결과 검사 실패 시 정해진 문장"
+        ),
+        examples=["llm"],
+    )
+    buy_url: str = Field(description="예스24 상품 상세 링크. 출처(예스24) 표기와 함께 표시")
 
 
 class RelaxSuggestion(CamelModel):
-    field: str
-    value: str
-    extra_count: int
+    """결과가 3권 미만일 때 조건을 넓히자는 제안."""
+
+    field: str = Field(description="넓힐 요청 필드 이름", examples=["pageRange"])
+    value: str = Field(description="바꿀 값", examples=["any"])
+    extra_count: int = Field(description="그렇게 바꾸면 늘어나는 권수", examples=[4])
 
 
 class RecommendResponse(CamelModel):
-    request_id: UUID
-    concern_applied: bool
-    items: list[RecommendItem]
-    relax_suggestions: list[RelaxSuggestion] = Field(default_factory=list)
+    """추천 결과."""
+
+    request_id: UUID = Field(
+        description="추천 요청 ID. 피드백(`/api/feedback`)·클릭(`/api/clicks`)에 그대로 보낸다"
+    )
+    concern_applied: bool = Field(
+        description=(
+            "`true`: 고민과의 유사도로 고름 / "
+            "`false`: 임베딩 장애로 대출 많은 순 3권(화면에 '고민이 반영되지 않았음'을 알림)"
+        )
+    )
+    items: list[RecommendItem] = Field(
+        description="추천 책 0~3권, 순위 순. 조건에 맞는 책이 부족하면 3권 미만"
+    )
+    relax_suggestions: list[RelaxSuggestion] = Field(
+        default_factory=list,
+        description=(
+            "결과가 3권 미만일 때 넓힐 조건 제안, 아니면 빈 배열. "
+            "**아직 구현 전이라 현재는 항상 빈 배열**"
+        ),
+    )
