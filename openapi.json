@@ -110,7 +110,27 @@
                           "coverUrl": "https://image.yes24.com/goods/…",
                           "pages": 248,
                           "reason": "…",
-                          "reasonType": "template",
+                          "reasonType": "llm",
+                          "buyUrl": "https://www.yes24.com/product/goods/…"
+                        },
+                        {
+                          "isbn": "9791162544327",
+                          "title": "…",
+                          "author": "…",
+                          "coverUrl": "https://image.yes24.com/goods/…",
+                          "pages": 248,
+                          "reason": "…",
+                          "reasonType": "llm",
+                          "buyUrl": "https://www.yes24.com/product/goods/…"
+                        },
+                        {
+                          "isbn": "9791162544327",
+                          "title": "…",
+                          "author": "…",
+                          "coverUrl": "https://image.yes24.com/goods/…",
+                          "pages": 248,
+                          "reason": "…",
+                          "reasonType": "llm",
                           "buyUrl": "https://www.yes24.com/product/goods/…"
                         }
                       ],
@@ -118,7 +138,7 @@
                     }
                   },
                   "few": {
-                    "summary": "조건에 맞는 책이 3권 미만",
+                    "summary": "조건에 맞는 책이 3권 미만(조건 완화 제안은 구현 예정)",
                     "value": {
                       "requestId": "6f1c2e7a-1b2c-4d3e-8f90-123456789abc",
                       "concernApplied": true,
@@ -134,13 +154,7 @@
                           "buyUrl": "https://www.yes24.com/product/goods/…"
                         }
                       ],
-                      "relaxSuggestions": [
-                        {
-                          "field": "pageRange",
-                          "value": "any",
-                          "extraCount": 4
-                        }
-                      ]
+                      "relaxSuggestions": []
                     }
                   }
                 }

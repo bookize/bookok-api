@@ -79,17 +79,18 @@ _RESPONSE_EXAMPLES = {
         "value": {
             "requestId": "6f1c2e7a-1b2c-4d3e-8f90-123456789abc",
             "concernApplied": False,
-            "items": [{**_ITEM, "reasonType": "template"}],
+            # 추천 이유는 지금 LLM이 만든다(설계 문서의 템플릿 이유와 다름, BE 합의 전)
+            "items": [_ITEM, _ITEM, _ITEM],
             "relaxSuggestions": [],
         },
     },
     "few": {
-        "summary": "조건에 맞는 책이 3권 미만",
+        "summary": "조건에 맞는 책이 3권 미만(조건 완화 제안은 구현 예정)",
         "value": {
             "requestId": "6f1c2e7a-1b2c-4d3e-8f90-123456789abc",
             "concernApplied": True,
             "items": [_ITEM],
-            "relaxSuggestions": [{"field": "pageRange", "value": "any", "extraCount": 4}],
+            "relaxSuggestions": [],
         },
     },
 }
