@@ -55,8 +55,11 @@
     },
     "/api/books/{isbn}/libraries": {
       "get": {
-        "summary": "Get Book Libraries",
-        "description": "소장 도서관 최대 5곳과 전날 기준 대출 가능 여부. 정보나루 장애도 200(status: unavailable).",
+        "tags": [
+          "소장 도서관"
+        ],
+        "summary": "주변 도서관 소장·대출 가능 여부",
+        "description": "추천 결과의 책 한 권에 대해, 사용자가 입력한 동네 근처에서 그 책을 소장한 도서관(최대 5곳)과\n각 도서관의 대출 가능 여부를 돌려준다.\n\n**호출 시점**: 동네를 입력했고 사용자가 책의 '소장 도서관'을 펼칠 때만 부른다.\n책 한 권당 정보나루를 최대 6회(`libSrchByBook` 1회 + `bookExist` 최대 5회) 호출하므로,\n추천 3권을 미리 일괄 조회하지 않는다.\n\n**상태별 화면**\n- `ok`: 도서관 목록과 대출 가능 여부를 '어제 기준'으로 표시.\n  `loanAvailable`이 `null`인 도서관은 '확인 불가'로 표시\n- `none`: \"내 주변 도서관 확인\" 안내\n- `unavailable`: '일시적으로 확인 불가'. 정보나루 장애도 오류가 아니라 200으로 온다\n\n**오류**: 잘못된 `isbn`·`region`은 400 `{\"error\": \"invalid_input\", \"field\": ...}`.",
         "operationId": "get_book_libraries_api_books__isbn__libraries_get",
         "parameters": [
           {
@@ -66,8 +69,13 @@
             "schema": {
               "type": "string",
               "pattern": "^[0-9]{13}$",
+              "description": "ISBN-13(숫자 13자리, 체크섬 검사). 추천 결과 `items[].isbn`을 그대로 쓴다",
+              "examples": [
+                "9791162544327"
+              ],
               "title": "Isbn"
-            }
+            },
+            "description": "ISBN-13(숫자 13자리, 체크섬 검사). 추천 결과 `items[].isbn`을 그대로 쓴다"
           },
           {
             "name": "region",
@@ -75,27 +83,105 @@
             "required": true,
             "schema": {
               "type": "string",
-              "description": "정보나루 세부지역 코드 5자리",
+              "description": "정보나루 세부지역 코드 5자리(`dtl_region`). 매뉴얼 v20260620 코드표에 있는 값만 받는다(예: `11010` 서울 종로구, `11230` 서울 강남구). 로그에 남기지 않는다",
+              "examples": [
+                "11010"
+              ],
               "title": "Region"
             },
-            "description": "정보나루 세부지역 코드 5자리"
+            "description": "정보나루 세부지역 코드 5자리(`dtl_region`). 매뉴얼 v20260620 코드표에 있는 값만 받는다(예: `11010` 서울 종로구, `11230` 서울 강남구). 로그에 남기지 않는다"
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "소장 도서관 목록. 정보나루 장애도 200(`status: unavailable`)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LibrariesResponse"
+                },
+                "examples": {
+                  "ok": {
+                    "summary": "소장 도서관 있음",
+                    "value": {
+                      "status": "ok",
+                      "baseDate": "2026-12-03",
+                      "libraries": [
+                        {
+                          "name": "서울특별시교육청정독도서관",
+                          "address": "서울특별시 종로구 북촌로5길 48",
+                          "homepage": "http://jdlib.sen.go.kr/",
+                          "latitude": 37.5810398,
+                          "longitude": 126.982952,
+                          "loanAvailable": true
+                        },
+                        {
+                          "name": "서울특별시교육청종로도서관",
+                          "address": "서울특별시 종로구 사직로9길 15-14",
+                          "homepage": "http://jnlib.sen.go.kr/",
+                          "latitude": 37.5764744,
+                          "longitude": 126.966457,
+                          "loanAvailable": false
+                        }
+                      ]
+                    }
+                  },
+                  "partial": {
+                    "summary": "일부 도서관 대출 여부 확인 실패",
+                    "value": {
+                      "status": "ok",
+                      "baseDate": "2026-12-03",
+                      "libraries": [
+                        {
+                          "name": "서울특별시교육청정독도서관",
+                          "address": "서울특별시 종로구 북촌로5길 48",
+                          "homepage": "http://jdlib.sen.go.kr/",
+                          "latitude": 37.5810398,
+                          "longitude": 126.982952
+                        }
+                      ]
+                    }
+                  },
+                  "none": {
+                    "summary": "이 동네에 소장 도서관 없음",
+                    "value": {
+                      "status": "none",
+                      "baseDate": "2026-12-03",
+                      "libraries": []
+                    }
+                  },
+                  "unavailable": {
+                    "summary": "정보나루 장애(일시적으로 확인 불가)",
+                    "value": {
+                      "status": "unavailable",
+                      "baseDate": "2026-12-03",
+                      "libraries": []
+                    }
+                  }
                 }
               }
             }
           },
           "400": {
-            "description": "입력 검증 실패",
+            "description": "입력 검증 실패(`field`: `isbn` 또는 `region`)",
             "content": {
               "application/json": {
+                "examples": {
+                  "region": {
+                    "summary": "코드표에 없는 동네 코드",
+                    "value": {
+                      "error": "invalid_input",
+                      "field": "region"
+                    }
+                  },
+                  "isbn": {
+                    "summary": "13자리가 아니거나 체크섬이 틀린 ISBN",
+                    "value": {
+                      "error": "invalid_input",
+                      "field": "isbn"
+                    }
+                  }
+                },
                 "schema": {
                   "$ref": "#/components/schemas/InvalidInputError"
                 }
@@ -154,12 +240,20 @@
               "none",
               "unavailable"
             ],
-            "title": "Status"
+            "title": "Status",
+            "description": "`ok`: 소장 도서관 1곳 이상 / `none`: 이 동네에 소장 도서관 없음(`libraries`는 빈 배열) / `unavailable`: 정보나루 장애로 일시적으로 확인 불가(`libraries`는 빈 배열)",
+            "examples": [
+              "ok"
+            ]
           },
           "baseDate": {
             "type": "string",
             "format": "date",
-            "title": "Basedate"
+            "title": "Basedate",
+            "description": "대출 가능 여부 기준일(YYYY-MM-DD, 한국 시간 기준 전날). 정보나루가 하루 단위로 갱신하므로 실시간이 아니다. 화면에 '어제 기준'으로 표기",
+            "examples": [
+              "2026-12-03"
+            ]
           },
           "libraries": {
             "items": {
@@ -167,7 +261,8 @@
             },
             "type": "array",
             "maxItems": 5,
-            "title": "Libraries"
+            "title": "Libraries",
+            "description": "소장 도서관 0~5곳. 정보나루가 돌려준 순서"
           }
         },
         "type": "object",
@@ -176,17 +271,26 @@
           "baseDate",
           "libraries"
         ],
-        "title": "LibrariesResponse"
+        "title": "LibrariesResponse",
+        "description": "책 한 권의 주변 소장 도서관과 대출 가능 여부."
       },
       "LibraryItem": {
         "properties": {
           "name": {
             "type": "string",
-            "title": "Name"
+            "title": "Name",
+            "description": "도서관 이름",
+            "examples": [
+              "서울특별시교육청정독도서관"
+            ]
           },
           "address": {
             "type": "string",
-            "title": "Address"
+            "title": "Address",
+            "description": "도서관 주소",
+            "examples": [
+              "서울특별시 종로구 북촌로5길 48"
+            ]
           },
           "homepage": {
             "anyOf": [
@@ -197,7 +301,11 @@
                 "type": "null"
               }
             ],
-            "title": "Homepage"
+            "title": "Homepage",
+            "description": "도서관 홈페이지 URL. 없으면 `null`. 클릭 기록 `target=library`가 이동하는 곳",
+            "examples": [
+              "http://jdlib.sen.go.kr/"
+            ]
           },
           "latitude": {
             "anyOf": [
@@ -208,7 +316,11 @@
                 "type": "null"
               }
             ],
-            "title": "Latitude"
+            "title": "Latitude",
+            "description": "위도(WGS84). 정보나루에 값이 없으면 `null`",
+            "examples": [
+              37.5810398
+            ]
           },
           "longitude": {
             "anyOf": [
@@ -219,7 +331,11 @@
                 "type": "null"
               }
             ],
-            "title": "Longitude"
+            "title": "Longitude",
+            "description": "경도(WGS84). 정보나루에 값이 없으면 `null`",
+            "examples": [
+              126.982952
+            ]
           },
           "loanAvailable": {
             "anyOf": [
@@ -230,7 +346,11 @@
                 "type": "null"
               }
             ],
-            "title": "Loanavailable"
+            "title": "Loanavailable",
+            "description": "`baseDate` 기준 대출 가능 여부. `true`: 대출 가능, `false`: 소장했지만 대출 중, `null`: 이 도서관만 확인 실패(소장 정보는 유효)",
+            "examples": [
+              true
+            ]
           }
         },
         "type": "object",
@@ -242,7 +362,8 @@
           "longitude",
           "loanAvailable"
         ],
-        "title": "LibraryItem"
+        "title": "LibraryItem",
+        "description": "책을 소장한 도서관 1곳."
       },
       "RecommendItem": {
         "properties": {
