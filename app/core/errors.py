@@ -27,6 +27,10 @@ class UpstreamUnavailable(Exception):
         self.source = source
 
 
+class RateLimited(Exception):
+    """IP 기준 요청 제한을 넘었다. 429 {"error": "rate_limited"}로 응답한다."""
+
+
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
     async def invalid_input(_: Request, exc: RequestValidationError) -> JSONResponse:
@@ -38,3 +42,7 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(UpstreamUnavailable)
     async def upstream(_: Request, exc: UpstreamUnavailable) -> JSONResponse:
         return JSONResponse(status_code=503, content={"error": "upstream_unavailable"})
+
+    @app.exception_handler(RateLimited)
+    async def rate_limited(_: Request, exc: RateLimited) -> JSONResponse:
+        return JSONResponse(status_code=429, content={"error": "rate_limited"})
