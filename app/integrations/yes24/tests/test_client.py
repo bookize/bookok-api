@@ -54,12 +54,16 @@ def transport(monkeypatch):
     """handler(request, attempt) → Response | Exception. 대기·제한기는 실제로 기다리지 않는다."""
     monkeypatch.setattr(settings, "yes24_key", "test-key")
     sleeps: list[float] = []
+    now = [0.0]  # 가짜 시계: 대기하면 그만큼 흐른다(429로 막힌 제한기가 실제로 기다리지 않게)
 
     async def fake_sleep(seconds: float) -> None:
         sleeps.append(seconds)
+        now[0] += seconds
 
     monkeypatch.setattr(client, "_sleep", fake_sleep)
-    monkeypatch.setattr(client, "_limiter", RateLimiter(10_000, 1.0))
+    monkeypatch.setattr(
+        client, "_limiter", RateLimiter(10_000, 1.0, clock=lambda: now[0], sleep=fake_sleep)
+    )
     calls: list[httpx.Request] = []
 
     def install(handler):
@@ -173,6 +177,33 @@ def test_rate_001_waits_retry_after_then_retries_once(transport):
     assert run() is not None
     assert len(calls) == 2
     assert transport.sleeps == [2.0]
+
+
+def _record_blocks(monkeypatch) -> list[float]:
+    """transport 픽스처의 가짜 시계 제한기에서 block_for 호출만 기록한다."""
+    blocked: list[float] = []
+    real_block_for = client._limiter.block_for
+
+    def record(seconds: float) -> None:
+        blocked.append(seconds)
+        real_block_for(seconds)
+
+    monkeypatch.setattr(client._limiter, "block_for", record)
+    return blocked
+
+
+def test_rate_001_blocks_limiter_for_all_tasks(transport, monkeypatch):
+    blocked = _record_blocks(monkeypatch)
+    transport(lambda req, n: err(429, "RATE_001", {"Retry-After": "2"}) if n == 1 else ok())
+    assert run() is not None
+    assert blocked == [2.0]
+
+
+def test_server_errors_do_not_block_limiter(transport, monkeypatch):
+    blocked = _record_blocks(monkeypatch)
+    transport(lambda req, n: httpx.Response(502, text="bad") if n == 1 else ok())
+    assert run() is not None
+    assert blocked == []
 
 
 def test_rate_001_without_retry_after_uses_default(transport):
@@ -329,6 +360,24 @@ def test_limiter_never_exceeds_limit_in_any_window_under_concurrency():
     assert len(stamps) == 35
     # 연속한 11번째 호출은 첫 호출보다 최소 period 뒤여야 한다
     assert all(stamps[i + 10] - stamps[i] >= 1.0 for i in range(len(stamps) - 10))
+
+
+def test_blocked_limiter_makes_other_tasks_wait_until_retry_after():
+    now = [0.0]
+    sleeps: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        now[0] += seconds
+
+    limiter = RateLimiter(10, 1.0, clock=lambda: now[0], sleep=fake_sleep)
+    limiter.block_for(3.0)
+
+    async def go():
+        await asyncio.gather(*(limiter.acquire() for _ in range(5)))
+
+    asyncio.run(go())
+    assert now[0] == pytest.approx(3.0)  # 5개 모두 막힌 시간이 지난 뒤에 통과한다
 
 
 def test_every_attempt_goes_through_limiter(transport, monkeypatch):

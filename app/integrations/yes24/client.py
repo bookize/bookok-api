@@ -6,7 +6,8 @@
 오류 처리
 - 그 책만 건너뛴다(None): 없는 책(GOODS_001·002), 검색 장애(SEARCH_002), ISBN 형식 오류(PARAM_004),
   재시도 후에도 실패한 일시 오류, 알 수 없는 응답
-- 1회 재시도: 429 RATE_001(Retry-After만큼 대기), 5xx·타임아웃·연결 오류·JSON이 아닌 응답
+- 1회 재시도: 429 RATE_001(Retry-After만큼 대기하고, 다른 작업도 같은 시간 동안 제한기로 막는다),
+  5xx·타임아웃·연결 오류·JSON이 아닌 응답
 - 호출 전체를 중단: 일 한도 소진(RATE_002), 키 오류(AUTH_*, 401·403), 키 미설정
   → UpstreamUnavailable("yes24")
   (전부 건너뛰었을 때 UpstreamUnavailable을 던지는 것은 fetch_books의 몫)
@@ -86,10 +87,18 @@ class RateLimiter:
         self._clock = clock
         self._sleep = sleep or asyncio.sleep
         self._stamps: deque[float] = deque()
+        self._blocked_until = 0.0
+
+    def block_for(self, seconds: float) -> None:
+        """서버가 한도 초과(429)를 알렸을 때, 모든 작업이 `seconds`초 동안 호출을 멈추게 한다."""
+        self._blocked_until = max(self._blocked_until, self._clock() + seconds)
 
     async def acquire(self) -> None:
         while True:
             now = self._clock()
+            if now < self._blocked_until:
+                await self._sleep(self._blocked_until - now)
+                continue
             while self._stamps and now - self._stamps[0] >= self._period:
                 self._stamps.popleft()
             if len(self._stamps) < self._max_calls:
@@ -130,6 +139,7 @@ class _Verdict:
     reason: str = ""
     item: Yes24Item | None = None
     delay: float = 0.0
+    rate_limited: bool = False  # 429: 다른 작업도 함께 기다리게 제한기를 막는다
 
 
 async def _fetch(client: httpx.AsyncClient, isbn13: str) -> Yes24Item | None:
@@ -145,6 +155,9 @@ async def _fetch(client: httpx.AsyncClient, isbn13: str) -> Yes24Item | None:
             log.warning("yes24 itemDetail skipped isbn=%s: %s", isbn13, verdict.reason)
             return None
         reason = verdict.reason
+        if verdict.rate_limited:
+            # 이 작업만 기다리면 다른 작업이 계속 호출해 한꺼번에 429를 다시 받는다.
+            _limiter.block_for(verdict.delay)
         if attempt + 1 < MAX_ATTEMPTS:
             await _sleep(verdict.delay)
     log.warning("yes24 itemDetail gave up isbn=%s after retry: %s", isbn13, reason)
@@ -185,7 +198,7 @@ def _classify(res: httpx.Response) -> _Verdict:
         delay = _retry_after(res)
         if delay > MAX_RETRY_AFTER_SECONDS:
             return _Verdict("skip", f"RATE_001 retry-after {delay:g}s too long")
-        return _Verdict("retry", code or "HTTP 429", delay=delay)
+        return _Verdict("retry", code or "HTTP 429", delay=delay, rate_limited=True)
     if status >= 500 or body is None:
         # 5xx, HTML 503 같은 JSON이 아닌 응답
         return _Verdict("retry", code or f"HTTP {status}")

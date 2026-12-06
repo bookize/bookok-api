@@ -56,11 +56,15 @@ def transport(monkeypatch):
     """handler(isbn) → Response. 대기·제한기는 실제로 기다리지 않는다."""
     monkeypatch.setattr(settings, "yes24_key", "test-key")
 
-    async def no_sleep(_: float) -> None:
-        return None
+    now = [0.0]  # 가짜 시계: 대기하면 시간이 흐른다(429로 막힌 제한기가 실제로 기다리지 않게)
 
-    monkeypatch.setattr(client, "_sleep", no_sleep)
-    monkeypatch.setattr(client, "_limiter", RateLimiter(10_000, 1.0))
+    async def fake_sleep(seconds: float) -> None:
+        now[0] += seconds
+
+    monkeypatch.setattr(client, "_sleep", fake_sleep)
+    monkeypatch.setattr(
+        client, "_limiter", RateLimiter(10_000, 1.0, clock=lambda: now[0], sleep=fake_sleep)
+    )
     calls: list[str] = []
 
     def install(handler):
