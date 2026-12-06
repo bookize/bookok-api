@@ -4,11 +4,13 @@ from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 
 from app.core.errors import register_error_handlers
+from app.features.engagement.router import router as engagement_router
 from app.features.recommendations.router import router as recommendations_router
 
 app = FastAPI(title="bookok-api")
 register_error_handlers(app)
 app.include_router(recommendations_router)
+app.include_router(engagement_router)
 
 
 def custom_openapi() -> dict[str, Any]:

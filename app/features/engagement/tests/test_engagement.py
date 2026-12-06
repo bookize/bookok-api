@@ -1,0 +1,232 @@
+"""POST /api/feedback · /api/clicks: 저장 규칙, 오류 응답, 익명성, 요청 제한.
+
+실제 DB 대신 메모리 SQLite(aiosqlite)를 쓴다. recommendations 기능을 import하지 않으려고
+추천 요청·책 행은 SQL로 직접 넣는다(컬럼은 docs/02-design.md).
+"""
+
+import asyncio
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Table, text
+from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.core import db
+from app.features.engagement import router as engagement_router
+from app.features.engagement.models import RecommendationClick, RecommendationFeedback
+from app.features.engagement.ratelimit import RateLimiter
+from app.main import app
+
+REQUEST_ID = uuid4()
+ISBN = "9791100000001"
+OTHER_ISBN = "9791100000002"
+NOT_RECOMMENDED = "9791100000099"
+
+
+@pytest.fixture
+def sessionmaker(monkeypatch):
+    engine = db.make_engine(
+        "sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
+    )
+
+    async def create_all():
+        async with engine.begin() as conn:
+            await conn.run_sync(db.Base.metadata.create_all)
+
+    asyncio.run(create_all())
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(db, "get_sessionmaker", lambda: maker)
+    yield maker
+    asyncio.run(engine.dispose())  # 연결 스레드가 닫힌 이벤트 루프를 건드리지 않게 정리한다
+
+
+@pytest.fixture
+def client(sessionmaker, monkeypatch):
+    monkeypatch.setattr(engagement_router, "_limiter", RateLimiter(10_000, 60.0))
+    seed(sessionmaker, REQUEST_ID, [ISBN, OTHER_ISBN])
+    return TestClient(app)
+
+
+def seed(maker, request_id: UUID, isbns: list[str]) -> None:
+    async def go():
+        async with maker() as session, session.begin():
+            await session.execute(
+                text(
+                    "insert into recommendation_request"
+                    " (request_id, age_group, kdc, page_range, result_count, latency_ms, degraded)"
+                    " values (:id, '30', '[]', 'any', :n, 1, '[]')"
+                ),
+                {"id": request_id.hex, "n": len(isbns)},  # SQLite의 Uuid는 hex 문자열로 저장된다
+            )
+            for rank, isbn in enumerate(isbns, start=1):
+                await session.execute(
+                    text(
+                        "insert into recommendation_item (request_id, rank, isbn, reason_type)"
+                        " values (:id, :rank, :isbn, 'template')"
+                    ),
+                    {"id": request_id.hex, "rank": rank, "isbn": isbn},
+                )
+
+    asyncio.run(go())
+
+
+def rows(maker, table: str) -> list[dict]:
+    async def go():
+        async with maker() as session:
+            result = await session.execute(text(f"select * from {table}"))
+            return [dict(r) for r in result.mappings()]
+
+    return asyncio.run(go())
+
+
+def feedback(client, vote="like", *, request_id=REQUEST_ID, isbn=ISBN):
+    return client.post(
+        "/api/feedback", json={"requestId": str(request_id), "isbn": isbn, "vote": vote}
+    )
+
+
+def click(client, target="buy", *, request_id=REQUEST_ID, isbn=ISBN):
+    return client.post(
+        "/api/clicks", json={"requestId": str(request_id), "isbn": isbn, "target": target}
+    )
+
+
+# ---- 피드백 ----
+
+
+@pytest.mark.parametrize("vote", ["like", "already_read", "dislike"])
+def test_each_vote_is_stored(client, sessionmaker, vote):
+    res = feedback(client, vote)
+    assert res.status_code == 204
+    assert res.content == b""
+    [row] = rows(sessionmaker, "recommendation_feedback")
+    assert (row["isbn"], row["vote"]) == (ISBN, vote)
+
+
+def test_second_feedback_on_same_book_is_rejected_and_not_changed(client, sessionmaker):
+    assert feedback(client, "like").status_code == 204
+    res = feedback(client, "dislike")
+    assert res.status_code == 409
+    assert res.json() == {"error": "already_submitted"}
+    [row] = rows(sessionmaker, "recommendation_feedback")
+    assert row["vote"] == "like"  # 수정·취소 없음
+
+
+def test_feedback_is_per_book(client, sessionmaker):
+    assert feedback(client, "like", isbn=ISBN).status_code == 204
+    assert feedback(client, "dislike", isbn=OTHER_ISBN).status_code == 204
+    assert len(rows(sessionmaker, "recommendation_feedback")) == 2
+
+
+def test_feedback_for_unknown_request_or_book_is_404(client, sessionmaker):
+    for res in (feedback(client, request_id=uuid4()), feedback(client, isbn=NOT_RECOMMENDED)):
+        assert res.status_code == 404
+        assert res.json() == {"error": "not_found"}
+    assert rows(sessionmaker, "recommendation_feedback") == []
+
+
+# ---- 클릭 ----
+
+
+def test_click_twice_records_two_rows(client, sessionmaker):
+    assert click(client).status_code == 204
+    assert click(client).status_code == 204
+    clicks = rows(sessionmaker, "recommendation_click")
+    assert len(clicks) == 2
+    assert {(c["request_id"], c["isbn"], c["target"]) for c in clicks} == {
+        (REQUEST_ID.hex, ISBN, "buy")
+    }
+
+
+def test_click_for_unknown_request_or_book_is_404(client, sessionmaker):
+    for res in (click(client, request_id=uuid4()), click(client, isbn=NOT_RECOMMENDED)):
+        assert res.status_code == 404
+        assert res.json() == {"error": "not_found"}
+    assert rows(sessionmaker, "recommendation_click") == []
+
+
+# ---- 입력 검증 ----
+
+
+@pytest.mark.parametrize(
+    ("call", "field"),
+    [
+        (lambda c: feedback(c, "love"), "vote"),
+        (lambda c: feedback(c, "up"), "vote"),  # 옛 값
+        (lambda c: feedback(c, isbn="123"), "isbn"),
+        (lambda c: feedback(c, isbn="97911000000ab"), "isbn"),
+        (lambda c: click(c, "library"), "target"),  # 이번 범위는 buy만
+        (lambda c: click(c, "x"), "target"),
+        (lambda c: click(c, isbn="123"), "isbn"),
+        (
+            lambda c: c.post(
+                "/api/clicks", json={"requestId": "nope", "isbn": ISBN, "target": "buy"}
+            ),
+            "requestId",
+        ),
+        (lambda c: c.post("/api/feedback", json={"isbn": ISBN, "vote": "like"}), "requestId"),
+    ],
+)
+def test_invalid_input_is_400(client, call, field):
+    res = call(client)
+    assert res.status_code == 400
+    assert res.json()["error"] == "invalid_input"
+    assert res.json()["field"] == field
+
+
+# ---- 익명성 ----
+
+
+def test_stored_columns_have_no_ip_or_user_identifier():
+    feedback_table = RecommendationFeedback.__table__
+    click_table = RecommendationClick.__table__
+    assert isinstance(feedback_table, Table) and isinstance(click_table, Table)
+    assert {c.name for c in feedback_table.columns} == {"request_id", "isbn", "vote", "created_at"}
+    assert {c.name for c in click_table.columns} == {
+        "click_id",
+        "request_id",
+        "isbn",
+        "target",
+        "created_at",
+    }
+
+
+def test_client_ip_is_not_logged(client, caplog):
+    caplog.set_level("DEBUG")
+    ip_client = TestClient(app, client=("203.0.113.7", 50000))
+    feedback(ip_client)
+    click(ip_client)
+    assert "203.0.113.7" not in caplog.text
+
+
+# ---- 요청 제한 ----
+
+
+def test_rate_limit_returns_429_per_ip(client, sessionmaker, monkeypatch):
+    monkeypatch.setattr(engagement_router, "_limiter", RateLimiter(2, 60.0))
+    a = TestClient(app, client=("203.0.113.1", 1111))
+    b = TestClient(app, client=("203.0.113.2", 2222))
+    assert click(a).status_code == 204
+    assert click(a).status_code == 204
+    limited = click(a)
+    assert limited.status_code == 429
+    assert limited.json() == {"error": "rate_limited"}
+    assert feedback(a).status_code == 429  # 피드백·클릭이 한 IP의 한도를 함께 쓴다
+    assert click(b).status_code == 204  # 다른 IP는 영향 없음
+    assert len(rows(sessionmaker, "recommendation_click")) == 3  # 제한된 요청은 저장하지 않는다
+
+
+# ---- 요청 제한기 ----
+
+
+def test_limiter_allows_again_after_window_and_forgets_idle_keys():
+    now = [0.0]
+    limiter = RateLimiter(2, 10.0, clock=lambda: now[0])
+    assert [limiter.allow("ip") for _ in range(3)] == [True, True, False]
+    now[0] = 10.0
+    assert limiter.allow("ip") is True
+    now[0] = 100.0
+    limiter.allow("other")
+    assert "ip" not in limiter._hits  # 윈도우가 지난 IP 기록은 지워 메모리가 늘지 않는다
