@@ -212,6 +212,13 @@ def test_rate_001_without_retry_after_uses_default(transport):
     assert transport.sleeps == [client.DEFAULT_RETRY_AFTER_SECONDS]
 
 
+@pytest.mark.parametrize("value", ["nan", "NaN", "inf", "-inf", "abc"])
+def test_rate_001_non_finite_retry_after_uses_default(transport, value):
+    transport(lambda req, n: err(429, "RATE_001", {"Retry-After": value}) if n == 1 else ok())
+    assert run() is not None
+    assert transport.sleeps == [client.DEFAULT_RETRY_AFTER_SECONDS]
+
+
 def test_rate_001_twice_skips_book(transport):
     calls = transport(lambda req, n: err(429, "RATE_001", {"Retry-After": "1"}))
     assert run() is None

@@ -18,6 +18,7 @@
 
 import asyncio
 import logging
+import math
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable
@@ -217,6 +218,9 @@ def _retry_after(res: httpx.Response) -> float:
     try:
         delay = float(res.headers.get("retry-after", ""))
     except ValueError:
+        return DEFAULT_RETRY_AFTER_SECONDS
+    if not math.isfinite(delay):
+        # nan은 max()·비교를 그대로 통과해 sleep(nan)까지 가고, inf도 의미 있는 대기 시간이 아니다.
         return DEFAULT_RETRY_AFTER_SECONDS
     return max(delay, 0.0)
 
