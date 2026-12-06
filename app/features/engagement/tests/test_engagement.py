@@ -6,6 +6,7 @@
 
 import asyncio
 import json
+import logging
 from collections import deque
 from uuid import UUID, uuid4
 
@@ -266,6 +267,16 @@ def test_client_ip_is_not_logged(client, caplog):
     feedback(ip_client)
     click(ip_client)
     assert "203.0.113.7" not in caplog.text
+
+
+def test_uvicorn_access_log_does_not_contain_client_ip(caplog):
+    """uvicorn은 기본으로 클라이언트 주소를 access log에 남긴다. 앱이 뜨면 그 자리가 가려진다."""
+    caplog.set_level("INFO")
+    logging.getLogger("uvicorn.access").info(
+        '%s - "%s %s HTTP/%s" %d', "203.0.113.7:50000", "POST", "/api/feedback", "1.1", 204
+    )
+    assert "203.0.113.7" not in caplog.text
+    assert 'POST /api/feedback HTTP/1.1" 204' in caplog.text  # 경로·상태 코드는 그대로 남는다
 
 
 # ---- 요청 제한 ----
