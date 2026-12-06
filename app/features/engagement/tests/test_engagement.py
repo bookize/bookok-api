@@ -5,6 +5,7 @@
 """
 
 import asyncio
+from collections import deque
 from uuid import UUID, uuid4
 
 import pytest
@@ -256,3 +257,26 @@ def test_limiter_allows_again_after_window_and_forgets_idle_keys():
     now[0] = 100.0
     limiter.allow("other")
     assert "ip" not in limiter._hits  # 윈도우가 지난 IP 기록은 지워 메모리가 늘지 않는다
+
+
+def test_limiter_request_cost_does_not_grow_with_number_of_ips():
+    """다른 IP의 기록은 요청마다 훑지 않는다(윈도우마다 한 번만 쓸어낸다)."""
+    now = [0.0]
+    limiter = RateLimiter(2, 10.0, clock=lambda: now[0])
+    scans = 0
+
+    class CountingDict(dict):
+        def items(self):
+            nonlocal scans
+            scans += 1
+            return super().items()
+
+    limiter._hits = CountingDict({f"ip{i}": deque([0.0]) for i in range(1000)})
+    now[0] = 5.0  # 윈도우 안: 한 key만 처리하고 전체를 훑지 않는다
+    for _ in range(50):
+        limiter.allow("new-ip")
+    assert scans == 0
+    now[0] = 10.0  # 윈도우가 지나면 한 번 쓸어내 지난 IP를 지운다
+    limiter.allow("new-ip")
+    assert scans == 1
+    assert list(limiter._hits) == ["new-ip"]
