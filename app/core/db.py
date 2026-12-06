@@ -24,7 +24,9 @@ from app.core.config import settings
 # 제약 이름을 고정해 Alembic 마이그레이션과 모델이 어긋나지 않게 한다.
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
-    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    # 컬럼이 여러 개인 제약은 모든 컬럼 이름이 들어가야 한다(column_0_name만 쓰면
+    # (request_id, isbn)이 uq_..._request_id로 읽혀 request_id 하나만 유니크한 것처럼 보인다).
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
     "ck": "ck_%(table_name)s_%(constraint_name)s",
     "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
     "pk": "pk_%(table_name)s",

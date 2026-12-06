@@ -8,7 +8,7 @@ import asyncio
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import Table, UniqueConstraint, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -209,3 +209,11 @@ def test_get_engine_requires_database_url(monkeypatch):
             db.get_engine()
     finally:
         db.get_engine.cache_clear()
+
+
+def test_unique_constraint_name_lists_every_column():
+    """(request_id, isbn) 제약 이름이 request_id 하나만 유니크한 것처럼 읽히면 안 된다."""
+    table = RecommendationItem.__table__
+    assert isinstance(table, Table)
+    names = {c.name for c in table.constraints if isinstance(c, UniqueConstraint)}
+    assert names == {"uq_recommendation_item_request_id_isbn"}
