@@ -10,10 +10,12 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Table, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core import db
+from app.features.engagement import repository as engagement_repository
 from app.features.engagement import router as engagement_router
 from app.features.engagement.models import RecommendationClick, RecommendationFeedback
 from app.features.engagement.ratelimit import RateLimiter
@@ -112,6 +114,30 @@ def test_second_feedback_on_same_book_is_rejected_and_not_changed(client, sessio
     assert res.json() == {"error": "already_submitted"}
     [row] = rows(sessionmaker, "recommendation_feedback")
     assert row["vote"] == "like"  # 수정·취소 없음
+
+
+def test_integrity_error_other_than_duplicate_is_not_reported_as_409(client, monkeypatch):
+    """FK 위반 같은 다른 원인은 already_submitted로 둔갑하지 않고 서버 오류로 드러나야 한다."""
+
+    async def fk_violation(*_args):
+        raise IntegrityError("insert", None, Exception("FOREIGN KEY constraint failed"))
+
+    monkeypatch.setattr(engagement_repository, "add_feedback", fk_violation)
+    with pytest.raises(IntegrityError):
+        TestClient(app, raise_server_exceptions=True).post(
+            "/api/feedback", json={"requestId": str(REQUEST_ID), "isbn": ISBN, "vote": "like"}
+        )
+
+
+def test_postgres_unique_violation_sqlstate_is_reported_as_409(client, monkeypatch):
+    class UniqueViolation(Exception):
+        sqlstate = "23505"
+
+    async def duplicate(*_args):
+        raise IntegrityError("insert", None, UniqueViolation("duplicate key value"))
+
+    monkeypatch.setattr(engagement_repository, "add_feedback", duplicate)
+    assert feedback(client).status_code == 409
 
 
 def test_feedback_is_per_book(client, sessionmaker):
