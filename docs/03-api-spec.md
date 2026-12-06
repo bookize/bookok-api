@@ -155,6 +155,7 @@
 
 - 성공하면 204(본문 없음). 같은 책을 여러 번 눌러도 매번 기록한다. 없는 `requestId`이거나 그 추천에 없던 `isbn`이면 404
 - 프런트는 `navigator.sendBeacon`으로 보내고 응답을 기다리지 않는다. 실패해도 이동은 막지 않는다
+- `sendBeacon(url, JSON.stringify(body))`는 `Content-Type: text/plain`으로 가므로, 이 엔드포인트는 `text/plain` 본문도 JSON으로 읽는다(`application/json`도 그대로 받는다). 피드백은 `application/json`만 받는다
 
 ## 공통 규칙·오류
 

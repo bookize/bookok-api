@@ -5,6 +5,7 @@
 """
 
 import asyncio
+import json
 from collections import deque
 from uuid import UUID, uuid4
 
@@ -172,6 +173,45 @@ def test_click_for_unknown_request_or_book_is_404(client, sessionmaker):
         assert res.status_code == 404
         assert res.json() == {"error": "not_found"}
     assert rows(sessionmaker, "recommendation_click") == []
+
+
+def beacon(client, body: str, content_type="text/plain;charset=UTF-8"):
+    return client.post("/api/clicks", content=body, headers={"content-type": content_type})
+
+
+def test_click_accepts_send_beacon_text_plain(client, sessionmaker):
+    """sendBeacon(url, JSON.stringify(...))는 text/plain으로 간다. 이걸 거절하면 클릭이 유실된다."""
+    body = json.dumps({"requestId": str(REQUEST_ID), "isbn": ISBN, "target": "buy"})
+    for content_type in ("text/plain;charset=UTF-8", "text/plain", "TEXT/PLAIN; charset=utf-8"):
+        assert beacon(client, body, content_type).status_code == 204
+    assert len(rows(sessionmaker, "recommendation_click")) == 3
+
+
+def test_click_text_plain_still_validates(client, sessionmaker):
+    bad_target = json.dumps({"requestId": str(REQUEST_ID), "isbn": ISBN, "target": "library"})
+    res = beacon(client, bad_target)
+    assert (res.status_code, res.json()["field"]) == (400, "target")
+    assert beacon(client, "not json").status_code == 400
+    unknown = json.dumps({"requestId": str(uuid4()), "isbn": ISBN, "target": "buy"})
+    assert beacon(client, unknown).status_code == 404
+    assert rows(sessionmaker, "recommendation_click") == []
+
+
+def test_click_text_plain_counts_toward_rate_limit(client, monkeypatch):
+    monkeypatch.setattr(engagement_router, "_limiter", RateLimiter(1, 60.0))
+    body = json.dumps({"requestId": str(REQUEST_ID), "isbn": ISBN, "target": "buy"})
+    assert beacon(client, body).status_code == 204
+    assert beacon(client, body).status_code == 429
+
+
+def test_only_clicks_accept_text_plain_and_other_types_stay_rejected(client):
+    body = json.dumps({"requestId": str(REQUEST_ID), "isbn": ISBN, "vote": "like"})
+    res = client.post(
+        "/api/feedback", content=body, headers={"content-type": "text/plain;charset=UTF-8"}
+    )
+    assert res.status_code == 400  # 피드백은 fetch로 보내므로 application/json만 받는다
+    form = client.post("/api/clicks", content="a=b", headers={"content-type": "text/csv"})
+    assert form.status_code == 400
 
 
 # ---- 입력 검증 ----

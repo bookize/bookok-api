@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from app.core.errors import ErrorResponse, InvalidInputError, RateLimited
 
 from . import service
+from .beacon import TextPlainJsonRoute
 from .ratelimit import RateLimiter
 from .schemas import ClickRequest, FeedbackRequest
 
@@ -53,10 +54,21 @@ async def post_feedback(req: FeedbackRequest) -> Response:
     return Response(status_code=204)
 
 
-@router.post("/clicks", status_code=204, response_model=None, responses=_RESPONSES)
 async def post_click(req: ClickRequest) -> Response:
     try:
         await service.record_click(req)
     except service.NotFound:
         return _error(404, "not_found")
     return Response(status_code=204)
+
+
+# 프런트는 클릭을 navigator.sendBeacon으로 보낸다(text/plain). 피드백은 보통 fetch라 해당 없다.
+router.add_api_route(
+    "/clicks",
+    post_click,
+    methods=["POST"],
+    status_code=204,
+    response_model=None,
+    responses=_RESPONSES,
+    route_class_override=TextPlainJsonRoute,
+)
