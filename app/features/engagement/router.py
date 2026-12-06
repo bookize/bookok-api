@@ -1,19 +1,30 @@
 from typing import Any
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 
-from app.core.errors import ErrorResponse, InvalidInputError
+from app.core.errors import ErrorResponse, InvalidInputError, RateLimited
 
 from . import service
 from .ratelimit import RateLimiter
 from .schemas import ClickRequest, FeedbackRequest
 
-router = APIRouter(prefix="/api")
-
 # IP 하나가 1분에 보낼 수 있는 피드백·클릭 합계. 사람이 누르는 속도로는 닿지 않는 값으로 잡았다.
 RATE_LIMIT_PER_MINUTE = 60
 _limiter = RateLimiter(RATE_LIMIT_PER_MINUTE, 60.0)
+
+
+async def rate_limit(request: Request) -> None:
+    """본문 검증보다 먼저 풀리는 의존성이라, 검증에 실패하는 요청도 한도에 포함된다.
+
+    (JSON 문법 자체가 깨진 본문은 FastAPI가 의존성보다 먼저 거절해 여기까지 오지 않는다.)
+    """
+    ip = request.client.host if request.client else "unknown"
+    if not _limiter.allow(ip):
+        raise RateLimited
+
+
+router = APIRouter(prefix="/api", dependencies=[Depends(rate_limit)])
 
 _RESPONSES: dict[int | str, dict[str, Any]] = {
     400: {"model": InvalidInputError, "description": "입력 검증 실패"},
@@ -26,20 +37,13 @@ def _error(status: int, code: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"error": code})
 
 
-def _limited(request: Request) -> bool:
-    ip = request.client.host if request.client else "unknown"
-    return not _limiter.allow(ip)
-
-
 @router.post(
     "/feedback",
     status_code=204,
     response_model=None,
     responses={**_RESPONSES, 409: {"model": ErrorResponse, "description": "이미 피드백을 보냄"}},
 )
-async def post_feedback(req: FeedbackRequest, request: Request) -> Response:
-    if _limited(request):
-        return _error(429, "rate_limited")
+async def post_feedback(req: FeedbackRequest) -> Response:
     try:
         await service.submit_feedback(req)
     except service.NotFound:
@@ -50,9 +54,7 @@ async def post_feedback(req: FeedbackRequest, request: Request) -> Response:
 
 
 @router.post("/clicks", status_code=204, response_model=None, responses=_RESPONSES)
-async def post_click(req: ClickRequest, request: Request) -> Response:
-    if _limited(request):
-        return _error(429, "rate_limited")
+async def post_click(req: ClickRequest) -> Response:
     try:
         await service.record_click(req)
     except service.NotFound:

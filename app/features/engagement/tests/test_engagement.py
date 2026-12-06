@@ -245,6 +245,15 @@ def test_rate_limit_returns_429_per_ip(client, sessionmaker, monkeypatch):
     assert len(rows(sessionmaker, "recommendation_click")) == 3  # 제한된 요청은 저장하지 않는다
 
 
+def test_requests_failing_validation_count_toward_the_limit(client, monkeypatch):
+    monkeypatch.setattr(engagement_router, "_limiter", RateLimiter(2, 60.0))
+    assert feedback(client, "love").status_code == 400
+    assert click(client, "library").status_code == 400
+    # 한도를 검증 실패 요청이 다 썼으므로, 올바른 요청도 잘못된 요청도 429다
+    assert click(client).status_code == 429
+    assert feedback(client, "love").status_code == 429
+
+
 # ---- 요청 제한기 ----
 
 
