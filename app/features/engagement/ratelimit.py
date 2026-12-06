@@ -16,20 +16,27 @@ class RateLimiter:
         self._period = period
         self._clock = clock
         self._hits: dict[str, deque[float]] = {}
+        self._last_sweep = clock()
 
     def allow(self, key: str) -> bool:
-        """이 key의 요청을 받아도 되면 True(기록함), 한도를 넘었으면 False."""
+        """이 key의 요청을 받아도 되면 True(기록함), 한도를 넘었으면 False.
+
+        요청마다 그 key의 기록만 정리하고(O(한도)), 다른 IP의 기록은 윈도우마다 한 번만 쓸어낸다.
+        IP가 많아도 요청 하나의 비용이 IP 수에 비례해 늘지 않는다.
+        """
         now = self._clock()
-        self._prune(now)
+        if now - self._last_sweep >= self._period:
+            self._sweep(now)
         hits = self._hits.setdefault(key, deque())
+        while hits and now - hits[0] >= self._period:
+            hits.popleft()
         if len(hits) >= self._max_calls:
             return False
         hits.append(now)
         return True
 
-    def _prune(self, now: float) -> None:
+    def _sweep(self, now: float) -> None:
+        """윈도우가 지난 기록을 지워 한 번 왔다 간 IP가 메모리에 남지 않게 한다."""
+        self._last_sweep = now
         for key in [k for k, h in self._hits.items() if not h or now - h[-1] >= self._period]:
             del self._hits[key]
-        for hits in self._hits.values():
-            while hits and now - hits[0] >= self._period:
-                hits.popleft()
