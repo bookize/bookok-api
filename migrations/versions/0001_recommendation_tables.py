@@ -62,7 +62,9 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("request_id", "rank", name=op.f("pk_recommendation_item")),
-        sa.UniqueConstraint("request_id", "isbn", name=op.f("uq_recommendation_item_request_id")),
+        sa.UniqueConstraint(
+            "request_id", "isbn", name=op.f("uq_recommendation_item_request_id_isbn")
+        ),
     )
 
 
