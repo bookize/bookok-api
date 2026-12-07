@@ -25,6 +25,9 @@ def holding(code: str, loan: bool | None) -> Holding:
 @pytest.fixture(autouse=True)
 def today(monkeypatch):
     monkeypatch.setattr(service, "_today", lambda: date(2026, 11, 24))
+    service._cache.clear()
+    yield
+    service._cache.clear()
 
 
 @pytest.fixture
@@ -88,3 +91,29 @@ def test_region_not_logged_on_failure(monkeypatch, caplog):
     assert res.status == "unavailable"
     assert caplog.records  # 실패 로그는 남지만
     assert REGION not in caplog.text  # 동네는 없다
+
+
+def test_repeated_request_is_cached_for_the_base_date(monkeypatch):
+    """같은 책·동네를 다시 펼쳐도 기준일이 같으면 정보나루를 다시 부르지 않는다."""
+    calls = 0
+
+    async def fake(isbn13, dtl_region, limit=5):
+        nonlocal calls
+        calls += 1
+        return [holding("1", True)]
+
+    monkeypatch.setattr(service, "find_holdings", fake)
+    first, second = run(), run()
+    assert calls == 1
+    assert second == first
+
+    monkeypatch.setattr(service, "_today", lambda: date(2026, 11, 25))
+    assert run().base_date == date(2026, 11, 24)
+    assert calls == 2
+
+
+@pytest.mark.parametrize("result", [UpstreamUnavailable("data4library"), [holding("1", None)]])
+def test_failed_or_partial_result_is_not_cached(holdings, result):
+    holdings(result)
+    run()
+    assert service._cache == {}
