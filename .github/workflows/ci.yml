@@ -2,14 +2,31 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, unlabeled]
+  merge_group:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
-  check:
+  static-check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan secrets with gitleaks
+        run: |
+          GITLEAKS_VERSION=8.24.2
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            /tmp/gitleaks git --redact --no-banner --log-opts="${{ github.event.pull_request.base.sha }}..HEAD"
+          else
+            /tmp/gitleaks git --redact --no-banner --log-opts="-n 1"
+          fi
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -17,4 +34,98 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run ty check
-      - run: uv run pytest
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run pytest --cov=app --cov-report=xml --cov-report=term-missing
+      - name: Check diff coverage (70%)
+        if: github.event_name == 'pull_request'
+        run: >-
+          uv run diff-cover coverage.xml
+          --compare-branch="origin/${{ github.base_ref }}"
+          --fail-under=70
+
+  # 추후 E2E 테스트 추가 시 아래 job을 활성화하고 auto-merge.needs에 e2e를 포함한다.
+  # e2e:
+  #   needs: [static-check, test]
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: astral-sh/setup-uv@v5
+  #       with:
+  #         enable-cache: true
+  #     - run: uv sync --frozen
+  #     - run: uv run pytest tests/e2e
+
+  auto-merge:
+    needs: [static-check, test]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.base.ref == 'main' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !contains(github.event.pull_request.labels.*.name, 'no-automerge')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Check GitHub App secrets
+        id: check-app
+        env:
+          APP_ID: ${{ secrets.APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+        run: |
+          if [[ -n "$APP_ID" && -n "$APP_PRIVATE_KEY" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Generate GitHub App token
+        id: app-token
+        if: steps.check-app.outputs.configured == 'true'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Enable auto-merge or merge immediately
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          HAS_APP_TOKEN: ${{ steps.app-token.outputs.token != '' }}
+        run: |
+          if [[ "$HAS_APP_TOKEN" == "true" ]]; then
+            if ! gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash --delete-branch; then
+              echo "Auto-merge (--squash --delete-branch) failed; retrying plain --auto (Merge Queue)."
+              if ! gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto; then
+                echo "Auto-merge could not be enabled; attempting immediate squash merge."
+                gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
+              fi
+            fi
+          else
+            # GITHUB_TOKEN으로 머지된 커밋은 on: push 워크플로를 자동 트리거하지 않으므로
+            # 즉시 머지 후 사후 감사 워크플로를 직접 호출한다.
+            gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
+            PR_STATE=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json state --jq .state)
+            if [[ "$PR_STATE" == "MERGED" ]]; then
+              MERGE_SHA=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json mergeCommit --jq '.mergeCommit.oid // ""')
+              if [[ -n "$MERGE_SHA" ]]; then
+                gh workflow run post-merge-audit.yml \
+                  --repo "$GITHUB_REPOSITORY" \
+                  --ref main \
+                  -f commit_sha="$MERGE_SHA"
+              fi
+            fi
+          fi

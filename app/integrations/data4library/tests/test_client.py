@@ -92,7 +92,8 @@ def test_error_message_does_not_leak_key(transport, caplog):
     with caplog.at_level("WARNING"), pytest.raises(UpstreamUnavailable) as e:
         run()
     assert "test-key" not in str(e.value)
-    assert e.value.__cause__ is None and e.value.__context__ is None
+    assert e.value.__cause__ is None
+    assert e.value.__context__ is None
     assert "test-key" not in caplog.text
     assert "ConnectError after retry" in caplog.text
 
@@ -103,7 +104,8 @@ def test_error_body_reports_err_code(transport, caplog):
     with caplog.at_level("WARNING"), pytest.raises(UpstreamUnavailable) as e:
         run("libSrchByBook")
     assert "errCode=regionCodeErr" in str(e.value)
-    assert "libSrchByBook" in caplog.text and "regionCodeErr" in caplog.text
+    assert "libSrchByBook" in caplog.text
+    assert "regionCodeErr" in caplog.text
 
 
 def test_err_code_without_error_message_is_error(transport):

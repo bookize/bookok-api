@@ -17,9 +17,11 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "diff-cover>=12.0.0",
     "pytest>=8",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
-    "ty>=1.0.0",
+    "ty>=1.2.0",
 ]
 
 [tool.pytest.ini_options]
@@ -30,10 +32,27 @@ target-version = "py312"
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "ASYNC"]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S", "PT", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+"app/**/tests/**" = ["S101", "S105", "S106"]
+"app/**/test_*.py" = ["S101", "S105", "S106"]
 
 [tool.ty.environment]
 python-version = "3.12"
 
 [tool.ty.src]
-include = ["app", "tests"]
+include = ["app", "tests", ".github/scripts"]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/**/tests/*"]
+
+[tool.coverage.report]
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "@abstractmethod",
+    "raise NotImplementedError",
+]

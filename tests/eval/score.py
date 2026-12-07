@@ -29,7 +29,7 @@ def _ensure_repo_root() -> None:
 def _percentile(sorted_values: list[int], ratio: float) -> float:
     if not sorted_values:
         return 0.0
-    index = int(round((len(sorted_values) - 1) * ratio))
+    index = round((len(sorted_values) - 1) * ratio)
     return float(sorted_values[index])
 
 

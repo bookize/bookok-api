@@ -57,7 +57,8 @@ def test_rank_sorts_by_cosine_similarity_in_single_batch(monkeypatch):
         books[3].isbn13,
         books[0].isbn13,
     ]
-    assert picks[0].score is not None and picks[0].score == pytest.approx(0.9 / (0.82**0.5))
+    assert picks[0].score is not None
+    assert picks[0].score == pytest.approx(0.9 / (0.82**0.5))
     assert picks[1].score == pytest.approx(0.7 / (0.98**0.5))
 
 
