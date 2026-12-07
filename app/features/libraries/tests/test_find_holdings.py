@@ -77,7 +77,8 @@ def test_two_holdings_one_available(api):
     assert lib.name == "서울특별시교육청정독도서관"
     assert lib.address == "서울특별시 종로구 북촌로5길 48"
     assert lib.homepage == "http://jdlib.sen.go.kr/"
-    assert lib.latitude == 37.5810398 and lib.longitude == 126.982952
+    assert lib.latitude == 37.5810398
+    assert lib.longitude == 126.982952
 
 
 def test_calls_with_contract_params(api):
@@ -145,7 +146,8 @@ def test_blank_coordinates_become_none(api):
     body["response"]["libs"][0]["lib"].update(latitude="", longitude="abc", homepage="")
     api(body, {"111020": fixture("bookExist"), "111021": fixture("bookExist")})
     lib = run()[0].library
-    assert lib.latitude is None and lib.longitude is None
+    assert lib.latitude is None
+    assert lib.longitude is None
     assert lib.homepage is None
 
 
@@ -196,4 +198,5 @@ def test_non_finite_or_bool_coordinates_become_none(api, value):
     body["response"]["libs"][0]["lib"].update(latitude=value, longitude=value)
     api(body, {"111020": fixture("bookExist"), "111021": fixture("bookExist")})
     lib = run()[0].library
-    assert lib.latitude is None and lib.longitude is None
+    assert lib.latitude is None
+    assert lib.longitude is None
