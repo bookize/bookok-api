@@ -19,6 +19,7 @@ from app.features.recommendations.schemas import (
     RecommendRequest,
 )
 from app.features.recommendations.service import recommend
+from app.integrations.llm import client as llm_client
 from app.main import app
 
 BOOKS = [
@@ -152,6 +153,7 @@ def test_api_is_camel_case(fakes):
         ({"ageGroup": "30", "kdc": ["1", "1"], "pageRange": "any", "concern": "x"}, "kdc"),
         ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": ""}, "concern"),
         ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "   "}, "concern"),
+        ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "\u00a0"}, "concern"),
         ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "가" * 501}, "concern"),
     ],
 )
@@ -239,6 +241,53 @@ def test_save_failure_does_not_log_concern(fakes, monkeypatch, caplog):
     assert len(res.items) == 3
     assert "이직 고민" not in caplog.text
     assert "RuntimeError" in caplog.text
+
+
+def test_html_like_concern_does_not_degrade_embedding(monkeypatch):
+    saved = {}
+
+    async def fetch_candidates(age, kdc, k=30):
+        return CandidateResult(
+            candidates=[
+                Candidate(
+                    isbn13=b.isbn13,
+                    title=b.title,
+                    authors="저자",
+                    loan_count=b.loan_count,
+                    ranking=i + 1,
+                )
+                for i, b in enumerate(BOOKS)
+            ]
+        )
+
+    async def fetch_books(cands):
+        return BOOKS
+
+    async def fake_embed(texts: list[str], **kwargs):
+        return [[1.0, 0.0], *([0.8, 0.2] for _ in range(len(texts) - 1))]
+
+    async def explain_(concern, picks):
+        return [
+            Reason(isbn13=p.book.isbn13, text=f"{p.book.title} 이유", type="llm") for p in picks
+        ]
+
+    async def save(request_id, req, picks, reasons, meta):
+        saved.update(meta=meta)
+
+    monkeypatch.setattr(candidates, "fetch_candidates", fetch_candidates)
+    monkeypatch.setattr(books, "fetch_books", fetch_books)
+    monkeypatch.setattr(books, "filter_pages", lambda b, r: b)
+    monkeypatch.setattr(llm_client, "embed", fake_embed)
+    monkeypatch.setattr(explain, "explain", explain_)
+    monkeypatch.setattr(repository, "save_recommendation", save)
+
+    req = RecommendRequest(age_group="30", kdc=["1", "8"], page_range="any", concern="<b>")
+    res = asyncio.run(recommend(req))
+
+    assert res.concern_applied is True
+    assert len(res.items) == 3
+    assert saved["meta"].selection == "embedding"
+    assert saved["meta"].degraded == []
 
 
 def test_low_relevance_template_reason_does_not_mark_llm_degraded(fakes, monkeypatch):

@@ -5,7 +5,7 @@ import numpy as np
 from app.core.errors import UpstreamUnavailable
 from app.integrations.llm import client as llm_client
 
-from ._text import clean_text, format_book_for_embedding, truncate
+from ._text import format_book_for_embedding, normalize_whitespace, truncate
 from .schemas import CONCERN_MAX_CHARS, Book, Pick
 
 
@@ -28,9 +28,9 @@ async def rank(concern: str, books: list[Book], n: int = 3) -> list[Pick]:
     if not books or n <= 0:
         return []
 
-    concern_text = truncate(clean_text(concern), CONCERN_MAX_CHARS)
+    concern_text = truncate(normalize_whitespace(concern), CONCERN_MAX_CHARS)
     if not concern_text:
-        raise UpstreamUnavailable("embedding", "empty_concern")
+        raise ValueError("concern must not be empty")
 
     texts = [concern_text, *(format_book_for_embedding(book) for book in books)]
     vectors = await llm_client.embed(texts)
