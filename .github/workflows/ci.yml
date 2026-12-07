@@ -38,11 +38,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
       - run: uv sync --frozen
-      - run: uv run pytest
+      - run: uv run pytest --cov=app --cov-report=xml --cov-report=term-missing
+      - name: Check diff coverage (70%)
+        if: github.event_name == 'pull_request'
+        run: >-
+          uv run diff-cover coverage.xml
+          --compare-branch="origin/${{ github.base_ref }}"
+          --fail-under=70
 
   # 추후 E2E 테스트 추가 시 아래 job을 활성화하고 auto-merge.needs에 e2e를 포함한다.
   # e2e:
