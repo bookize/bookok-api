@@ -15,6 +15,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "aiosqlite>=0.22.1",
     "diff-cover>=12.0.0",
     "pytest>=8",
     "pytest-cov>=7.1.0",
@@ -34,6 +35,8 @@ select = ["E", "F", "I", "B", "UP", "ASYNC", "S", "PT", "RUF"]
 ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
+# 일회성 실측 스크립트: 요청이 끝난 뒤 한 번 파일을 쓰므로 이벤트 루프를 막아도 상관없다.
+"scripts/*" = ["ASYNC240"]
 "tests/**" = ["S101", "S105", "S106"]
 "app/**/tests/**" = ["S101", "S105", "S106"]
 
