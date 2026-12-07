@@ -3,6 +3,7 @@ name: CI
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, unlabeled]
+  merge_group:
   push:
     branches: [main]
 
@@ -107,8 +108,11 @@ jobs:
         run: |
           if [[ "$HAS_APP_TOKEN" == "true" ]]; then
             if ! gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash --delete-branch; then
-              echo "Auto-merge could not be enabled; attempting immediate squash merge."
-              gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
+              echo "Auto-merge (--squash --delete-branch) failed; retrying plain --auto (Merge Queue)."
+              if ! gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto; then
+                echo "Auto-merge could not be enabled; attempting immediate squash merge."
+                gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
+              fi
             fi
           else
             # GITHUB_TOKEN으로 머지된 커밋은 on: push 워크플로를 자동 트리거하지 않으므로

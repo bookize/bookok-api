@@ -1,8 +1,8 @@
 name: Post-Merge AI Audit
 
 on:
-  push:
-    branches: [main]
+  pull_request:
+    types: [closed]
   workflow_dispatch:
     inputs:
       commit_sha:
@@ -16,12 +16,21 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: post-merge-audit-${{ inputs.commit_sha || github.sha }}
+  group: post-merge-audit-${{ inputs.commit_sha || github.event.pull_request.merge_commit_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
   audit:
-    if: github.actor != 'dependabot[bot]'
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.merged == true &&
+          github.event.pull_request.base.ref == 'main'
+        )
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -38,6 +47,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
 
       - name: Prepare audit context
@@ -45,9 +55,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_SHA: ${{ inputs.commit_sha }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
           EVENT_SHA: ${{ github.sha }}
         run: |
-          TARGET_SHA="${INPUT_SHA:-$EVENT_SHA}"
+          TARGET_SHA="${INPUT_SHA:-${MERGE_SHA:-$EVENT_SHA}}"
           git checkout --detach "$TARGET_SHA"
           RESOLVED_SHA=$(git rev-parse HEAD)
           SHORT_SHA=$(git rev-parse --short=7 HEAD)
