@@ -12,7 +12,7 @@ from app.core.schema import CamelModel
 
 CONCERN_MAX_CHARS = 500
 
-AgeGroup = Literal["20", "30", "40", "50", "60"]  # 정보나루 연령 코드
+AgeGroup = Literal["8", "14", "20", "30", "40", "50", "60"]  # 정보나루 연령 코드
 Kdc = Literal["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]  # KDC 대주제
 PageRange = Literal["0-200", "201-350", "351+", "any"]
 
@@ -83,7 +83,10 @@ class RecommendRequest(CamelModel):
     """추천 조건. 연령·분야·분량으로 후보를 고르고, 고민으로 순위와 추천 이유를 만든다."""
 
     age_group: AgeGroup = Field(
-        description="정보나루 연령 코드: `20` / `30` / `40` / `50` / `60`(60세 이상)",
+        description=(
+            "정보나루 연령 코드: `8`(초등) / `14`(청소년) / "
+            "`20` / `30` / `40` / `50` / `60`(60세 이상)"
+        ),
         examples=["30"],
     )
     kdc: list[Kdc] = Field(

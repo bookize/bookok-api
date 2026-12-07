@@ -146,6 +146,23 @@ def test_api_is_camel_case(fakes):
     }
 
 
+@pytest.mark.parametrize("age", ["8", "14"])
+def test_child_and_teen_ages_are_accepted(fakes, age):
+    res = TestClient(app).post(
+        "/api/recommendations",
+        json={"ageGroup": age, "kdc": ["1"], "pageRange": "any", "concern": "고민"},
+    )
+    assert res.status_code == 200
+
+
+@pytest.mark.parametrize("age", ["0", "6"])
+def test_infant_ages_are_rejected(age):
+    payload = {"ageGroup": age, "kdc": ["1"], "pageRange": "any", "concern": "고민"}
+    res = TestClient(app).post("/api/recommendations", json=payload)
+    assert res.status_code == 400
+    assert res.json() == {"error": "invalid_input", "field": "ageGroup"}
+
+
 @pytest.mark.parametrize(
     ("payload", "field"),
     [
