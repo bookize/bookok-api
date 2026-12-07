@@ -109,7 +109,7 @@ async def find_holdings(isbn13: str, dtl_region: str, limit: int = 5) -> list[Ho
 | `fetch_candidates` | 일부 분야 실패면 남은 분야로 채우고 `failed_kdc`에 적음, 전부 실패면 예외 | `failed_kdc`가 있으면 `degraded`에 `data4library`, 예외면 503 |
 | `fetch_books` | 실패한 책은 빼고 반환, 전부 실패면 예외 | 예외면 503 |
 | `rank` | 예외 | 대출순 3권(`score=None`), `degraded`에 `embedding` |
-| `explain` | 예외 없음. LLM 실패·검사 실패는 내부에서 `template` | — |
+| `explain` | 예외 없음. LLM 실패·검사 실패·관련도 미달(`score < MIN_RELEVANCE_SCORE`)·대출순 대체(`score=None`)는 내부에서 `template` | LLM 대상(`score >= MIN_RELEVANCE_SCORE`) 중 `template`이 있으면 `degraded`에 `llm` (관련도 미달·대출순 대체로 인한 `template`은 제외) |
 | `save_recommendation` | 예외 | 로그만 남기고 응답은 그대로(그 요청의 피드백·클릭만 404) |
 
 - `request_id`는 `service.py`가 먼저 만든다. 저장이 실패해도 응답에 넣기 위해서다

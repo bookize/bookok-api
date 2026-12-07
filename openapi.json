@@ -7,13 +7,42 @@
   "paths": {
     "/api/recommendations": {
       "post": {
-        "summary": "Create Recommendation",
+        "tags": [
+          "추천"
+        ],
+        "summary": "고민 맞춤 도서 추천",
+        "description": "연령·분야·분량·고민을 받아 정보나루 인기 대출 도서 중 고민에 맞는 책 3권과 추천 이유를 돌려준다.\n\n**처리 흐름**\n1. 후보: 분야마다 연령별 최근 1년 인기 대출(정보나루)을 받아 아동·학습참고서와 같은 책의\n   다른 권을 빼고 30권\n2. 책 정보: 후보마다 예스24에서 제목·표지·소개·목차·쪽수를 받는다\n3. 분량 필터: `pageRange` 밖의 책을 뺀다\n4. 순위: 고민과 책 소개의 임베딩 유사도 상위 3권\n5. 추천 이유: LLM이 책마다 이유를 만들고, 입력에 없는 고유명사·숫자가 있으면 정해진 문장으로 바꾼다\n\n**장애 시 동작** (가능하면 200으로 돌려주고 필드로 알린다)\n- 임베딩 장애: 대출 많은 순 3권, `concernApplied: false`, 추천 이유는 `reasonType: \"template\"`\n- LLM 장애·생성 결과 검사 실패·고민과의 유사도가 기준 미만인 책:\n  고른 책은 그대로, 해당 책의 `reasonType: \"template\"`\n- 예스24에서 정보를 못 받은 책: 빼고 추천\n- 정보나루 일부 분야만 실패: 남은 분야로 추천\n- 정보나루 전체 실패 또는 예스24 전체 실패: 503\n\n조건에 맞는 책이 3권보다 적으면 있는 만큼(0~2권) 돌려준다.\n소장 도서관은 이 응답에 없다. 사용자가 책을 펼칠 때\n`GET /api/books/{isbn}/libraries`로 따로 조회한다.",
         "operationId": "create_recommendation_api_recommendations_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RecommendRequest"
+              },
+              "examples": {
+                "basic": {
+                  "summary": "분야 2개",
+                  "value": {
+                    "ageGroup": "30",
+                    "kdc": [
+                      "1",
+                      "8"
+                    ],
+                    "pageRange": "201-350",
+                    "concern": "이직을 고민 중인데 용기가 나지 않아요"
+                  }
+                },
+                "any_length": {
+                  "summary": "분야 1개, 분량 상관없음",
+                  "value": {
+                    "ageGroup": "50",
+                    "kdc": [
+                      "9"
+                    ],
+                    "pageRange": "any",
+                    "concern": "은퇴 후에 무엇을 하며 살지 막막해요"
+                  }
+                }
               }
             }
           },
@@ -21,31 +50,152 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "추천 책 0~3권과 이유. 임베딩·LLM 장애는 200으로 돌려주고 필드로 알린다",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RecommendResponse"
+                },
+                "examples": {
+                  "ok": {
+                    "summary": "정상(고민 반영)",
+                    "value": {
+                      "requestId": "6f1c2e7a-1b2c-4d3e-8f90-123456789abc",
+                      "concernApplied": true,
+                      "items": [
+                        {
+                          "isbn": "9791162544327",
+                          "title": "…",
+                          "author": "…",
+                          "coverUrl": "https://image.yes24.com/goods/…",
+                          "pages": 248,
+                          "reason": "…",
+                          "reasonType": "llm",
+                          "buyUrl": "https://www.yes24.com/product/goods/…"
+                        },
+                        {
+                          "isbn": "9791162544327",
+                          "title": "…",
+                          "author": "…",
+                          "coverUrl": "https://image.yes24.com/goods/…",
+                          "pages": 248,
+                          "reason": "…",
+                          "reasonType": "llm",
+                          "buyUrl": "https://www.yes24.com/product/goods/…"
+                        },
+                        {
+                          "isbn": "9791162544327",
+                          "title": "…",
+                          "author": "…",
+                          "coverUrl": "https://image.yes24.com/goods/…",
+                          "pages": 248,
+                          "reason": "…",
+                          "reasonType": "llm",
+                          "buyUrl": "https://www.yes24.com/product/goods/…"
+                        }
+                      ],
+                      "relaxSuggestions": []
+                    }
+                  },
+                  "loan_order": {
+                    "summary": "임베딩 장애(대출순 3권, 고민 미반영)",
+                    "value": {
+                      "requestId": "6f1c2e7a-1b2c-4d3e-8f90-123456789abc",
+                      "concernApplied": false,
+                      "items": [
+                        {
+                          "isbn": "9791162544327",
+                          "title": "…",
+                          "author": "…",
+                          "coverUrl": "https://image.yes24.com/goods/…",
+                          "pages": 248,
+                          "reason": "…",
+                          "reasonType": "template",
+                          "buyUrl": "https://www.yes24.com/product/goods/…"
+                        },
+                        {
+                          "isbn": "9791162544327",
+                          "title": "…",
+                          "author": "…",
+                          "coverUrl": "https://image.yes24.com/goods/…",
+                          "pages": 248,
+                          "reason": "…",
+                          "reasonType": "template",
+                          "buyUrl": "https://www.yes24.com/product/goods/…"
+                        },
+                        {
+                          "isbn": "9791162544327",
+                          "title": "…",
+                          "author": "…",
+                          "coverUrl": "https://image.yes24.com/goods/…",
+                          "pages": 248,
+                          "reason": "…",
+                          "reasonType": "template",
+                          "buyUrl": "https://www.yes24.com/product/goods/…"
+                        }
+                      ],
+                      "relaxSuggestions": []
+                    }
+                  },
+                  "few": {
+                    "summary": "조건에 맞는 책이 3권 미만(조건 완화 제안은 구현 예정)",
+                    "value": {
+                      "requestId": "6f1c2e7a-1b2c-4d3e-8f90-123456789abc",
+                      "concernApplied": true,
+                      "items": [
+                        {
+                          "isbn": "9791162544327",
+                          "title": "…",
+                          "author": "…",
+                          "coverUrl": "https://image.yes24.com/goods/…",
+                          "pages": 248,
+                          "reason": "…",
+                          "reasonType": "llm",
+                          "buyUrl": "https://www.yes24.com/product/goods/…"
+                        }
+                      ],
+                      "relaxSuggestions": []
+                    }
+                  }
                 }
               }
             }
           },
           "400": {
-            "description": "입력 검증 실패",
+            "description": "입력 검증 실패. `field`에 잘못된 요청 필드 이름(camelCase)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InvalidInputError"
+                },
+                "examples": {
+                  "kdc": {
+                    "summary": "분야가 없거나 3개 초과·중복",
+                    "value": {
+                      "error": "invalid_input",
+                      "field": "kdc"
+                    }
+                  },
+                  "concern": {
+                    "summary": "고민이 비어 있거나 500자 초과",
+                    "value": {
+                      "error": "invalid_input",
+                      "field": "concern"
+                    }
+                  }
                 }
               }
             }
           },
           "503": {
-            "description": "외부 API 장애",
+            "description": "정보나루 또는 예스24 전체 장애로 추천을 만들 수 없음",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "upstream_unavailable"
                 }
               }
             }
@@ -164,6 +314,144 @@
           }
         }
       }
+    },
+    "/api/books/{isbn}/libraries": {
+      "get": {
+        "tags": [
+          "소장 도서관"
+        ],
+        "summary": "주변 도서관 소장·대출 가능 여부",
+        "description": "추천 결과의 책 한 권에 대해, 사용자가 입력한 동네 근처에서 그 책을 소장한 도서관(최대 5곳)과\n각 도서관의 대출 가능 여부를 돌려준다.\n\n**호출 시점**: 동네를 입력했고 사용자가 책의 '소장 도서관'을 펼칠 때만 부른다.\n책 한 권당 정보나루를 최대 6회(`libSrchByBook` 1회 + `bookExist` 최대 5회) 호출하므로,\n추천 3권을 미리 일괄 조회하지 않는다.\n\n**상태별 화면**\n- `ok`: 도서관 목록과 대출 가능 여부를 '어제 기준'으로 표시.\n  `loanAvailable`이 `null`인 도서관은 '확인 불가'로 표시\n- `none`: \"내 주변 도서관 확인\" 안내\n- `unavailable`: '일시적으로 확인 불가'. 정보나루 장애도 오류가 아니라 200으로 온다\n\n**오류**: 잘못된 `isbn`·`region`은 400 `{\"error\": \"invalid_input\", \"field\": ...}`.",
+        "operationId": "get_book_libraries_api_books__isbn__libraries_get",
+        "parameters": [
+          {
+            "name": "isbn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{13}$",
+              "description": "ISBN-13(숫자 13자리, 체크섬 검사). 추천 결과 `items[].isbn`을 그대로 쓴다",
+              "examples": [
+                "9791162544327"
+              ],
+              "title": "Isbn"
+            },
+            "description": "ISBN-13(숫자 13자리, 체크섬 검사). 추천 결과 `items[].isbn`을 그대로 쓴다"
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "정보나루 세부지역 코드 5자리(`dtl_region`). 매뉴얼 v20260620 코드표에 있는 값만 받는다(예: `11010` 서울 종로구, `11230` 서울 강남구). 로그에 남기지 않는다",
+              "examples": [
+                "11010"
+              ],
+              "title": "Region"
+            },
+            "description": "정보나루 세부지역 코드 5자리(`dtl_region`). 매뉴얼 v20260620 코드표에 있는 값만 받는다(예: `11010` 서울 종로구, `11230` 서울 강남구). 로그에 남기지 않는다"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "소장 도서관 목록. 정보나루 장애도 200(`status: unavailable`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrariesResponse"
+                },
+                "examples": {
+                  "ok": {
+                    "summary": "소장 도서관 있음",
+                    "value": {
+                      "status": "ok",
+                      "baseDate": "2026-12-03",
+                      "libraries": [
+                        {
+                          "name": "서울특별시교육청정독도서관",
+                          "address": "서울특별시 종로구 북촌로5길 48",
+                          "homepage": "http://jdlib.sen.go.kr/",
+                          "latitude": 37.5810398,
+                          "longitude": 126.982952,
+                          "loanAvailable": true
+                        },
+                        {
+                          "name": "서울특별시교육청종로도서관",
+                          "address": "서울특별시 종로구 사직로9길 15-14",
+                          "homepage": "http://jnlib.sen.go.kr/",
+                          "latitude": 37.5764744,
+                          "longitude": 126.966457,
+                          "loanAvailable": false
+                        }
+                      ]
+                    }
+                  },
+                  "partial": {
+                    "summary": "일부 도서관 대출 여부 확인 실패",
+                    "value": {
+                      "status": "ok",
+                      "baseDate": "2026-12-03",
+                      "libraries": [
+                        {
+                          "name": "서울특별시교육청정독도서관",
+                          "address": "서울특별시 종로구 북촌로5길 48",
+                          "homepage": "http://jdlib.sen.go.kr/",
+                          "latitude": 37.5810398,
+                          "longitude": 126.982952
+                        }
+                      ]
+                    }
+                  },
+                  "none": {
+                    "summary": "이 동네에 소장 도서관 없음",
+                    "value": {
+                      "status": "none",
+                      "baseDate": "2026-12-03",
+                      "libraries": []
+                    }
+                  },
+                  "unavailable": {
+                    "summary": "정보나루 장애(일시적으로 확인 불가)",
+                    "value": {
+                      "status": "unavailable",
+                      "baseDate": "2026-12-03",
+                      "libraries": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패(`field`: `isbn` 또는 `region`)",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "region": {
+                    "summary": "코드표에 없는 동네 코드",
+                    "value": {
+                      "error": "invalid_input",
+                      "field": "region"
+                    }
+                  },
+                  "isbn": {
+                    "summary": "13자리가 아니거나 체크섬이 틀린 ISBN",
+                    "value": {
+                      "error": "invalid_input",
+                      "field": "isbn"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -261,23 +549,164 @@
         ],
         "title": "InvalidInputError"
       },
+      "LibrariesResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "none",
+              "unavailable"
+            ],
+            "title": "Status",
+            "description": "`ok`: 소장 도서관 1곳 이상 / `none`: 이 동네에 소장 도서관 없음(`libraries`는 빈 배열) / `unavailable`: 정보나루 장애로 일시적으로 확인 불가(`libraries`는 빈 배열)",
+            "examples": [
+              "ok"
+            ]
+          },
+          "baseDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Basedate",
+            "description": "대출 가능 여부 기준일(YYYY-MM-DD, 한국 시간 기준 전날). 정보나루가 하루 단위로 갱신하므로 실시간이 아니다. 화면에 '어제 기준'으로 표기",
+            "examples": [
+              "2026-12-03"
+            ]
+          },
+          "libraries": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryItem"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Libraries",
+            "description": "소장 도서관 0~5곳. 정보나루가 돌려준 순서"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "baseDate",
+          "libraries"
+        ],
+        "title": "LibrariesResponse",
+        "description": "책 한 권의 주변 소장 도서관과 대출 가능 여부."
+      },
+      "LibraryItem": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "도서관 이름",
+            "examples": [
+              "서울특별시교육청정독도서관"
+            ]
+          },
+          "address": {
+            "type": "string",
+            "title": "Address",
+            "description": "도서관 주소",
+            "examples": [
+              "서울특별시 종로구 북촌로5길 48"
+            ]
+          },
+          "homepage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Homepage",
+            "description": "도서관 홈페이지 URL. 없으면 `null`. 클릭 기록 `target=library`가 이동하는 곳",
+            "examples": [
+              "http://jdlib.sen.go.kr/"
+            ]
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude",
+            "description": "위도(WGS84). 정보나루에 값이 없으면 `null`",
+            "examples": [
+              37.5810398
+            ]
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude",
+            "description": "경도(WGS84). 정보나루에 값이 없으면 `null`",
+            "examples": [
+              126.982952
+            ]
+          },
+          "loanAvailable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loanavailable",
+            "description": "`baseDate` 기준 대출 가능 여부. `true`: 대출 가능, `false`: 소장했지만 대출 중, `null`: 이 도서관만 확인 실패(소장 정보는 유효)",
+            "examples": [
+              true
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "address",
+          "homepage",
+          "latitude",
+          "longitude",
+          "loanAvailable"
+        ],
+        "title": "LibraryItem",
+        "description": "책을 소장한 도서관 1곳."
+      },
       "RecommendItem": {
         "properties": {
           "isbn": {
             "type": "string",
-            "title": "Isbn"
+            "title": "Isbn",
+            "description": "ISBN-13. 피드백·클릭과 소장 도서관 조회(`/api/books/{isbn}/libraries`)에 쓴다",
+            "examples": [
+              "9791162544327"
+            ]
           },
           "title": {
             "type": "string",
-            "title": "Title"
+            "title": "Title",
+            "description": "제목(예스24)"
           },
           "author": {
             "type": "string",
-            "title": "Author"
+            "title": "Author",
+            "description": "저자(예스24)"
           },
           "coverUrl": {
             "type": "string",
-            "title": "Coverurl"
+            "title": "Coverurl",
+            "description": "표지 이미지 URL(예스24)"
           },
           "pages": {
             "anyOf": [
@@ -288,11 +717,16 @@
                 "type": "null"
               }
             ],
-            "title": "Pages"
+            "title": "Pages",
+            "description": "쪽수. 예스24에 정보가 없으면 `null`",
+            "examples": [
+              248
+            ]
           },
           "reason": {
             "type": "string",
-            "title": "Reason"
+            "title": "Reason",
+            "description": "이 책을 추천하는 이유(1~2문장)"
           },
           "reasonType": {
             "type": "string",
@@ -300,11 +734,16 @@
               "llm",
               "template"
             ],
-            "title": "Reasontype"
+            "title": "Reasontype",
+            "description": "`llm`: 고민을 반영해 LLM이 생성 / `template`: 임베딩 장애·유사도 미달·LLM 장애·생성 결과 검사 실패 시 정해진 문장",
+            "examples": [
+              "llm"
+            ]
           },
           "buyUrl": {
             "type": "string",
-            "title": "Buyurl"
+            "title": "Buyurl",
+            "description": "예스24 상품 상세 링크. 출처(예스24) 표기와 함께 표시"
           }
         },
         "type": "object",
@@ -318,7 +757,8 @@
           "reasonType",
           "buyUrl"
         ],
-        "title": "RecommendItem"
+        "title": "RecommendItem",
+        "description": "추천 책 1권."
       },
       "RecommendRequest": {
         "properties": {
@@ -331,7 +771,11 @@
               "50",
               "60"
             ],
-            "title": "Agegroup"
+            "title": "Agegroup",
+            "description": "정보나루 연령 코드: `20` / `30` / `40` / `50` / `60`(60세 이상)",
+            "examples": [
+              "30"
+            ]
           },
           "kdc": {
             "items": {
@@ -352,7 +796,14 @@
             "type": "array",
             "maxItems": 3,
             "minItems": 1,
-            "title": "Kdc"
+            "title": "Kdc",
+            "description": "KDC 대주제 코드 1~3개, 중복 없이. `0` 총류, `1` 철학, `2` 종교, `3` 사회과학, `4` 자연과학, `5` 기술과학, `6` 예술, `7` 언어, `8` 문학, `9` 역사",
+            "examples": [
+              [
+                "1",
+                "8"
+              ]
+            ]
           },
           "pageRange": {
             "type": "string",
@@ -362,13 +813,21 @@
               "351+",
               "any"
             ],
-            "title": "Pagerange"
+            "title": "Pagerange",
+            "description": "분량: `0-200`(200쪽 이하) / `201-350` / `351+`(351쪽 이상) / `any`(상관없음). 쪽수 정보가 없는 책은 `any`일 때만 포함",
+            "examples": [
+              "201-350"
+            ]
           },
           "concern": {
             "type": "string",
             "maxLength": 500,
             "minLength": 1,
-            "title": "Concern"
+            "title": "Concern",
+            "description": "사용자의 고민(자유 입력). 앞뒤 공백을 지운 뒤 빈 문자열이거나 500자를 넘으면 400. 책 순위(임베딩 유사도)와 추천 이유(LLM)에 쓴다",
+            "examples": [
+              "이직을 고민 중인데 용기가 나지 않아요"
+            ]
           }
         },
         "type": "object",
@@ -378,32 +837,37 @@
           "pageRange",
           "concern"
         ],
-        "title": "RecommendRequest"
+        "title": "RecommendRequest",
+        "description": "추천 조건. 연령·분야·분량으로 후보를 고르고, 고민으로 순위와 추천 이유를 만든다."
       },
       "RecommendResponse": {
         "properties": {
           "requestId": {
             "type": "string",
             "format": "uuid",
-            "title": "Requestid"
+            "title": "Requestid",
+            "description": "추천 요청 ID. 피드백(`/api/feedback`)·클릭(`/api/clicks`)에 그대로 보낸다"
           },
           "concernApplied": {
             "type": "boolean",
-            "title": "Concernapplied"
+            "title": "Concernapplied",
+            "description": "`true`: 고민과의 유사도로 고름 / `false`: 임베딩 장애로 대출 많은 순 3권(화면에 '고민이 반영되지 않았음'을 알림)"
           },
           "items": {
             "items": {
               "$ref": "#/components/schemas/RecommendItem"
             },
             "type": "array",
-            "title": "Items"
+            "title": "Items",
+            "description": "추천 책 0~3권, 순위 순. 조건에 맞는 책이 부족하면 3권 미만"
           },
           "relaxSuggestions": {
             "items": {
               "$ref": "#/components/schemas/RelaxSuggestion"
             },
             "type": "array",
-            "title": "Relaxsuggestions"
+            "title": "Relaxsuggestions",
+            "description": "결과가 3권 미만일 때 넓힐 조건 제안, 아니면 빈 배열. **아직 구현 전이라 현재는 항상 빈 배열**"
           }
         },
         "type": "object",
@@ -412,21 +876,34 @@
           "concernApplied",
           "items"
         ],
-        "title": "RecommendResponse"
+        "title": "RecommendResponse",
+        "description": "추천 결과."
       },
       "RelaxSuggestion": {
         "properties": {
           "field": {
             "type": "string",
-            "title": "Field"
+            "title": "Field",
+            "description": "넓힐 요청 필드 이름",
+            "examples": [
+              "pageRange"
+            ]
           },
           "value": {
             "type": "string",
-            "title": "Value"
+            "title": "Value",
+            "description": "바꿀 값",
+            "examples": [
+              "any"
+            ]
           },
           "extraCount": {
             "type": "integer",
-            "title": "Extracount"
+            "title": "Extracount",
+            "description": "그렇게 바꾸면 늘어나는 권수",
+            "examples": [
+              4
+            ]
           }
         },
         "type": "object",
@@ -435,7 +912,8 @@
           "value",
           "extraCount"
         ],
-        "title": "RelaxSuggestion"
+        "title": "RelaxSuggestion",
+        "description": "결과가 3권 미만일 때 조건을 넓히자는 제안."
       }
     }
   }

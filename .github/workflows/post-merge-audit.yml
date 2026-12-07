@@ -184,10 +184,16 @@ jobs:
       - name: Generate GitHub App token
         id: app-token
         if: steps.ctx.outputs.should_skip != 'true' && steps.check-app.outputs.configured == 'true'
+        continue-on-error: true
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ secrets.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-issues: write
+
+      - name: Warn on App token fallback
+        if: steps.app-token.outcome == 'failure'
+        run: echo "::warning::GitHub App 토큰 발급 실패, github.token(github-actions[bot])으로 이슈를 생성합니다."
 
       - name: Create GitHub issues (critical | high | medium)
         if: steps.ctx.outputs.should_skip != 'true'

@@ -1,0 +1,13 @@
+{
+  "response": {
+    "request": {
+      "isbn13": "9780306406157",
+      "libCode": "111021",
+      "format": "json"
+    },
+    "result": {
+      "hasBook": "N",
+      "loanAvailable": "N"
+    }
+  }
+}
