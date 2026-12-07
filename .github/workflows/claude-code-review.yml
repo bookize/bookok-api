@@ -15,11 +15,14 @@ permissions:
   id-token: write
 
 concurrency:
-  group: claude-assistant-${{ github.event.pull_request.number || github.event.issue.number }}
+  # 권한 있는 @claude 멘션이 아닌 코멘트·리뷰는 run_id로 분리해 대기 중인 @claude 실행이 취소되지 않게 한다
+  # ⚠️ @claude 멘션·권한 판별식은 아래 jobs.claude.if와 반드시 함께 수정한다
+  group: claude-assistant-${{ github.event.pull_request.number || github.event.issue.number }}-${{ ((github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) || (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) || (github.event_name == 'pull_request_review' && github.event.review.body != null && contains(github.event.review.body, '@claude') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.review.author_association))) && 'claude' || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   claude:
+    # ⚠️ 아래 @claude 멘션·권한 판별식은 위 concurrency group과 반드시 함께 수정한다
     if: >-
       (
         github.event_name == 'issue_comment' &&
@@ -59,31 +62,11 @@ jobs:
             exit 1
           fi
 
-      - name: Check GitHub App secrets
-        id: check-app
-        env:
-          APP_ID: ${{ secrets.APP_ID }}
-          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
-        run: |
-          if [[ -n "$APP_ID" && -n "$APP_PRIVATE_KEY" ]]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Generate GitHub App token
-        id: app-token
-        if: steps.check-app.outputs.configured == 'true'
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ secrets.APP_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
-
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          token: ${{ steps.app-token.outputs.token || github.token }}
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: astral-sh/setup-uv@v5
         with:
@@ -96,10 +79,9 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ steps.app-token.outputs.token || github.token }}
           trigger_phrase: "@claude"
           claude_args: >-
             --model claude-opus-5-5
             --effort medium
-            --allowedTools "Read,Edit,Write,MultiEdit,Grep,Glob,Bash"
+            --allowedTools "Read,Edit,Write,MultiEdit,Grep,Glob,Bash(uv run ruff:*),Bash(uv run ty:*),Bash(uv run pytest:*),Bash(uv run python -m app.openapi_export),Bash(git status:*),Bash(git diff:*),Bash(git log:*)"
             --append-system-prompt "저장소 루트 CLAUDE.md의 계약·금지 규칙을 반드시 지키고, 코드를 수정한 경우 uv run ruff check . && uv run ruff format --check . && uv run ty check && uv run pytest를 통과한 뒤 커밋·푸시하세요. 모든 응답은 한국어로 작성하세요."
