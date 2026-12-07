@@ -366,6 +366,7 @@
           },
           "concern": {
             "type": "string",
+            "maxLength": 500,
             "minLength": 1,
             "title": "Concern"
           }

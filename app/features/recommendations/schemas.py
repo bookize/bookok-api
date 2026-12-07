@@ -10,6 +10,8 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app.core.schema import CamelModel
 
+CONCERN_MAX_CHARS = 500
+
 AgeGroup = Literal["20", "30", "40", "50", "60"]  # 정보나루 연령 코드
 Kdc = Literal["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]  # KDC 대주제
 PageRange = Literal["0-200", "201-350", "351+", "any"]
@@ -82,8 +84,8 @@ class RecommendRequest(CamelModel):
     kdc: list[Kdc] = Field(min_length=1, max_length=3)
     page_range: PageRange
     concern: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1)
-    ]  # 길이 상한은 팀 결정
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=CONCERN_MAX_CHARS)
+    ]
 
     @field_validator("kdc")
     @classmethod

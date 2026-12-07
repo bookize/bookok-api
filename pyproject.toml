@@ -11,6 +11,8 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.0",
     "asyncpg>=0.29",
     "alembic>=1.13",
+    "openai>=3.61.0",
+    "numpy>=2.5.5",
 ]
 
 [dependency-groups]
@@ -39,6 +41,7 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 "scripts/*" = ["ASYNC240"]
 "tests/**" = ["S101", "S105", "S106"]
 "app/**/tests/**" = ["S101", "S105", "S106"]
+"app/**/test_*.py" = ["S101", "S105", "S106"]
 
 [tool.ty.environment]
 python-version = "3.12"
