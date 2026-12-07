@@ -13,13 +13,20 @@ _HTML_TAG_RE = re.compile(r"</?[a-zA-Z][^>]*>")
 _WHITESPACE_RE = re.compile(r"\s+")
 
 
+def normalize_whitespace(text: str | None) -> str:
+    """연속 공백을 하나의 공백으로 줄이고 앞뒤 공백을 제거한다."""
+    if not text:
+        return ""
+    return _WHITESPACE_RE.sub(" ", text).strip()
+
+
 def clean_text(text: str | None) -> str:
     """HTML 엔티티를 복원하고 HTML 태그를 제거한 뒤 연속 공백을 하나로 줄인다."""
     if not text:
         return ""
     unescaped = html.unescape(text)
     without_tags = _HTML_TAG_RE.sub(" ", unescaped)
-    return _WHITESPACE_RE.sub(" ", without_tags).strip()
+    return normalize_whitespace(without_tags)
 
 
 def truncate(text: str, limit: int) -> str:

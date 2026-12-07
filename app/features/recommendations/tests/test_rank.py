@@ -111,7 +111,7 @@ def test_rank_handles_fewer_books_than_n_and_empty_books(monkeypatch):
 def test_rank_keeps_books_without_intro_and_truncates_html_inputs(monkeypatch):
     long_intro = "<p>" + ("가" * 900) + "</p>"
     long_toc = "<ul><li>" + ("나" * 500) + "</li></ul>"
-    long_concern = "<b>" + ("다" * 650) + "</b>"
+    long_concern = "  <b>" + ("다" * 650) + "</b>  "
     books = [
         _make_book(0, title="소개 없는 책", intro=None, toc=None),
         _make_book(1, title="긴 책", intro=long_intro, toc=long_toc),
@@ -127,7 +127,7 @@ def test_rank_keeps_books_without_intro_and_truncates_html_inputs(monkeypatch):
     picks = asyncio.run(rank_module.rank(long_concern, books, n=2))
     assert len(picks) == 2
     assert len(captured_texts[0]) == 500
-    assert "<" not in captured_texts[0]
+    assert captured_texts[0].startswith("<b>")
     assert captured_texts[1] == "제목: 소개 없는 책"
     assert len(captured_texts[2]) <= 1000
     assert "<" not in captured_texts[2]
@@ -252,3 +252,43 @@ def test_rank_handles_non_positive_n_and_invalid_book_vectors(monkeypatch):
     with pytest.raises(UpstreamUnavailable) as exc_info:
         asyncio.run(rank_module.rank("고민", books, n=3))
     assert exc_info.value.source == "embedding"
+
+
+@pytest.mark.parametrize(
+    ("raw_concern", "expected"),
+    [
+        ("<b>", "<b>"),
+        ("  A<B   그리고\nC>D  ", "A<B 그리고 C>D"),
+        ("&nbsp;", "&nbsp;"),
+    ],
+)
+def test_rank_preserves_html_like_and_angle_bracket_concern(monkeypatch, raw_concern, expected):
+    books = [_make_book(0)]
+    captured_texts: list[str] = []
+
+    async def fake_embed(texts: list[str], **kwargs):
+        captured_texts.extend(texts)
+        return [[1.0, 0.0], [0.9, 0.1]]
+
+    monkeypatch.setattr(llm_client, "embed", fake_embed)
+
+    picks = asyncio.run(rank_module.rank(raw_concern, books, n=1))
+    assert len(picks) == 1
+    assert captured_texts[0] == expected
+
+
+@pytest.mark.parametrize("empty_concern", ["", "   \n\t "])
+def test_rank_raises_value_error_on_empty_concern(monkeypatch, empty_concern):
+    books = [_make_book(0)]
+    called = 0
+
+    async def should_not_call(texts: list[str], **kwargs):
+        nonlocal called
+        called += 1
+        return []
+
+    monkeypatch.setattr(llm_client, "embed", should_not_call)
+
+    with pytest.raises(ValueError, match="concern must not be empty"):
+        asyncio.run(rank_module.rank(empty_concern, books, n=1))
+    assert called == 0

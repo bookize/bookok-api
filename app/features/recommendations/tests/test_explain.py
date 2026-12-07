@@ -299,3 +299,26 @@ def test_explain_uses_template_below_relevance_floor(monkeypatch):
     reasons = asyncio.run(explain("이직 고민", picks))
     assert [r.type for r in reasons] == ["llm", "template"]
     assert low.book.isbn13 not in sent[0]  # 하한 미만 책은 LLM에 보내지 않는다
+
+
+def test_explain_preserves_angle_brackets_in_concern(monkeypatch):
+    picks = [_make_pick(0, score=0.9)]
+    captured_prompts: list[str] = []
+
+    async def fake_chat_json(system_prompt: str, user_prompt: str, **kwargs):
+        captured_prompts.append(user_prompt)
+        return {
+            "reasons": [
+                {
+                    "isbn13": picks[0].book.isbn13,
+                    "reason": "커리어 전환과 직장 내 선택을 차분히 짚어 주는 책입니다.",
+                }
+            ]
+        }
+
+    monkeypatch.setattr(llm_client, "chat_json", fake_chat_json)
+
+    reasons = asyncio.run(explain("  A<B   그리고\nC>D  ", picks))
+    assert len(captured_prompts) == 1
+    assert '"concern": "A<B 그리고 C>D"' in captured_prompts[0]
+    assert reasons[0].type == "llm"

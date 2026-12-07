@@ -7,7 +7,7 @@ from typing import Any
 
 from app.integrations.llm import client as llm_client
 
-from ._text import INTRO_MAX_CHARS, TOC_MAX_CHARS, clean_text, truncate
+from ._text import INTRO_MAX_CHARS, TOC_MAX_CHARS, clean_text, normalize_whitespace, truncate
 from .schemas import CONCERN_MAX_CHARS, Book, Pick, Reason
 
 TEMPLATE_REASON = "선택한 조건에 맞는 인기 대출 도서입니다."
@@ -140,7 +140,7 @@ def _extract_numbers(text: str) -> set[str]:
 
 def _build_source_text(concern: str, book: Book) -> str:
     parts = [
-        clean_text(concern),
+        normalize_whitespace(concern),
         clean_text(book.title),
         clean_text(book.author),
         clean_text(book.publisher),
@@ -208,7 +208,7 @@ def verify_reason(reason: str, concern: str, book: Book) -> bool:
 
 def _build_user_prompt(concern: str, picks: list[Pick]) -> str:
     payload = {
-        "concern": truncate(clean_text(concern), CONCERN_MAX_CHARS),
+        "concern": truncate(normalize_whitespace(concern), CONCERN_MAX_CHARS),
         "books": [
             {
                 "isbn13": p.book.isbn13,
