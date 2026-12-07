@@ -125,6 +125,15 @@ class RecommendRequest(CamelModel):
             raise ValueError("kdc must be unique")
         return v
 
+    @field_validator("concern")
+    @classmethod
+    def concern_not_blank(cls, v: str) -> str:
+        # strip_whitespace(Unicode White_Space)가 못 지우는 U+001C~U+001F 등도
+        # rank의 정규화(re `\s`, str.isspace 기준)와 같은 기준으로 빈 값 판정한다.
+        if not v.strip():
+            raise ValueError("concern must not be blank")
+        return v
+
 
 class RecommendItem(CamelModel):
     """추천 책 1권."""
