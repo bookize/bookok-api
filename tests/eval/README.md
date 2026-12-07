@@ -1,6 +1,6 @@
 # 추천 순위·이유 평가 세트 (`tests/eval`)
 
-- `cases.json`: 연령(20~60대) × KDC(0~9) × 분량 구간(`0-200`, `201-350`, `351+`, `any`) 조합 25개 고민 케이스
+- `cases.json`: 연령(초등·청소년·20~60대) × KDC(0~9) × 분량 구간(`0-200`, `201-350`, `351+`, `any`) 조합 29개 고민 케이스
 - `fixtures/books.json`: `Book` 스키마 기준 샘플 도서 30권 (BE-2 예스24 fixtures 확보 시 교체 가능)
 - `run_eval.py`: `rank` → `explain` 일괄 실행기 (`fixtures/books.json`은 `Book` 스키마 기준이라 `page_range`만 필터링하며, 실서비스의 KDC 사전 필터링은 BE-1 `fetch_candidates`가 담당)
 - `score.py`: 이유 품질 자동 채점(근거 외 내용 0건) 및 순위 적합도(0/1/2) 집계·리포트 생성기
