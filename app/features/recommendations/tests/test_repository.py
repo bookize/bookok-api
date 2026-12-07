@@ -5,6 +5,7 @@
 """
 
 import asyncio
+from typing import Literal
 from uuid import uuid4
 
 import pytest
@@ -43,8 +44,8 @@ def pick(isbn: str, score: float | None = 0.9) -> Pick:
     return Pick(book=book, score=score)
 
 
-def reason(isbn: str, kind: str = "llm") -> Reason:
-    return Reason(isbn13=isbn, text=f"{isbn} 추천 이유", type=kind)  # type: ignore[arg-type]
+def reason(isbn: str, kind: Literal["llm", "template"] = "llm") -> Reason:
+    return Reason(isbn13=isbn, text=f"{isbn} 추천 이유", type=kind)
 
 
 def meta(**over) -> RunMeta:
@@ -171,7 +172,8 @@ def test_failure_rolls_back_whole_transaction(sessionmaker):
     with pytest.raises(IntegrityError):
         save(uuid4(), req(), dup, [reason("9780000000001")], meta())
     requests, items = rows(sessionmaker)
-    assert requests == [] and items == []
+    assert requests == []
+    assert items == []
 
 
 def test_missing_reason_raises_value_error_and_saves_nothing(sessionmaker):
@@ -180,7 +182,8 @@ def test_missing_reason_raises_value_error_and_saves_nothing(sessionmaker):
     with pytest.raises(ValueError, match="missing reason for rank 2"):
         save(uuid4(), req(), picks, [reason("9780000000001")], meta())
     requests, items = rows(sessionmaker)
-    assert requests == [] and items == []
+    assert requests == []
+    assert items == []
 
 
 def test_db_error_does_not_leak_concern(sessionmaker):

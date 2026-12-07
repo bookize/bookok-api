@@ -4,7 +4,7 @@
 (고민 원문 `concern`)가 노출되지 않게 하기 위해서다(CLAUDE.md).
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from functools import lru_cache
 from typing import Any
@@ -80,7 +80,7 @@ def get_sessionmaker() -> async_sessionmaker[AsyncSession]:
 
 
 @asynccontextmanager
-async def transaction() -> AsyncIterator[AsyncSession]:
+async def transaction() -> AsyncGenerator[AsyncSession]:
     """세션 하나를 한 트랜잭션으로 연다. 블록이 끝나면 커밋, 예외가 나면 롤백한다."""
     async with get_sessionmaker()() as session, session.begin():
         yield session

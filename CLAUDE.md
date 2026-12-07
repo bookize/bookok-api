@@ -6,7 +6,7 @@
 
 - 설치: `uv sync`
 - 린트·포맷: `uv run ruff check . && uv run ruff format --check .`
-- 타입 체크: `uv run pyright`
+- 타입 체크: `uv run ty check`
 - 테스트: `uv run pytest` (기능 하나만: `uv run pytest app/features/recommendations`)
 - 실행: `uv run uvicorn app.main:app --reload`
 - OpenAPI 재생성: `uv run python -m app.openapi_export` (API 스키마를 바꾸면 필수, 테스트가 확인)

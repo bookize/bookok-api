@@ -250,5 +250,5 @@ def test_filter_keeps_order_and_does_not_mutate_input():
 
 
 def test_unknown_page_range_raises():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="unknown page_range"):
         books.filter_pages([book(100)], "0-100")

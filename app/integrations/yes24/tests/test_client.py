@@ -77,7 +77,7 @@ def transport(monkeypatch):
         monkeypatch.setattr(client, "_transport", httpx.MockTransport(wrapped))
         return calls
 
-    install.sleeps = sleeps  # type: ignore[attr-defined]
+    install.sleeps = sleeps  # ty: ignore[missing-attribute]
     return install
 
 
@@ -120,7 +120,8 @@ def test_maps_fields_and_keeps_raw_text(transport):
 def test_pages_unknown_becomes_none(transport, pages):
     transport(lambda req, n: ok(item(pages=pages)))
     got = run()
-    assert got is not None and got.pages is None
+    assert got is not None
+    assert got.pages is None
 
 
 def test_missing_content_detail_is_none_fields(transport):
@@ -135,7 +136,9 @@ def test_blank_intro_becomes_none(transport):
         lambda req, n: ok(item(contentDetail={"bookIntroduction": "  ", "tableOfContents": ""}))
     )
     got = run()
-    assert got is not None and got.intro is None and got.toc is None
+    assert got is not None
+    assert got.intro is None
+    assert got.toc is None
 
 
 @pytest.mark.parametrize("missing", ["cover", "link", "title", "isbn13"])
