@@ -8,8 +8,8 @@
 | --- | --- |
 | `POST /api/recommendations` | 추천 결과 |
 | `GET /api/books/{isbn}/libraries?region=` | 소장 도서관·대출 가능 여부 |
-| `POST /api/feedback` | 추천 피드백(책별 좋아요/별로, 책당 1회) |
-| `POST /api/clicks` | 링크 클릭 기록(구매·소장 도서관) |
+| `POST /api/feedback` | 추천 피드백(책별 좋아요/이미 읽었어요/별로예요, 책당 1회) |
+| `POST /api/clicks` | 링크 클릭 기록(예스24 구매 링크) |
 
 ## 추천
 
@@ -111,7 +111,7 @@
 | `libraries` | Library\[\] (0\~5개) | 소장 도서관 |
 | `libraries[].name` | string | 도서관 이름 |
 | `libraries[].address` | string | 주소 |
-| `libraries[].homepage` | string(URL) \| null | 도서관 홈페이지. 클릭 target=library가 이동하는 곳 |
+| `libraries[].homepage` | string(URL) \| null | 도서관 홈페이지. 소장 도서관 링크 클릭은 아직 기록하지 않는다 |
 | `libraries[].latitude` | number \| null | 위도(정보나루 `latitude`, 값이 없으면 `null`) |
 | `libraries[].longitude` | number \| null | 경도(정보나루 `longitude`, 값이 없으면 `null`) |
 | `libraries[].loanAvailable` | boolean \| null | `baseDate` 기준 대출 가능 여부(확인 실패 시 `null`) |
@@ -123,7 +123,7 @@
 {
   "requestId": "6f1c2e7a-…",
   "isbn": "9791100000000",
-  "vote": "up"
+  "vote": "like"
 }
 ```
 
@@ -131,9 +131,10 @@
 | --- | --- | --- | --- |
 | `requestId` | string(uuid) | 필수 | 추천 응답의 `requestId` |
 | `isbn` | string(13자리) | 필수 | 그 추천에 있던 책 |
-| `vote` | string | 필수 | `up`(좋아요) / `down`(별로) |
+| `vote` | string | 필수 | `like`(좋아요) / `already_read`(이미 읽었어요) / `dislike`(별로예요) |
 
-- 성공하면 204(본문 없음). 책당 1회, 수정·취소 없음. 추천 조건은 서버가 저장된 요청에서 찾으므로 보내지 않는다
+- 성공하면 204(본문 없음). 책당 1회, 수정·취소 없음(같은 책에 다시 보내면 409). 없는 `requestId`이거나 그 추천에 없던 `isbn`이면 404. 추천 조건은 서버가 저장된 요청에서 찾으므로 보내지 않는다
+- `already_read`는 추천 품질이 아니라 중복 추천을 보여 주는 값이라, 긍정률에는 넣지 않고 따로 집계한다([기획 > 품질 기준](01-intent.md))
 
 ## 링크 클릭
 
@@ -150,10 +151,11 @@
 | --- | --- | --- | --- |
 | `requestId` | string(uuid) | 필수 | 추천 응답의 `requestId` |
 | `isbn` | string(13자리) | 필수 | 누른 링크의 책 |
-| `target` | string | 필수 | `buy`(예스24) / `library`(소장 도서관) |
+| `target` | string | 필수 | `buy`(예스24 구매 링크). 소장 도서관 링크는 이번 범위가 아니라 `library`는 400 |
 
-- 성공하면 204(본문 없음). 같은 책을 여러 번 눌러도 매번 기록한다
+- 성공하면 204(본문 없음). 같은 책을 여러 번 눌러도 매번 기록한다. 없는 `requestId`이거나 그 추천에 없던 `isbn`이면 404
 - 프런트는 `navigator.sendBeacon`으로 보내고 응답을 기다리지 않는다. 실패해도 이동은 막지 않는다
+- `sendBeacon(url, JSON.stringify(body))`는 `Content-Type: text/plain`으로 가므로, 이 엔드포인트는 `text/plain` 본문도 JSON으로 읽는다(`application/json`도 그대로 받는다). 피드백은 `application/json`만 받는다
 
 ## 공통 규칙·오류
 
@@ -166,5 +168,5 @@
 | 409 | 같은 책에 피드백을 이미 보냄 | `{"error": "already_submitted"}` |
 
 - **필드 표기**: JSON 필드는 camelCase다. 백엔드 스키마는 공통 베이스 모델(`alias_generator=to_camel`, `populate_by_name=True`)을 상속하고, 응답은 항상 `response_model`로 돌려준다(dict를 직접 반환하면 snake\_case가 섞임). 값(`invalid_input`, `loan_order` 등)과 쿼리 파라미터(`region`)는 그대로 쓴다
-- 입력 검증은 서버에서도 하고, IP 기준 요청 제한을 둔다(IP·사용자 식별자는 저장하지 않음)
+- 입력 검증은 서버에서도 하고, IP 기준 요청 제한을 둔다(IP·사용자 식별자는 저장하지 않음). 피드백·클릭은 IP 하나당 1분에 합쳐서 60회까지 받는다
 - 일부 장애는 오류 대신 200으로 돌려주고 필드로 알린다(`concernApplied`, `status: unavailable`)

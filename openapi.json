@@ -52,10 +52,148 @@
           }
         }
       }
+    },
+    "/api/feedback": {
+      "post": {
+        "summary": "Post Feedback",
+        "operationId": "post_feedback_api_feedback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "추천 또는 그 추천의 책이 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "이미 피드백을 보냄",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clicks": {
+      "post": {
+        "summary": "Post Click",
+        "operationId": "post_click_api_clicks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClickRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "추천 또는 그 추천의 책이 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "ClickRequest": {
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Requestid"
+          },
+          "isbn": {
+            "type": "string",
+            "pattern": "^\\d{13}$",
+            "title": "Isbn"
+          },
+          "target": {
+            "type": "string",
+            "const": "buy",
+            "title": "Target"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requestId",
+          "isbn",
+          "target"
+        ],
+        "title": "ClickRequest"
+      },
       "ErrorResponse": {
         "properties": {
           "error": {
@@ -68,6 +206,36 @@
           "error"
         ],
         "title": "ErrorResponse"
+      },
+      "FeedbackRequest": {
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Requestid"
+          },
+          "isbn": {
+            "type": "string",
+            "pattern": "^\\d{13}$",
+            "title": "Isbn"
+          },
+          "vote": {
+            "type": "string",
+            "enum": [
+              "like",
+              "already_read",
+              "dislike"
+            ],
+            "title": "Vote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requestId",
+          "isbn",
+          "vote"
+        ],
+        "title": "FeedbackRequest"
       },
       "InvalidInputError": {
         "properties": {

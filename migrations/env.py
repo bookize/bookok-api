@@ -12,6 +12,7 @@ from sqlalchemy.engine import Connection
 
 from app.core.config import settings
 from app.core.db import Base, make_engine, normalize_database_url
+from app.features.engagement import models as _engagement_models  # noqa: F401
 from app.features.recommendations import models as _recommendation_models  # noqa: F401
 
 config = context.config

@@ -1,0 +1,46 @@
+"""피드백·클릭 저장 규칙: 있는 추천·책에만 받고, 피드백은 책당 1회."""
+
+from sqlalchemy.exc import IntegrityError
+
+from app.core import db
+
+from . import repository
+from .schemas import ClickRequest, FeedbackRequest
+
+UNIQUE_VIOLATION = "23505"  # Postgres SQLSTATE
+
+
+class NotFound(Exception):
+    """그 추천이 없거나, 그 추천에 그 책이 없었다."""
+
+
+class AlreadySubmitted(Exception):
+    """같은 책에 이미 피드백을 보냈다."""
+
+
+async def submit_feedback(req: FeedbackRequest) -> None:
+    try:
+        async with db.transaction() as session:
+            if not await repository.item_exists(session, req.request_id, req.isbn):
+                raise NotFound
+            await repository.add_feedback(session, req.request_id, req.isbn, req.vote)
+    except IntegrityError as exc:
+        # 중복(PK)만 409다. FK·CHECK 위반은 다른 원인이라 그대로 올려 원인을 숨기지 않는다.
+        if _is_duplicate(exc):
+            raise AlreadySubmitted from exc
+        raise
+
+
+def _is_duplicate(exc: IntegrityError) -> bool:
+    """유니크·PK 위반인지. Postgres(asyncpg)는 sqlstate 23505, SQLite는 메시지로 구분한다."""
+    orig = exc.orig
+    if getattr(orig, "sqlstate", None) == UNIQUE_VIOLATION:
+        return True
+    return "unique constraint failed" in str(orig).lower()
+
+
+async def record_click(req: ClickRequest) -> None:
+    async with db.transaction() as session:
+        if not await repository.item_exists(session, req.request_id, req.isbn):
+            raise NotFound
+        await repository.add_click(session, req.request_id, req.isbn, req.target)

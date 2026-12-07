@@ -101,8 +101,8 @@ flowchart LR
 | --- | --- | --- |
 | `recommendation_request` | 추천 요청 | `request_id`(PK), `created_at`, `age_group`, `kdc`(text\[\], 1\~3개), `page_range`, `concern`(90일 후 null), `selection`(`embedding`/`loan_order`, 0권이면 null), `embedding_model`, `llm_model`, `result_count`, `latency_ms`, `degraded`(text\[\]) |
 | `recommendation_item` | 보여준 책 | PK(`request_id`, `rank`), UNIQUE(`request_id`, `isbn`), `isbn`, `score`(유사도, 대출순이면 null), `reason`(LLM 이유는 90일 후 null), `reason_type`(`llm`/`template`) |
-| `recommendation_feedback` | 책 1권 피드백 | PK·FK(`request_id`, `isbn`), `vote`(`up`/`down`), `created_at` |
-| `recommendation_click` | 링크 클릭 | `click_id`(PK), FK(`request_id`, `isbn`), `target`(`buy`/`library`), `created_at` |
+| `recommendation_feedback` | 책 1권 피드백 | PK·FK(`request_id`, `isbn`), `vote`(`like`/`already_read`/`dislike`), `created_at` |
+| `recommendation_click` | 링크 클릭 | `click_id`(PK), FK(`request_id`, `isbn`), `target`(`buy`, 소장 도서관 링크 클릭은 제외), `created_at` |
 
 - **저장 시점**: 결과를 만든 뒤 요청·책 행을 한 트랜잭션으로 쓰고 응답한다. DB 쓰기가 실패해도 추천은 돌려준다
 - **피드백·클릭**: 피드백은 책당 1회(이미 있으면 409, 수정·취소 없음). 클릭은 누를 때마다 기록하고, `requestId`로 피드백과 묶어 보려고 GA4가 아닌 DB에 둔다
