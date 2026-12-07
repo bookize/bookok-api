@@ -125,6 +125,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
+          allowed_bots: "bookok-e,bookok-e[bot],github-actions,github-actions[bot]"
           prompt: |
             main 브랜치에 병합된 커밋 `${{ steps.ctx.outputs.short_sha }}`에 대해 사후 코드 감사를 한국어로 수행해 주세요.
 
