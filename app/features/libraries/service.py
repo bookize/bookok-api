@@ -15,6 +15,10 @@ from .schemas import Holding, LibrariesResponse, Library, LibraryItem
 
 KST = ZoneInfo("Asia/Seoul")
 LIMIT = 5
+# 정보나루 일일 쿼터(추천 후보 조회와 공유)를 지키려고 결과를 기준일 동안 메모리에 둔다.
+# 키에 동네가 들어가므로 로그에 남기지 않는다. 상한을 넘으면 가장 오래 넣은 것부터 버린다.
+CACHE_MAX_ENTRIES = 5000
+_cache: dict[tuple[str, str], tuple[date, LibrariesResponse]] = {}
 
 
 def _today() -> date:
@@ -27,6 +31,10 @@ async def get_libraries(isbn13: str, dtl_region: str) -> LibrariesResponse:
     추천 결과 화면 전체를 깨지 않기 위해서다.
     """
     base_date = _today() - timedelta(days=1)  # 대출 가능 여부는 전날 기준으로 갱신된다
+    key = (isbn13, dtl_region)
+    hit = _cache.get(key)
+    if hit is not None and hit[0] == base_date:
+        return hit[1]
     try:
         holdings = await find_holdings(isbn13, dtl_region, LIMIT)
     except UpstreamUnavailable:
@@ -42,7 +50,14 @@ async def get_libraries(isbn13: str, dtl_region: str) -> LibrariesResponse:
         )
         for h in holdings
     ]
-    return LibrariesResponse(status="ok" if items else "none", base_date=base_date, libraries=items)
+    res = LibrariesResponse(status="ok" if items else "none", base_date=base_date, libraries=items)
+    # 일부 도서관의 bookExist가 실패한 결과(loan_available=None)는 다음 요청에서 다시 확인한다.
+    if all(item.loan_available is not None for item in items):
+        _cache.pop(key, None)
+        while len(_cache) >= CACHE_MAX_ENTRIES:
+            _cache.pop(next(iter(_cache)))
+        _cache[key] = (base_date, res)
+    return res
 
 
 async def find_holdings(isbn13: str, dtl_region: str, limit: int = 5) -> list[Holding]:
