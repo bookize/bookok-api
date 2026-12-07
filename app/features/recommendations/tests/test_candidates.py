@@ -314,7 +314,8 @@ def test_concurrent_failure_reaches_all_waiters_and_is_not_cached(monkeypatch):
     results = asyncio.run(both())
     assert calls == ["1"]
     assert all(isinstance(r, UpstreamUnavailable) for r in results)
-    assert candidates._cache == {} and candidates._inflight == {}
+    assert candidates._cache == {}
+    assert candidates._inflight == {}
 
 
 def test_failure_is_not_cached(monkeypatch):

@@ -7,7 +7,8 @@ import pytest
 _spec = importlib.util.spec_from_file_location(
     "post_review", Path(__file__).parents[1] / ".github/scripts/post_review.py"
 )
-assert _spec and _spec.loader
+assert _spec is not None
+assert _spec.loader is not None
 post_review = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(post_review)
 
