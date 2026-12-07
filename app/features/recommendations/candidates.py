@@ -13,15 +13,19 @@ from app.integrations.data4library import client as data4library
 from .schemas import Candidate, CandidateResult
 
 PAGE_SIZE = 60
-_ADULT_EXCLUDED = ("5", "6", "7")  # 학습참고서(5·6)·아동(7)
+_STUDY_AND_CHILDREN = ("5", "6", "7")  # 학습참고서(5·6)·아동(7)
+_STUDY = ("5", "6")
 # 연령 코드 → 뺄 부가기호 첫 자리. AgeGroup에 연령을 늘리면 여기에도 기준을 정한다(#15).
-# 성인도 아동 도서를 많이 빌려서(부모가 자기 카드로 대출) 20~60대는 아동(7)까지 뺀다.
+# 정보나루 연령은 빌린 회원의 연령이다. 성인도 아동 도서를 많이 빌려서(부모가 자기 카드로 대출)
+# 청소년·20~60대는 아동(7)까지 빼고, 초등은 대출의 대부분이 아동 도서라 학습참고서만 뺀다.
 EXCLUDED_ADDITION_PREFIXES_BY_AGE: dict[str, tuple[str, ...]] = {
-    "20": _ADULT_EXCLUDED,
-    "30": _ADULT_EXCLUDED,
-    "40": _ADULT_EXCLUDED,
-    "50": _ADULT_EXCLUDED,
-    "60": _ADULT_EXCLUDED,
+    "8": _STUDY,
+    "14": _STUDY_AND_CHILDREN,
+    "20": _STUDY_AND_CHILDREN,
+    "30": _STUDY_AND_CHILDREN,
+    "40": _STUDY_AND_CHILDREN,
+    "50": _STUDY_AND_CHILDREN,
+    "60": _STUDY_AND_CHILDREN,
 }
 _FIRST_VOL = re.compile(r"제?0*1권?")
 _NON_WORD = re.compile(r"[\W_]+")
@@ -30,7 +34,7 @@ log = logging.getLogger(__name__)
 
 # (연령, 분야) → (받은 날, 거르고 중복 제거한 대출순 목록). 그날 안에서만 쓴다.
 # 정보나루 loanItemSrch가 최대 13초까지 걸려(docs/05-roles.md) 하루 단위로 캐시한다.
-# 조합은 연령 5 × 분야 10 = 50개라 따로 비우지 않는다. 서버 메모리라 재시작하면 비워진다.
+# 조합은 연령 7 × 분야 10 = 70개라 따로 비우지 않는다. 서버 메모리라 재시작하면 비워진다.
 _cache: dict[tuple[str, str], tuple[date, list[Candidate]]] = {}
 # 캐시가 빈 (연령, 분야)에 동시 요청이 몰리면 loanItemSrch를 한 번만 부르고 결과를 나눠 쓴다.
 _inflight: dict[tuple[str, str], asyncio.Task[list[Candidate]]] = {}
@@ -47,7 +51,7 @@ async def fetch_candidates(age: str, kdc: list[str], k: int = 30) -> CandidateRe
     - 분야마다 loanItemSrch 1회(최대 3회, pageSize=60)
     - 후보는 분야 수와 상관없이 총 k권. 분야당 k // len(kdc)권(나머지는 앞 분야부터 1권씩)을
       대출순으로 고르고, 거른 뒤 부족한 분야의 몫은 다른 분야의 다음 순위로 채운다
-    - 연령별로 정한 부가기호 첫 자리(20~60대는 5·6·7, 학습참고서·아동)는 뺀다
+    - 연령별로 정한 부가기호 첫 자리(학습참고서 5·6, 초등이 아니면 아동 7까지)는 뺀다
     - (정규화한 서명, 저자)가 같으면 vol이 비었거나 1인 권, 그다음 대출이 많은 권만 남긴다
     - 대출 수가 같으면 isbn13 오름차순(응답 순서와 상관없이 결과가 같게)
     - 최종 3권은 rank가 분야와 상관없이 유사도로 고른다(분야별 몫 없음)
