@@ -146,7 +146,7 @@ def test_api_is_camel_case(fakes):
 
 
 @pytest.mark.parametrize(
-    "payload, field",
+    ("payload", "field"),
     [
         ({"ageGroup": "30s", "kdc": ["1"], "pageRange": "any", "concern": "x"}, "ageGroup"),
         ({"ageGroup": "30", "kdc": ["1", "1"], "pageRange": "any", "concern": "x"}, "kdc"),

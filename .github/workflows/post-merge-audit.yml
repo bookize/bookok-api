@@ -1,0 +1,214 @@
+name: Post-Merge AI Audit
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: 감사할 main 병합 커밋 SHA (비어 있으면 최신 main HEAD 사용)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: post-merge-audit-${{ inputs.commit_sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check Claude token
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [[ -z "${CLAUDE_CODE_OAUTH_TOKEN}" ]]; then
+            echo "::error::CLAUDE_CODE_OAUTH_TOKEN secret이 없습니다. 'claude setup-token'으로 발급해 저장소 secret에 등록하세요."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Prepare audit context
+        id: ctx
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_SHA: ${{ inputs.commit_sha }}
+          EVENT_SHA: ${{ github.sha }}
+        run: |
+          TARGET_SHA="${INPUT_SHA:-$EVENT_SHA}"
+          git checkout --detach "$TARGET_SHA"
+          RESOLVED_SHA=$(git rev-parse HEAD)
+          SHORT_SHA=$(git rev-parse --short=7 HEAD)
+          COMMIT_MSG=$(git log -1 --format=%B HEAD)
+
+          if grep -q '\[skip-audit\]' <<< "${COMMIT_MSG}"; then
+            echo "should_skip=true" >> "$GITHUB_OUTPUT"
+            echo "Skipping audit for ${SHORT_SHA} due to [skip-audit] marker."
+            exit 0
+          fi
+          echo "should_skip=false" >> "$GITHUB_OUTPUT"
+
+          mkdir -p .audit-context
+
+          if git rev-parse --verify "${RESOLVED_SHA}^1" > /dev/null 2>&1; then
+            git diff "${RESOLVED_SHA}^1..${RESOLVED_SHA}" > .audit-context/commit.diff
+            CHANGED_FILES_JSON=$(git diff --name-only "${RESOLVED_SHA}^1..${RESOLVED_SHA}" | jq -R . | jq -s .)
+          else
+            git show --format= --patch "${RESOLVED_SHA}" > .audit-context/commit.diff
+            CHANGED_FILES_JSON=$(git diff-tree --no-commit-id --name-only -r --root "${RESOLVED_SHA}" | jq -R . | jq -s .)
+          fi
+
+          cp .audit-context/commit.diff .audit-context/commit_trimmed.diff
+          if [[ $(wc -c < .audit-context/commit.diff) -gt 120000 ]]; then
+            head -c 120000 .audit-context/commit.diff | sed '$d' > .audit-context/commit_trimmed.diff
+            echo "truncated_note=⚠️ diff가 120KB를 넘어 잘렸습니다. 변경된 전체 파일 목록은 commit_meta.json의 files를 확인하고, 누락된 파일은 저장소에서 직접 읽어 검증하세요." >> "$GITHUB_OUTPUT"
+          fi
+
+          COMMIT_HEADLINE=$(git log -1 --format=%s HEAD)
+          COMMIT_AUTHOR=$(git log -1 --format=%an HEAD)
+          PR_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${RESOLVED_SHA}/pulls" --jq 'if length > 0 then .[0] | {number, title, url: .html_url} else null end' 2>/dev/null || echo 'null')
+          if [[ -z "${PR_JSON}" ]]; then
+            PR_JSON="null"
+          fi
+
+          jq -n \
+            --arg sha "${RESOLVED_SHA}" \
+            --arg short_sha "${SHORT_SHA}" \
+            --arg url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${RESOLVED_SHA}" \
+            --arg message "${COMMIT_HEADLINE}" \
+            --arg author "${COMMIT_AUTHOR}" \
+            --argjson files "${CHANGED_FILES_JSON}" \
+            --argjson pr "${PR_JSON}" \
+            '{sha: $sha, short_sha: $short_sha, url: $url, message: $message, author: $author, files: $files, pr: $pr}' \
+            > .audit-context/commit_meta.json
+
+          if ! gh issue list \
+            --repo "$GITHUB_REPOSITORY" \
+            --label ai-audit \
+            --state open \
+            --limit 100 \
+            --json number,title,labels,url \
+            > .audit-context/open_issues.json 2>/dev/null; then
+            echo '[]' > .audit-context/open_issues.json
+          fi
+
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "schema=$(jq -c . .github/scripts/audit_schema.json | sed "s/'/\\\\u0027/g")" >> "$GITHUB_OUTPUT"
+
+      - name: Run Claude Code audit
+        id: claude
+        if: steps.ctx.outputs.should_skip != 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            main 브랜치에 병합된 커밋 `${{ steps.ctx.outputs.short_sha }}`에 대해 사후 코드 감사를 한국어로 수행해 주세요.
+
+            참고 파일:
+            - 커밋 메타데이터: .audit-context/commit_meta.json
+            - 커밋 diff (최대 120KB): .audit-context/commit_trimmed.diff
+            - 현재 열려 있는 사후 감사 이슈 목록: .audit-context/open_issues.json
+            ${{ steps.ctx.outputs.truncated_note }}
+
+            반드시 `.audit-context/open_issues.json`을 먼저 확인하고, 이미 열려 있는 `ai-audit` 이슈와 동일하거나 유사한 문제는 `findings`에서 제외하세요(중복 이슈 생성 방지).
+
+            반드시 저장소 루트 `CLAUDE.md`의 계약·금지 규칙을 기준으로 검증하고, 필요하면 저장소 파일을 직접 읽어 맥락을 확인하세요:
+            - 의존 방향(`features → integrations, core`) 위반 및 기능 간 cross-import 여부
+            - `schemas.py` / 추천 단계 시그니처 변경, `CamelModel`·`response_model` 준수, `openapi.json` 동기화
+            - 고민 원문(`concern`) 로깅 금지, 예스24 데이터·임베딩 DB 저장 금지, 정보나루 `bookImageURL` 사용 금지
+            - 외부 API 오류(`UpstreamUnavailable`) 및 `explain` 예외 비전파 계약 준수
+
+            파일 수정, 커밋, GitHub 이슈 직접 생성은 절대 하지 마세요.
+
+            `severity` 기준:
+            - `critical`: 런타임 장애, 데이터 유실·보안 취약점, `CLAUDE.md` 약관/개인정보 금지 규칙 위반, 계약 파손
+            - `high`: 명백한 논리 버그, 예외 처리 누락으로 인한 장애 가능성, 핵심 테스트 누락
+            - `medium`: 엣지케이스 결함, 아키텍처 의존성 위반, 유지보수성을 해치는 구조적 결함
+            - `low`: 사소한 네이밍/스타일/리팩터링 제안 (이슈로 생성하지 않고 감사 요약에만 남김)
+          claude_args: >-
+            --model claude-opus-5-5
+            --effort medium
+            --allowedTools "Read,Grep,Glob,Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(git diff:*),Bash(gh issue view:*),Bash(gh pr view:*)"
+            --json-schema '${{ steps.ctx.outputs.schema }}'
+
+      - name: Build audit issues
+        if: steps.ctx.outputs.should_skip != 'true'
+        env:
+          STRUCTURED_OUTPUT: ${{ steps.claude.outputs.structured_output }}
+        run: |
+          if [[ -z "${STRUCTURED_OUTPUT}" ]]; then
+            echo "Claude returned no structured output." >&2
+            exit 1
+          fi
+          printf '%s' "${STRUCTURED_OUTPUT}" > .audit-context/result.json
+          python3 .github/scripts/post_audit.py .audit-context
+
+      - name: Create GitHub issues (critical | high | medium)
+        if: steps.ctx.outputs.should_skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          COUNT=$(jq 'length' .audit-context/issues_to_create.json)
+          CREATED_FILE=.audit-context/created_issues.md
+          : > "$CREATED_FILE"
+
+          if [[ "$COUNT" -eq 0 ]]; then
+            echo "No critical/high/medium findings to file as issues."
+            exit 0
+          fi
+
+          gh label create "ai-audit" --repo "$GITHUB_REPOSITORY" --color "5319E7" --description "Post-merge AI audit finding" --force || true
+          gh label create "severity:critical" --repo "$GITHUB_REPOSITORY" --color "B60205" --description "Critical audit severity" --force || true
+          gh label create "severity:high" --repo "$GITHUB_REPOSITORY" --color "D93F0B" --description "High audit severity" --force || true
+          gh label create "severity:medium" --repo "$GITHUB_REPOSITORY" --color "FBCA04" --description "Medium audit severity" --force || true
+
+          EXISTING_BODIES=$(gh issue list --repo "$GITHUB_REPOSITORY" --label ai-audit --state open --limit 200 --json body --jq '.[].body' || true)
+
+          for idx in $(seq 0 $((COUNT - 1))); do
+            DEDUP_KEY=$(jq -r ".[$idx].dedup_key" .audit-context/issues_to_create.json)
+            TITLE=$(jq -r ".[$idx].title" .audit-context/issues_to_create.json)
+            SEV=$(jq -r ".[$idx].severity" .audit-context/issues_to_create.json)
+
+            if grep -qF "<!-- ai-audit-key:${DEDUP_KEY} -->" <<< "$EXISTING_BODIES"; then
+              echo "Skipping duplicate issue for key ${DEDUP_KEY}: ${TITLE}"
+              continue
+            fi
+
+            BODY_FILE=".audit-context/issue_${idx}.md"
+            jq -r ".[$idx].body" .audit-context/issues_to_create.json > "$BODY_FILE"
+
+            ISSUE_URL=$(gh issue create \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$TITLE" \
+              --body-file "$BODY_FILE" \
+              --label "ai-audit" \
+              --label "severity:${SEV}")
+            echo "- ${ISSUE_URL} — ${TITLE}" >> "$CREATED_FILE"
+          done
+
+      - name: Write step summary
+        if: always() && steps.ctx.outputs.should_skip != 'true'
+        run: |
+          if [[ -f .audit-context/audit_summary.md ]]; then
+            cat .audit-context/audit_summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ -s .audit-context/created_issues.md ]]; then
+            {
+              echo ""
+              echo "### 생성된 GitHub 이슈"
+              cat .audit-context/created_issues.md
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi

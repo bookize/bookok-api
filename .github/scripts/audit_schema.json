@@ -1,0 +1,87 @@
+{
+  "type": "object",
+  "properties": {
+    "summary": {
+      "type": "string",
+      "description": "변경사항과 사후 감사 결론을 1~2문장으로 요약한 한국어 평문 (마크다운 없음)"
+    },
+    "overall_risk": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "findings": {
+      "type": "array",
+      "description": "사후 감사 지적사항 목록. 문제가 없으면 빈 배열을 반환한다.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "bug",
+              "security",
+              "compliance",
+              "contract",
+              "architecture",
+              "error-handling",
+              "test",
+              "performance",
+              "maintainability"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "description": "저장소 루트 기준 상대 파일 경로"
+          },
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "변경 후 파일 기준 1-based 라인 번호 (파일 전체 이슈면 null)"
+          },
+          "title": {
+            "type": "string",
+            "description": "지적 사항 한 줄 제목"
+          },
+          "body": {
+            "type": "string",
+            "description": "관찰한 문제와 영향을 담은 한국어 마크다운"
+          },
+          "suggestion": {
+            "type": "string",
+            "description": "구체적인 수정안 한국어 마크다운 (가능하면 코드 예시 포함)"
+          }
+        },
+        "required": [
+          "severity",
+          "category",
+          "path",
+          "line",
+          "title",
+          "body",
+          "suggestion"
+        ]
+      }
+    }
+  },
+  "required": [
+    "summary",
+    "overall_risk",
+    "findings"
+  ]
+}

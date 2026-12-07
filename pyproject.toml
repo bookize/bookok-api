@@ -15,9 +15,9 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "pyright>=1.1.414",
     "pytest>=8",
     "ruff>=0.17.6",
+    "ty>=1.2.0",
 ]
 
 [tool.pytest.ini_options]
@@ -28,9 +28,15 @@ target-version = "py312"
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "ASYNC"]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S", "PT", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]
 
-[tool.pyright]
-pythonVersion = "3.12"
-typeCheckingMode = "standard"
-include = ["app", "tests"]
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+"app/**/tests/**" = ["S101", "S105", "S106"]
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.src]
+include = ["app", "tests", ".github/scripts"]
