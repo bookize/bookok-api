@@ -1,0 +1,17 @@
+{
+  "response": {
+    "request": {
+      "isbn": "9780306406157",
+      "region": "11",
+      "dtl_region": "11010",
+      "pageNo": "",
+      "pageSize": "5",
+      "format": "json"
+    },
+    "pageNo": "",
+    "pageSize": "5",
+    "numFound": 0,
+    "resultNum": 0,
+    "libs": []
+  }
+}

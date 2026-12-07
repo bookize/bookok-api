@@ -3,16 +3,19 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 
-from app.core.accesslog import install_access_log_filter
 from app.core.errors import register_error_handlers
+from app.core.logging import install_log_filters
 from app.features.engagement.router import router as engagement_router
+from app.features.libraries.router import router as libraries_router
 from app.features.recommendations.router import router as recommendations_router
 
+install_log_filters()  # uvicorn access log에 클라이언트 IP와 동네(region 쿼리)를 남기지 않는다
+
 app = FastAPI(title="bookok-api")
-install_access_log_filter()  # uvicorn access log에 클라이언트 IP를 남기지 않는다
 register_error_handlers(app)
 app.include_router(recommendations_router)
 app.include_router(engagement_router)
+app.include_router(libraries_router)
 
 
 def custom_openapi() -> dict[str, Any]:
