@@ -77,10 +77,16 @@ def seed(maker, request_id: UUID, isbns: list[str]) -> None:
     asyncio.run(go())
 
 
+_ROW_QUERIES = {
+    "recommendation_feedback": text("select * from recommendation_feedback"),
+    "recommendation_click": text("select * from recommendation_click"),
+}
+
+
 def rows(maker, table: str) -> list[dict]:
     async def go():
         async with maker() as session:
-            result = await session.execute(text(f"select * from {table}"))
+            result = await session.execute(_ROW_QUERIES[table])
             return [dict(r) for r in result.mappings()]
 
     return asyncio.run(go())
@@ -250,7 +256,8 @@ def test_invalid_input_is_400(client, call, field):
 def test_stored_columns_have_no_ip_or_user_identifier():
     feedback_table = RecommendationFeedback.__table__
     click_table = RecommendationClick.__table__
-    assert isinstance(feedback_table, Table) and isinstance(click_table, Table)
+    assert isinstance(feedback_table, Table)
+    assert isinstance(click_table, Table)
     assert {c.name for c in feedback_table.columns} == {"request_id", "isbn", "vote", "created_at"}
     assert {c.name for c in click_table.columns} == {
         "click_id",
