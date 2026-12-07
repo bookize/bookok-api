@@ -239,3 +239,45 @@ def test_save_failure_does_not_log_concern(fakes, monkeypatch, caplog):
     assert len(res.items) == 3
     assert "이직 고민" not in caplog.text
     assert "RuntimeError" in caplog.text
+
+
+def test_low_relevance_template_reason_does_not_mark_llm_degraded(fakes, monkeypatch):
+    async def mixed_rank(concern, books_, n=3):
+        scores = [0.8, 0.5, explain.MIN_RELEVANCE_SCORE - 0.01]
+        return [Pick(book=b, score=s) for b, s in zip(books_[:n], scores, strict=True)]
+
+    async def mixed_explain(concern, picks):
+        return [
+            Reason(
+                isbn13=p.book.isbn13,
+                text="이유" if (p.score or 0) >= explain.MIN_RELEVANCE_SCORE else "템플릿 이유",
+                type="llm" if (p.score or 0) >= explain.MIN_RELEVANCE_SCORE else "template",
+            )
+            for p in picks
+        ]
+
+    monkeypatch.setattr(rank, "rank", mixed_rank)
+    monkeypatch.setattr(explain, "explain", mixed_explain)
+
+    res = asyncio.run(recommend(REQ))
+    assert len(res.items) == 3
+    assert res.items[2].reason_type == "template"
+    assert fakes["meta"].degraded == []
+    assert fakes["meta"].llm_model is not None
+
+
+def test_embedding_failure_with_template_reason_only_marks_embedding_degraded(fakes, monkeypatch):
+    async def broken_rank(concern, books_, n=3):
+        raise UpstreamUnavailable("embedding")
+
+    async def template_explain(concern, picks):
+        return [Reason(isbn13=p.book.isbn13, text="템플릿 이유", type="template") for p in picks]
+
+    monkeypatch.setattr(rank, "rank", broken_rank)
+    monkeypatch.setattr(explain, "explain", template_explain)
+
+    res = asyncio.run(recommend(REQ))
+    assert res.concern_applied is False
+    assert fakes["meta"].selection == "loan_order"
+    assert fakes["meta"].degraded == ["embedding"]
+    assert fakes["meta"].llm_model is None

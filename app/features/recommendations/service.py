@@ -61,7 +61,12 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
             or Reason(isbn13=p.book.isbn13, text=FALLBACK_REASON, type="template")
             for p in picks
         ]
-        if any(r.type == "template" for r in reasons):
+        llm_eligible = {
+            p.book.isbn13
+            for p in picks
+            if p.score is not None and p.score >= explain.MIN_RELEVANCE_SCORE
+        }
+        if any(r.type == "template" and r.isbn13 in llm_eligible for r in reasons):
             degraded.append("llm")
 
     meta = RunMeta(
