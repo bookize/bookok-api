@@ -5,11 +5,13 @@ import json
 from datetime import UTC, date, datetime, timedelta
 from itertools import count
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
 from app.core.errors import UpstreamUnavailable
 from app.features.recommendations import candidates
+from app.features.recommendations.schemas import AgeGroup
 from app.integrations.data4library import client as data4library
 
 _isbn = count(1)
@@ -121,6 +123,18 @@ def test_fewer_than_k_in_total_returns_all(api):
 def test_excludes_study_and_children_books(api, symbol):
     api({"1": [doc(addition_symbol=symbol), doc(addition_symbol="03810")]})
     result = run(["1"])
+    assert [c.addition_symbol for c in result] == ["03810"]
+
+
+def test_every_age_group_has_exclusion_rule():
+    # AgeGroup에 연령을 늘리면 제외 기준도 함께 정해야 한다(#15)
+    assert set(get_args(AgeGroup)) == set(candidates.EXCLUDED_ADDITION_PREFIXES_BY_AGE)
+
+
+@pytest.mark.parametrize("age", ["20", "30", "40", "50", "60"])
+def test_adult_ages_exclude_study_and_children_books(api, age):
+    api({"1": [doc(addition_symbol=s) for s in ("53710", "63000", "77810", "03810")]})
+    result = run(["1"], age=age)
     assert [c.addition_symbol for c in result] == ["03810"]
 
 

@@ -13,7 +13,16 @@ from app.integrations.data4library import client as data4library
 from .schemas import Candidate, CandidateResult
 
 PAGE_SIZE = 60
-EXCLUDED_ADDITION_PREFIXES = ("5", "6", "7")  # 학습참고서(5·6)·아동(7)
+_ADULT_EXCLUDED = ("5", "6", "7")  # 학습참고서(5·6)·아동(7)
+# 연령 코드 → 뺄 부가기호 첫 자리. AgeGroup에 연령을 늘리면 여기에도 기준을 정한다(#15).
+# 성인도 아동 도서를 많이 빌려서(부모가 자기 카드로 대출) 20~60대는 아동(7)까지 뺀다.
+EXCLUDED_ADDITION_PREFIXES_BY_AGE: dict[str, tuple[str, ...]] = {
+    "20": _ADULT_EXCLUDED,
+    "30": _ADULT_EXCLUDED,
+    "40": _ADULT_EXCLUDED,
+    "50": _ADULT_EXCLUDED,
+    "60": _ADULT_EXCLUDED,
+}
 _FIRST_VOL = re.compile(r"제?0*1권?")
 _NON_WORD = re.compile(r"[\W_]+")
 KST = ZoneInfo("Asia/Seoul")
@@ -38,7 +47,7 @@ async def fetch_candidates(age: str, kdc: list[str], k: int = 30) -> CandidateRe
     - 분야마다 loanItemSrch 1회(최대 3회, pageSize=60)
     - 후보는 분야 수와 상관없이 총 k권. 분야당 k // len(kdc)권(나머지는 앞 분야부터 1권씩)을
       대출순으로 고르고, 거른 뒤 부족한 분야의 몫은 다른 분야의 다음 순위로 채운다
-    - 부가기호 첫 자리 5·6·7(학습참고서·아동)은 뺀다
+    - 연령별로 정한 부가기호 첫 자리(20~60대는 5·6·7, 학습참고서·아동)는 뺀다
     - (정규화한 서명, 저자)가 같으면 vol이 비었거나 1인 권, 그다음 대출이 많은 권만 남긴다
     - 대출 수가 같으면 isbn13 오름차순(응답 순서와 상관없이 결과가 같게)
     - 최종 3권은 rank가 분야와 상관없이 유사도로 고른다(분야별 몫 없음)
@@ -94,7 +103,7 @@ async def _load_field(age: str, code: str, today: date) -> list[Candidate]:
             "pageSize": PAGE_SIZE,
         },
     )
-    field = _dedupe_series(_filter(_parse_docs(body)))
+    field = _dedupe_series(_filter(_parse_docs(body), age))
     _cache[(age, code)] = (today, field)
     return field
 
@@ -127,13 +136,10 @@ def _parse_docs(body: dict) -> list[Candidate]:
     return out
 
 
-def _filter(cands: list[Candidate]) -> list[Candidate]:
-    """부가기호 첫 자리 5·6·7 제외. 부가기호가 빈 책은 남긴다."""
-    return [
-        c
-        for c in cands
-        if not (c.addition_symbol and c.addition_symbol.startswith(EXCLUDED_ADDITION_PREFIXES))
-    ]
+def _filter(cands: list[Candidate], age: str) -> list[Candidate]:
+    """연령별로 정한 부가기호 첫 자리 제외. 부가기호가 빈 책은 남긴다."""
+    excluded = EXCLUDED_ADDITION_PREFIXES_BY_AGE[age]
+    return [c for c in cands if not (c.addition_symbol and c.addition_symbol.startswith(excluded))]
 
 
 def _dedupe_series(cands: list[Candidate]) -> list[Candidate]:
