@@ -10,6 +10,8 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app.core.schema import CamelModel
 
+CONCERN_MAX_CHARS = 500
+
 AgeGroup = Literal["20", "30", "40", "50", "60"]  # 정보나루 연령 코드
 Kdc = Literal["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]  # KDC 대주제
 PageRange = Literal["0-200", "201-350", "351+", "any"]
@@ -103,15 +105,15 @@ class RecommendRequest(CamelModel):
     )
     concern: Annotated[
         str,
-        StringConstraints(strip_whitespace=True, min_length=1),
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=CONCERN_MAX_CHARS),
         Field(
             description=(
-                "사용자의 고민(자유 입력). 앞뒤 공백을 지운 뒤 빈 문자열이면 400. "
-                "책 순위(임베딩 유사도)와 추천 이유(LLM)에 쓴다. 길이 상한은 미정"
+                "사용자의 고민(자유 입력). 앞뒤 공백을 지운 뒤 빈 문자열이거나 500자를 넘으면 400. "
+                "책 순위(임베딩 유사도)와 추천 이유(LLM)에 쓴다"
             ),
             examples=["이직을 고민 중인데 용기가 나지 않아요"],
         ),
-    ]  # 길이 상한은 팀 결정
+    ]
 
     @field_validator("kdc")
     @classmethod
@@ -136,7 +138,7 @@ class RecommendItem(CamelModel):
     reason_type: Literal["llm", "template"] = Field(
         description=(
             "`llm`: 고민을 반영해 LLM이 생성 / "
-            "`template`: LLM 장애나 생성 결과 검사 실패 시 정해진 문장"
+            "`template`: 임베딩 장애·유사도 미달·LLM 장애·생성 결과 검사 실패 시 정해진 문장"
         ),
         examples=["llm"],
     )

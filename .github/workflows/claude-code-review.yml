@@ -1,264 +1,87 @@
-name: Claude Code Review
+name: Claude Code Assistant
 
 on:
-  # PR 생성 시 자동 리뷰는 비활성화하고 `/review` 코멘트 시에만 온디맨드로 실행한다
   issue_comment:
     types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
 
 permissions:
-  contents: read
-  issues: write
+  contents: write
   pull-requests: write
+  issues: write
+  id-token: write
 
 concurrency:
-  # 권한 있는 /review가 아닌 코멘트는 run_id로 분리해 진행 중 리뷰를 취소하지 않는다
-  # ⚠️ /review 판별식과 권한 목록은 아래 job `if:`와 반드시 함께 수정한다
-  group: claude-code-review-${{ github.event.issue.number }}-${{ !((github.event.comment.body == '/review' || startsWith(github.event.comment.body, '/review ') || startsWith(github.event.comment.body, format('/review{0}', fromJSON('"\n"'))) || startsWith(github.event.comment.body, format('/review{0}', fromJSON('"\r"')))) && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) && github.run_id || 'review' }}
-  cancel-in-progress: true
+  # 권한 있는 @claude 멘션이 아닌 코멘트·리뷰는 run_id로 분리해 대기 중인 @claude 실행이 취소되지 않게 한다
+  # ⚠️ @claude 멘션·권한 판별식은 아래 jobs.claude.if와 반드시 함께 수정한다
+  group: claude-assistant-${{ github.event.pull_request.number || github.event.issue.number }}-${{ ((github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) || (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) || (github.event_name == 'pull_request_review' && github.event.review.body != null && contains(github.event.review.body, '@claude') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.review.author_association))) && 'claude' || github.run_id }}
+  cancel-in-progress: false
 
 jobs:
-  review:
-    # ⚠️ 아래 /review 판별식과 권한 목록은 위 concurrency group과 반드시 함께 수정한다
+  claude:
+    # ⚠️ 아래 @claude 멘션·권한 판별식은 위 concurrency group과 반드시 함께 수정한다
     if: >-
-      github.event.issue.pull_request != null &&
-      (github.event.comment.body == '/review' || startsWith(github.event.comment.body, '/review ') || startsWith(github.event.comment.body, format('/review{0}', fromJSON('"\n"'))) || startsWith(github.event.comment.body, format('/review{0}', fromJSON('"\r"')))) &&
-      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      (
+        github.event_name == 'issue_comment' &&
+        contains(github.event.comment.body, '@claude') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      ) || (
+        github.event_name == 'pull_request_review_comment' &&
+        contains(github.event.comment.body, '@claude') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      ) || (
+        github.event_name == 'pull_request_review' &&
+        github.event.review.body != null &&
+        contains(github.event.review.body, '@claude') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.review.author_association)
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
     steps:
-      - name: Resolve PR number
-        run: |
-          PR_NUMBER="${{ github.event.issue.number }}"
-          echo "PR_NUMBER=${PR_NUMBER}" >> "$GITHUB_ENV"
-
       - name: Check Claude token
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
-          # 임시 코멘트를 남기기 전에 실패시켜, 원인이 로그 첫 오류로 바로 보이게 한다
           if [[ -z "${CLAUDE_CODE_OAUTH_TOKEN}" ]]; then
             echo "::error::CLAUDE_CODE_OAUTH_TOKEN secret이 없습니다. 'claude setup-token'으로 발급해 저장소 secret에 등록하세요."
             exit 1
           fi
 
-      - name: Reject fork PRs (/review)
+      - name: Reject fork PRs
+        if: github.event.issue.pull_request != null || github.event.pull_request != null
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
         run: |
-          # PR 헤드의 스크립트·설정이 쓰기 토큰·시크릿과 함께 실행되므로 같은 저장소 PR만 허용
           if [[ "$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json isCrossRepository --jq .isCrossRepository)" != "false" ]]; then
-            echo "::error::/review는 fork PR에서 실행할 수 없습니다."
+            echo "::error::@claude는 fork PR에서 실행할 수 없습니다."
             exit 1
           fi
-
-      - name: React to PR body
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/reactions" \
-            -f content=eyes > /dev/null || true
-
-      - name: React to /review comment
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${{ github.event.comment.id }}/reactions" \
-            -f content=eyes || true
-
-      - name: Post or update temporary reviewing comment
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          BODY=$(printf '<!-- claude-walkthrough -->\n⏳ **Opus 5.5가 코드 리뷰 및 변경사항 요약을 진행 중입니다...** ([실행 로그 보기](%s))' "${RUN_URL}")
-          EXISTING_ID=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
-            --paginate \
-            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- claude-walkthrough -->"))) | .id' \
-            | head -n1)
-
-          if [[ -n "${EXISTING_ID}" ]]; then
-            # 재리뷰가 실패해도 이전 요약을 되살릴 수 있게 백업 (진행 중·실패 문구는 제외)
-            PREV_BODY=$(gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${EXISTING_ID}" --jq .body)
-            # 요약 제목부터 끝까지만 백업해 실패 문구가 재실패 때마다 겹겹이 쌓이지 않게 한다
-            if grep -q '^## 📋 PR 주요 변경사항 요약' <<< "${PREV_BODY}"; then
-              sed -n '/^## 📋 PR 주요 변경사항 요약/,$p' <<< "${PREV_BODY}" > "${RUNNER_TEMP}/prev_walkthrough.md"
-            fi
-            gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${EXISTING_ID}" \
-              --method PATCH \
-              -f body="${BODY}" > /dev/null
-            COMMENT_ID="${EXISTING_ID}"
-          else
-            COMMENT_ID=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
-              -f body="${BODY}" \
-              --jq '.id')
-          fi
-          echo "STATUS_COMMENT_ID=${COMMENT_ID}" >> "$GITHUB_ENV"
 
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Checkout target PR
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh pr checkout "$PR_NUMBER"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
 
-      - name: Prepare PR context
-        id: ctx
-        env:
-          GH_TOKEN: ${{ github.token }}
-          COMMENT_BODY: ${{ github.event.comment.body }}
-        run: |
-          mkdir -p .review-context
-          # `/review` 뒤의 텍스트를 추가 리뷰 요청으로 전달 (본문은 셸·프롬프트에 직접 보간하지 않고 파일로만 넘김)
-          EXTRA="${COMMENT_BODY#/review}"
-          if [[ -n "${EXTRA//[[:space:]]/}" ]]; then
-            printf '%s\n' "${EXTRA}" | tr -d '\r' > .review-context/extra_request.md
-            echo "extra_note=- 추가 리뷰 요청: .review-context/extra_request.md 를 반드시 읽고 리뷰에 우선 반영하세요. 단, 아래 출력 형식과 파일 수정 금지 규칙은 그대로 지키세요." >> "$GITHUB_OUTPUT"
-          fi
-          gh pr view "$PR_NUMBER" --json number,title,body,url,state,author,baseRefName,headRefName,headRefOid,additions,deletions,changedFiles,files,commits > .review-context/pr_meta.json
-          BASE_REF=$(jq -r .baseRefName .review-context/pr_meta.json)
-          HEAD_SHA=$(git rev-parse HEAD)
-          if [[ "$(jq -r .headRefOid .review-context/pr_meta.json)" != "${HEAD_SHA}" ]]; then
-            # 이벤트 이후 push로 head가 바뀌면 작업 트리(체크아웃) 기준으로 diff·commit_id를 맞춘다
-            echo "::warning::PR head가 체크아웃 이후 바뀌어 체크아웃 커밋(${HEAD_SHA}) 기준으로 리뷰합니다."
-            jq --arg s "${HEAD_SHA}" '.headRefOid = $s' .review-context/pr_meta.json > .review-context/m.json
-            mv .review-context/m.json .review-context/pr_meta.json
-            git diff "origin/${BASE_REF}...HEAD" > .review-context/pr_diff.patch
-          # GitHub 한도(약 2만 줄·300파일)를 넘으면 gh pr diff가 406으로 실패하므로 로컬에서 만든다
-          elif ! gh pr diff "$PR_NUMBER" > .review-context/pr_diff.patch; then
-            git diff "origin/${BASE_REF}...HEAD" > .review-context/pr_diff.patch
-          fi
-          cp .review-context/pr_diff.patch .review-context/pr_diff_trimmed.patch
-          if [[ $(wc -c < .review-context/pr_diff.patch) -gt 120000 ]]; then
-            # 바이트 위치에서 자르면 마지막 줄·한글이 깨지므로 잘린 마지막 줄은 버린다
-            head -c 120000 .review-context/pr_diff.patch | sed '$d' > .review-context/pr_diff_trimmed.patch
-            echo "truncated_note=⚠️ diff가 120KB를 넘어 잘렸습니다. 전체 변경 파일은 pr_meta.json의 files를 기준으로 삼고, diff에 없는 파일은 저장소에서 직접 읽어 확인하세요. 인라인 코멘트는 잘린 diff에 포함된 라인에만 다세요." >> "$GITHUB_OUTPUT"
-          fi
-          echo "schema=$(jq -c . .github/scripts/review_schema.json | sed "s/'/\\\\u0027/g")" >> "$GITHUB_OUTPUT"
+      - name: Sync dev dependencies
+        run: uv sync --frozen
 
-      - name: Run Claude Code review
-        id: claude
+      - name: Run Claude Code Assistant
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # GitHub App 대신 워크플로 토큰 사용 (리뷰 게시는 아래 단계가 직접 수행)
-          github_token: ${{ github.token }}
-          prompt: |
-            현재 체크아웃된 저장소의 PR #${{ env.PR_NUMBER }}을 한국어로 코드 리뷰해 주세요.
-            참고 파일:
-            - PR 메타데이터: .review-context/pr_meta.json
-            - PR diff (최대 120KB): .review-context/pr_diff_trimmed.patch
-            ${{ steps.ctx.outputs.truncated_note }}
-            ${{ steps.ctx.outputs.extra_note }}
-
-            저장소 루트 CLAUDE.md의 계약·금지 규칙을 기준으로 삼고, 필요하면 저장소 파일을 읽어 맥락을 확인하세요. 파일 수정, 커밋, PR 코멘트 작성은 하지 마세요.
-
-            역할을 분리해 중복 없이 작성하세요:
-            1. `walkthrough`: PR이 무엇을 바꿨는지(개요, 파일·모듈별 변경 표, 핵심 흐름)만 객관적으로 정리하세요. 평가 판정이나 리뷰 지적은 넣지 마세요.
-            2. `review_summary`: 의사결정 중심으로 쓰세요. 종합 판정(`Approve` / `Approve with Suggestions` / `Request Changes`)과 그 근거, 그리고 팀이 정해야 할 사항(계약·스키마 변경의 BE 합의 필요 여부, 설계 트레이드오프, 머지 전 필수 vs 후속 이슈로 미룰 항목)을 항목별로 선택지와 권장안으로 정리하세요. 코드 라인 단위 지적이나 `walkthrough`의 변경 내역은 반복하지 마세요.
-            3. `comments`: 코드 세부사항 중심으로 쓰세요. 반드시 PR diff에 실제로 포함된 파일의 변경/문맥 라인 번호(`RIGHT` 측 1-based line)만 지정해, 그 라인의 버그·예외 처리·타입·테스트 누락 등 구체적인 문제를 적으세요. `title`은 한 줄 제목, `body`는 문제와 영향, `suggestion`은 가능하면 코드 예시를 포함한 수정안입니다. 팀 차원의 결정이 필요한 내용은 여기 대신 `review_summary`에 적으세요.
-            4. `summary`·`verdict`·`score`·`risk`·`highlights`·`scores`·`tags`: 리뷰 보고서 페이지용 메타데이터입니다. `verdict`는 `review_summary`의 판정과 같아야 합니다.
+          trigger_phrase: "@claude"
           claude_args: >-
             --model claude-opus-5-5
             --effort medium
-            --allowedTools "Read,Grep,Glob,Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(git diff:*),Bash(gh issue view:*),Bash(gh pr view:*)"
-            --json-schema '${{ steps.ctx.outputs.schema }}'
-
-      - name: Build review payloads
-        env:
-          STRUCTURED_OUTPUT: ${{ steps.claude.outputs.structured_output }}
-        run: |
-          if [[ -z "${STRUCTURED_OUTPUT}" ]]; then
-            echo "Claude returned no structured output." >&2
-            exit 1
-          fi
-          printf '%s' "${STRUCTURED_OUTPUT}" > .review-context/result.json
-          python3 .github/scripts/post_review.py .review-context "<!-- claude-walkthrough -->" "Opus 5.5 리뷰"
-
-      - name: Publish review page
-        id: page
-        # 게시 실패가 PR 리뷰 게시를 막지 않게 한다 (링크만 빠짐)
-        continue-on-error: true
-        env:
-          PAGES_TOKEN: ${{ secrets.PAGES_TOKEN }}
-          PAGES_REPO: bookok-e/bookok-e.github.io
-        run: |
-          if [[ -z "${PAGES_TOKEN}" ]]; then
-            echo "::warning::PAGES_TOKEN secret이 없어 리뷰 페이지 게시를 건너뜁니다."
-            exit 0
-          fi
-          SLUG=$(cat .review-context/page_slug)
-          # 토큰을 URL·.git/config에 남기지 않고 이 셸의 git 호출에만 헤더로 전달한다
-          AUTH=$(printf 'x-access-token:%s' "${PAGES_TOKEN}" | base64 -w0)
-          echo "::add-mask::${AUTH}"
-          # 인증 헤더와 커미터 정보를 clone·commit·pull --rebase·push 전부에 적용
-          export GIT_CONFIG_COUNT=3
-          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
-          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${AUTH}"
-          export GIT_CONFIG_KEY_1="user.name"
-          export GIT_CONFIG_VALUE_1="github-actions[bot]"
-          export GIT_CONFIG_KEY_2="user.email"
-          export GIT_CONFIG_VALUE_2="41898282+github-actions[bot]@users.noreply.github.com"
-
-          PAGES_DIR="${RUNNER_TEMP}/pages"
-          git clone --depth 1 "https://github.com/${PAGES_REPO}.git" "${PAGES_DIR}"
-          cp .review-context/review_page.md "${PAGES_DIR}/content/pr-reviews/${SLUG}.md"
-          cd "${PAGES_DIR}"
-          git add "content/pr-reviews/${SLUG}.md"
-          if ! git diff --cached --quiet; then
-            git commit -q -m "docs(pr-reviews): ${GITHUB_REPOSITORY} PR #${PR_NUMBER} 리뷰 갱신"
-            # 다른 PR 리뷰가 동시에 push하면 rebase 후 재시도 (PR마다 파일이 달라 충돌하지 않음)
-            for attempt in 1 2 3; do
-              git push -q origin HEAD:main && break
-              [[ ${attempt} == 3 ]] && exit 1
-              git pull -q --rebase origin main
-            done
-          fi
-          echo "url=https://${PAGES_REPO#*/}/docs/pr-reviews/${SLUG}/" >> "$GITHUB_OUTPUT"
-
-      - name: Post PR review
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PAGE_URL: ${{ steps.page.outputs.url }}
-        run: |
-          if [[ -n "${PAGE_URL}" ]]; then
-            LINK="📄 [상세 리뷰 페이지](${PAGE_URL}) (배포까지 1~2분 걸릴 수 있습니다)"
-            jq --arg l "${LINK}" '.body += "\n\n" + $l' .review-context/review_payload.json > .review-context/p.json
-            mv .review-context/p.json .review-context/review_payload.json
-            printf '\n\n%s\n' "${LINK}" | tee -a .review-context/fallback_comment.md >> .review-context/walkthrough_comment.md
-          fi
-
-          if ! gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews" \
-            --method POST \
-            --input .review-context/review_payload.json; then
-            echo "Inline review failed, falling back to single PR comment." >&2
-            gh pr comment "$PR_NUMBER" --body-file .review-context/fallback_comment.md
-          fi
-
-      - name: Update walkthrough comment on success
-        if: success() && env.STATUS_COMMENT_ID != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${STATUS_COMMENT_ID}" \
-            --method PATCH \
-            -F body=@.review-context/walkthrough_comment.md > /dev/null
-
-      - name: Update walkthrough comment on failure
-        # 타임아웃·cancel-in-progress 취소는 failure()가 아니라 cancelled()로 끝난다
-        if: (failure() || cancelled()) && env.STATUS_COMMENT_ID != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          BODY=$(printf '<!-- claude-walkthrough -->\n❌ **Opus 5.5 자동 코드 리뷰에 실패했습니다.** ([실행 로그 확인](%s))' "${RUN_URL}")
-          PREV="${RUNNER_TEMP}/prev_walkthrough.md"
-          if [[ -s "${PREV}" ]]; then
-            BODY=$(printf '%s\n\n> 아래는 이전 리뷰의 변경사항 요약입니다.\n\n%s' "${BODY}" "$(cat "${PREV}")")
-          fi
-          gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${STATUS_COMMENT_ID}" \
-            --method PATCH \
-            -f body="${BODY}" || true
+            --allowedTools "Read,Edit,Write,MultiEdit,Grep,Glob,Bash(uv run ruff:*),Bash(uv run ty:*),Bash(uv run pytest:*),Bash(uv run python -m app.openapi_export),Bash(git status:*),Bash(git diff:*),Bash(git log:*)"
+            --append-system-prompt "저장소 루트 CLAUDE.md의 계약·금지 규칙을 반드시 지키고, 코드를 수정한 경우 uv run ruff check . && uv run ruff format --check . && uv run ty check && uv run pytest를 통과한 뒤 커밋·푸시하세요. 모든 응답은 한국어로 작성하세요."

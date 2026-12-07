@@ -11,7 +11,7 @@
           "추천"
         ],
         "summary": "고민 맞춤 도서 추천",
-        "description": "연령·분야·분량·고민을 받아 정보나루 인기 대출 도서 중 고민에 맞는 책 3권과 추천 이유를 돌려준다.\n\n**처리 흐름**\n1. 후보: 분야마다 연령별 최근 1년 인기 대출(정보나루)을 받아 아동·학습참고서와 같은 책의\n   다른 권을 빼고 30권\n2. 책 정보: 후보마다 예스24에서 제목·표지·소개·목차·쪽수를 받는다\n3. 분량 필터: `pageRange` 밖의 책을 뺀다\n4. 순위: 고민과 책 소개의 임베딩 유사도 상위 3권\n5. 추천 이유: LLM이 책마다 이유를 만들고, 입력에 없는 고유명사·숫자가 있으면 정해진 문장으로 바꾼다\n\n**장애 시 동작** (가능하면 200으로 돌려주고 필드로 알린다)\n- 임베딩 장애: 대출 많은 순 3권, `concernApplied: false`\n- LLM 장애: 고른 책은 그대로, 해당 책의 `reasonType: \"template\"`\n- 예스24에서 정보를 못 받은 책: 빼고 추천\n- 정보나루 일부 분야만 실패: 남은 분야로 추천\n- 정보나루 전체 실패 또는 예스24 전체 실패: 503\n\n조건에 맞는 책이 3권보다 적으면 있는 만큼(0~2권) 돌려준다.\n소장 도서관은 이 응답에 없다. 사용자가 책을 펼칠 때\n`GET /api/books/{isbn}/libraries`로 따로 조회한다.",
+        "description": "연령·분야·분량·고민을 받아 정보나루 인기 대출 도서 중 고민에 맞는 책 3권과 추천 이유를 돌려준다.\n\n**처리 흐름**\n1. 후보: 분야마다 연령별 최근 1년 인기 대출(정보나루)을 받아 아동·학습참고서와 같은 책의\n   다른 권을 빼고 30권\n2. 책 정보: 후보마다 예스24에서 제목·표지·소개·목차·쪽수를 받는다\n3. 분량 필터: `pageRange` 밖의 책을 뺀다\n4. 순위: 고민과 책 소개의 임베딩 유사도 상위 3권\n5. 추천 이유: LLM이 책마다 이유를 만들고, 입력에 없는 고유명사·숫자가 있으면 정해진 문장으로 바꾼다\n\n**장애 시 동작** (가능하면 200으로 돌려주고 필드로 알린다)\n- 임베딩 장애: 대출 많은 순 3권, `concernApplied: false`, 추천 이유는 `reasonType: \"template\"`\n- LLM 장애·생성 결과 검사 실패·고민과의 유사도가 기준 미만인 책:\n  고른 책은 그대로, 해당 책의 `reasonType: \"template\"`\n- 예스24에서 정보를 못 받은 책: 빼고 추천\n- 정보나루 일부 분야만 실패: 남은 분야로 추천\n- 정보나루 전체 실패 또는 예스24 전체 실패: 503\n\n조건에 맞는 책이 3권보다 적으면 있는 만큼(0~2권) 돌려준다.\n소장 도서관은 이 응답에 없다. 사용자가 책을 펼칠 때\n`GET /api/books/{isbn}/libraries`로 따로 조회한다.",
         "operationId": "create_recommendation_api_recommendations_post",
         "requestBody": {
           "content": {
@@ -110,7 +110,7 @@
                           "coverUrl": "https://image.yes24.com/goods/…",
                           "pages": 248,
                           "reason": "…",
-                          "reasonType": "llm",
+                          "reasonType": "template",
                           "buyUrl": "https://www.yes24.com/product/goods/…"
                         },
                         {
@@ -120,7 +120,7 @@
                           "coverUrl": "https://image.yes24.com/goods/…",
                           "pages": 248,
                           "reason": "…",
-                          "reasonType": "llm",
+                          "reasonType": "template",
                           "buyUrl": "https://www.yes24.com/product/goods/…"
                         },
                         {
@@ -130,7 +130,7 @@
                           "coverUrl": "https://image.yes24.com/goods/…",
                           "pages": 248,
                           "reason": "…",
-                          "reasonType": "llm",
+                          "reasonType": "template",
                           "buyUrl": "https://www.yes24.com/product/goods/…"
                         }
                       ],
@@ -177,7 +177,7 @@
                     }
                   },
                   "concern": {
-                    "summary": "고민이 비어 있음",
+                    "summary": "고민이 비어 있거나 500자 초과",
                     "value": {
                       "error": "invalid_input",
                       "field": "concern"
@@ -196,6 +196,118 @@
                 },
                 "example": {
                   "error": "upstream_unavailable"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/feedback": {
+      "post": {
+        "summary": "Post Feedback",
+        "operationId": "post_feedback_api_feedback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "추천 또는 그 추천의 책이 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "이미 피드백을 보냄",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clicks": {
+      "post": {
+        "summary": "Post Click",
+        "operationId": "post_click_api_clicks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClickRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "추천 또는 그 추천의 책이 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -344,6 +456,32 @@
   },
   "components": {
     "schemas": {
+      "ClickRequest": {
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Requestid"
+          },
+          "isbn": {
+            "type": "string",
+            "pattern": "^\\d{13}$",
+            "title": "Isbn"
+          },
+          "target": {
+            "type": "string",
+            "const": "buy",
+            "title": "Target"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requestId",
+          "isbn",
+          "target"
+        ],
+        "title": "ClickRequest"
+      },
       "ErrorResponse": {
         "properties": {
           "error": {
@@ -356,6 +494,36 @@
           "error"
         ],
         "title": "ErrorResponse"
+      },
+      "FeedbackRequest": {
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Requestid"
+          },
+          "isbn": {
+            "type": "string",
+            "pattern": "^\\d{13}$",
+            "title": "Isbn"
+          },
+          "vote": {
+            "type": "string",
+            "enum": [
+              "like",
+              "already_read",
+              "dislike"
+            ],
+            "title": "Vote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requestId",
+          "isbn",
+          "vote"
+        ],
+        "title": "FeedbackRequest"
       },
       "InvalidInputError": {
         "properties": {
@@ -567,7 +735,7 @@
               "template"
             ],
             "title": "Reasontype",
-            "description": "`llm`: 고민을 반영해 LLM이 생성 / `template`: LLM 장애나 생성 결과 검사 실패 시 정해진 문장",
+            "description": "`llm`: 고민을 반영해 LLM이 생성 / `template`: 임베딩 장애·유사도 미달·LLM 장애·생성 결과 검사 실패 시 정해진 문장",
             "examples": [
               "llm"
             ]
@@ -653,9 +821,10 @@
           },
           "concern": {
             "type": "string",
+            "maxLength": 500,
             "minLength": 1,
             "title": "Concern",
-            "description": "사용자의 고민(자유 입력). 앞뒤 공백을 지운 뒤 빈 문자열이면 400. 책 순위(임베딩 유사도)와 추천 이유(LLM)에 쓴다. 길이 상한은 미정",
+            "description": "사용자의 고민(자유 입력). 앞뒤 공백을 지운 뒤 빈 문자열이거나 500자를 넘으면 400. 책 순위(임베딩 유사도)와 추천 이유(LLM)에 쓴다",
             "examples": [
               "이직을 고민 중인데 용기가 나지 않아요"
             ]

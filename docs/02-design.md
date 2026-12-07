@@ -101,8 +101,8 @@ flowchart LR
 | --- | --- | --- |
 | `recommendation_request` | 추천 요청 | `request_id`(PK), `created_at`, `age_group`, `kdc`(text\[\], 1\~3개), `page_range`, `concern`(90일 후 null), `selection`(`embedding`/`loan_order`, 0권이면 null), `embedding_model`, `llm_model`, `result_count`, `latency_ms`, `degraded`(text\[\]) |
 | `recommendation_item` | 보여준 책 | PK(`request_id`, `rank`), UNIQUE(`request_id`, `isbn`), `isbn`, `score`(유사도, 대출순이면 null), `reason`(LLM 이유는 90일 후 null), `reason_type`(`llm`/`template`) |
-| `recommendation_feedback` | 책 1권 피드백 | PK·FK(`request_id`, `isbn`), `vote`(`up`/`down`), `created_at` |
-| `recommendation_click` | 링크 클릭 | `click_id`(PK), FK(`request_id`, `isbn`), `target`(`buy`/`library`), `created_at` |
+| `recommendation_feedback` | 책 1권 피드백 | PK·FK(`request_id`, `isbn`), `vote`(`like`/`already_read`/`dislike`), `created_at` |
+| `recommendation_click` | 링크 클릭 | `click_id`(PK), FK(`request_id`, `isbn`), `target`(`buy`, 소장 도서관 링크 클릭은 제외), `created_at` |
 
 - **저장 시점**: 결과를 만든 뒤 요청·책 행을 한 트랜잭션으로 쓰고 응답한다. DB 쓰기가 실패해도 추천은 돌려준다
 - **피드백·클릭**: 피드백은 책당 1회(이미 있으면 409, 수정·취소 없음). 클릭은 누를 때마다 기록하고, `requestId`로 피드백과 묶어 보려고 GA4가 아닌 DB에 둔다
@@ -171,22 +171,23 @@ bookok-api/
 
 | 항목 | 선택지·초안 | 시점 |
 | --- | --- | --- |
-| 임베딩·LLM 모델, 요청당 비용 상한 | 벤더별 비교(한국어 성능) | 개발 전 |
-| 임베딩 입력 범위 | 제목+소개 / +목차 앞부분, 길이 상한 | 개발 전 |
-| 고민 길이 상한 | — | 개발 전 |
-| 소개가 없는 책 | 제외 / 제목만 임베딩 | 개발 전 |
+| 임베딩·LLM 모델, 요청당 비용 상한 | **확정**: OpenAI `text-embedding-3-small` + `gpt-4o-mini` (`AI_BASE_URL`로 OpenRouter 호환). 요청당 약 $0.001 수준(1~2원). OpenAI 기본 API는 학습 미사용·오남용 모니터링 최대 30일 보관. **이 조건을 받아들이고** 고민 입력란 안내에 포함한다(0일 보관이 필요해지면 OpenRouter ZDR 또는 OpenAI ZDR 전환) | 개발 전 |
+| 임베딩 입력 범위 | **확정**: 제목 + 소개(최대 700자) + 목차 앞부분(최대 300자), 책당 최대 1,000자(HTML 제거 후) | 개발 전 |
+| 고민·이유 길이 상한 | **확정**: 고민 최대 500자(`schemas.py`, 넘으면 400), 추천 이유 300자 이내(넘으면 템플릿) | 개발 전 |
+| 관련도 하한 | **임시**: 유사도 0.22 미만인 책은 LLM에 보내지 않고 템플릿 이유. 순위 적합도 사람 채점 후 재보정, 모델을 바꾸면 다시 잰다 | 구현 중 |
+| 소개가 없는 책 | **확정**: 제외하지 않고 제목(+목차)만으로 임베딩 | 개발 전 |
 | 인기 대출 조회 기간 | 최근 1년(초안) / 3년 / 전체 | 개발 전 |
 | 분야 여러 개 조회 | 분야별 호출 후 합침(확정, 역할분담 탭) | 구현 첫 주 |
 | 메모리 캐시 | 첫 주 응답 시간 실측 후 | 구현 중 |
 | NLK 쪽수 보완 | 예스24 쪽수 빈 비율 실측 후 | 구현 중 |
-| 지연 목표 | — | 구현 중 |
+| 지연 목표 | 실측: 임베딩+LLM p95 약 5.1초(평가 세트, 외부 도서 API 제외). 목표는 전체 흐름 실측 후 | 구현 중 |
 | 고민 보관 동의 | 안내 문구만 / 별도 동의 체크(법무 검토) | 출시 전 |
 
 ## 운영·검증
 
 - **호출 한도**: 예스24 초당 10회 이하, 429면 1회 재시도. 정보나루는 고정 IP 등록(아키텍처)
 - **장애 판단**: 외부 도서 API 3초, 임베딩·LLM 10초 무응답·오류면 1회 재시도 후 장애(화면은 화면 상태 표)
-- **개인정보**: 고민 원문·LLM 이유는 DB에 90일 보관 후 매일 삭제 작업이 지우고, 로그에는 남기지 않는다. 고민 입력란 아래에 외부 처리(임베딩·LLM)와 90일 보관을 안내한다. DB 접근은 서비스 계정과 지정 분석 담당자만, 임베딩·LLM API는 입력을 학습·보관하지 않는 조건만 쓴다
+- **개인정보**: 고민 원문·LLM 이유는 DB에 90일 보관 후 매일 삭제 작업이 지우고, 로그에는 남기지 않는다. 고민 입력란 아래에 외부 처리(임베딩·LLM)와 90일 보관을 안내한다. DB 접근은 서비스 계정과 지정 분석 담당자만, 임베딩·LLM API는 입력을 학습에 쓰지 않는 조건만 쓴다(제공사의 오남용 모니터링 보관 최대 30일은 허용하고 안내에 포함)
 
 **수용 기준**
 

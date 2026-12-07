@@ -22,8 +22,9 @@ _DESCRIPTION = """\
 5. 추천 이유: LLM이 책마다 이유를 만들고, 입력에 없는 고유명사·숫자가 있으면 정해진 문장으로 바꾼다
 
 **장애 시 동작** (가능하면 200으로 돌려주고 필드로 알린다)
-- 임베딩 장애: 대출 많은 순 3권, `concernApplied: false`
-- LLM 장애: 고른 책은 그대로, 해당 책의 `reasonType: "template"`
+- 임베딩 장애: 대출 많은 순 3권, `concernApplied: false`, 추천 이유는 `reasonType: "template"`
+- LLM 장애·생성 결과 검사 실패·고민과의 유사도가 기준 미만인 책:
+  고른 책은 그대로, 해당 책의 `reasonType: "template"`
 - 예스24에서 정보를 못 받은 책: 빼고 추천
 - 정보나루 일부 분야만 실패: 남은 분야로 추천
 - 정보나루 전체 실패 또는 예스24 전체 실패: 503
@@ -79,8 +80,7 @@ _RESPONSE_EXAMPLES = {
         "value": {
             "requestId": "6f1c2e7a-1b2c-4d3e-8f90-123456789abc",
             "concernApplied": False,
-            # 추천 이유는 지금 LLM이 만든다(설계 문서의 템플릿 이유와 다름, BE 합의 전)
-            "items": [_ITEM, _ITEM, _ITEM],
+            "items": [{**_ITEM, "reasonType": "template"}] * 3,
             "relaxSuggestions": [],
         },
     },
@@ -100,7 +100,7 @@ _BAD_EXAMPLES = {
         "value": {"error": "invalid_input", "field": "kdc"},
     },
     "concern": {
-        "summary": "고민이 비어 있음",
+        "summary": "고민이 비어 있거나 500자 초과",
         "value": {"error": "invalid_input", "field": "concern"},
     },
 }

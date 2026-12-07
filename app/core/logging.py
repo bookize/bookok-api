@@ -1,10 +1,25 @@
-"""로그에 개인정보가 남지 않게 하는 필터.
+"""로그에 개인정보·민감 정보가 남지 않게 하는 필터.
 
-uvicorn access 로그는 기본으로 쿼리 문자열까지 남긴다(소장 조회의 ?region=동네 코드).
-httpx는 INFO에서 요청 URL(정보나루 authKey·지역 파라미터 포함)을 남긴다.
+uvicorn access 로그는 기본으로 클라이언트 IP와 쿼리 문자열까지 남긴다
+(`203.0.113.7:50000 - "GET /api/books/.../libraries?region=11010 HTTP/1.1" 200`).
+앱이 뜰 때 필터를 걸어 클라이언트 주소 자리를 `-`로 바꾸고 쿼리 문자열을 지운다.
+httpx는 INFO에서 요청 URL(정보나루 authKey·지역 파라미터 포함)을 남기므로 WARNING으로 올린다.
+`--no-access-log`로 띄우면 access log 자체가 없어 access 필터가 필요 없다.
 """
 
 import logging
+
+ACCESS_LOGGER = "uvicorn.access"
+
+
+class MaskClientAddress(logging.Filter):
+    """uvicorn access 레코드 args의 첫 값(client_addr)을 `-`로 바꾼다."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5:
+            record.args = ("-", *args[1:])
+        return True
 
 
 class StripQueryString(logging.Filter):
@@ -26,8 +41,10 @@ def _strip(value: object) -> object:
 
 
 def install_log_filters() -> None:
-    """여러 번 불려도(--reload) 필터는 한 번만 단다."""
-    access = logging.getLogger("uvicorn.access")
+    """여러 번 불려도(--reload) 필터는 각각 한 번만 단다."""
+    access = logging.getLogger(ACCESS_LOGGER)
+    if not any(isinstance(f, MaskClientAddress) for f in access.filters):
+        access.addFilter(MaskClientAddress())
     if not any(isinstance(f, StripQueryString) for f in access.filters):
         access.addFilter(StripQueryString())
     logging.getLogger("httpx").setLevel(logging.WARNING)

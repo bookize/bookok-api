@@ -152,6 +152,7 @@ def test_api_is_camel_case(fakes):
         ({"ageGroup": "30", "kdc": ["1", "1"], "pageRange": "any", "concern": "x"}, "kdc"),
         ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": ""}, "concern"),
         ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "   "}, "concern"),
+        ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "가" * 501}, "concern"),
     ],
 )
 def test_invalid_input_is_400(payload, field):

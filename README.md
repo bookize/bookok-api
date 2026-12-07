@@ -14,6 +14,8 @@ uv run pytest
 uv run uvicorn app.main:app --reload
 ```
 
+피드백·클릭은 익명으로만 모으므로 IP를 로그에 남기지 않는다. uvicorn access log의 클라이언트 주소는 앱이 뜰 때 가려지고(`app/core/logging.py`), 운영에서 access log가 필요 없으면 `--no-access-log`로 띄워도 된다. 호출 제한기가 프로세스 단위라 운영은 워커 1개(`--workers 1`)로 띄운다.
+
 ## 현재 상태
 
 인터페이스 계약(타입, 단계 함수 시그니처, 추천 흐름 연결)만 있다. 단계 함수는 `NotImplementedError` 스텁이며 담당은 `docs/05-roles.md`.
