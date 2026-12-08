@@ -177,3 +177,41 @@ def test_is_idempotent(maker):
 
     assert purge(maker) == PurgeResult(concerns=1, reasons=2)
     assert purge(maker) == PurgeResult(concerns=0, reasons=0)
+
+
+class _SpyEngine:
+    """run()이 끝나고 dispose를 부르는지만 본다(메모리 SQLite는 닫으면 DB가 사라진다)."""
+
+    disposed = False
+
+    async def dispose(self) -> None:
+        self.disposed = True
+
+
+def test_run_purges_through_the_configured_engine_and_logs_counts_only(maker, monkeypatch, caplog):
+    from jobs import purge as purge_job
+
+    old = seed(maker, 365)
+    engine = _SpyEngine()
+    monkeypatch.setattr(db, "get_engine", lambda: engine)
+    monkeypatch.setattr(db, "get_sessionmaker", lambda: maker)
+
+    with caplog.at_level("INFO", logger="jobs.purge"):
+        result = asyncio.run(purge_job.run())
+
+    assert result == PurgeResult(concerns=1, reasons=2)
+    assert state(maker, old)["concern"] is None
+    assert engine.disposed  # 작업이 끝나면 연결을 닫는다
+    assert "concerns=1 reasons=2" in caplog.text
+    assert CONCERN not in caplog.text
+    assert LLM_REASON not in caplog.text
+
+
+def test_run_fails_clearly_without_database_url(monkeypatch):
+    from jobs import purge as purge_job
+
+    db.get_engine.cache_clear()
+    monkeypatch.setattr(purge_job.db.settings, "database_url", None)
+
+    with pytest.raises(RuntimeError, match="DATABASE_URL"):
+        asyncio.run(purge_job.run())
