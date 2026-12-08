@@ -1,9 +1,10 @@
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.openapi.utils import get_openapi
 
-from app.core.errors import register_error_handlers
+from app.core.auth import require_gateway_secret
+from app.core.errors import ErrorResponse, register_error_handlers
 from app.core.logging import install_log_filters
 from app.features.engagement.router import router as engagement_router
 from app.features.libraries.router import router as libraries_router
@@ -13,9 +14,20 @@ install_log_filters()  # uvicorn access log에 클라이언트 IP와 동네(regi
 
 app = FastAPI(title="bookok-api")
 register_error_handlers(app)
-app.include_router(recommendations_router)
-app.include_router(engagement_router)
-app.include_router(libraries_router)
+
+# /api/*는 게이트웨이만 부를 수 있다. 시크릿 검사는 각 라우터의 의존성(요청 제한 등)보다 먼저 돈다.
+_GATEWAY_ONLY: dict[str, Any] = {
+    "dependencies": [Depends(require_gateway_secret)],
+    "responses": {
+        401: {
+            "model": ErrorResponse,
+            "description": "게이트웨이 공유 시크릿(`X-Gateway-Secret`)이 없거나 틀림",
+        }
+    },
+}
+app.include_router(recommendations_router, **_GATEWAY_ONLY)
+app.include_router(engagement_router, **_GATEWAY_ONLY)
+app.include_router(libraries_router, **_GATEWAY_ONLY)
 
 
 def custom_openapi() -> dict[str, Any]:

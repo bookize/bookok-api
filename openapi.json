@@ -161,6 +161,16 @@
               }
             }
           },
+          "401": {
+            "description": "게이트웨이 공유 시크릿(`X-Gateway-Secret`)이 없거나 틀림",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "400": {
             "description": "입력 검증 실패. `field`에 잘못된 요청 필드 이름(camelCase)",
             "content": {
@@ -200,7 +210,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "GatewaySecret": []
+          }
+        ]
       }
     },
     "/api/feedback": {
@@ -220,6 +235,16 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "401": {
+            "description": "게이트웨이 공유 시크릿(`X-Gateway-Secret`)이 없거나 틀림",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "입력 검증 실패",
@@ -261,7 +286,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "GatewaySecret": []
+          }
+        ]
       }
     },
     "/api/clicks": {
@@ -281,6 +311,16 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "401": {
+            "description": "게이트웨이 공유 시크릿(`X-Gateway-Secret`)이 없거나 틀림",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "입력 검증 실패",
@@ -312,7 +352,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "GatewaySecret": []
+          }
+        ]
       }
     },
     "/api/books/{isbn}/libraries": {
@@ -323,6 +368,11 @@
         "summary": "주변 도서관 소장·대출 가능 여부",
         "description": "추천 결과의 책 한 권에 대해, 사용자가 입력한 동네 근처에서 그 책을 소장한 도서관(최대 5곳)과\n각 도서관의 대출 가능 여부를 돌려준다.\n\n**호출 시점**: 동네를 입력했고 사용자가 책의 '소장 도서관'을 펼칠 때만 부른다.\n책 한 권당 정보나루를 최대 6회(`libSrchByBook` 1회 + `bookExist` 최대 5회) 호출하므로,\n추천 3권을 미리 일괄 조회하지 않는다.\n\n**상태별 화면**\n- `ok`: 도서관 목록과 대출 가능 여부를 '어제 기준'으로 표시.\n  `loanAvailable`이 `null`인 도서관은 '확인 불가'로 표시\n- `none`: \"내 주변 도서관 확인\" 안내\n- `unavailable`: '일시적으로 확인 불가'. 정보나루 장애도 오류가 아니라 200으로 온다\n\n**오류**: 잘못된 `isbn`·`region`은 400 `{\"error\": \"invalid_input\", \"field\": ...}`.",
         "operationId": "get_book_libraries_api_books__isbn__libraries_get",
+        "security": [
+          {
+            "GatewaySecret": []
+          }
+        ],
         "parameters": [
           {
             "name": "isbn",
@@ -420,6 +470,16 @@
                       "libraries": []
                     }
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "게이트웨이 공유 시크릿(`X-Gateway-Secret`)이 없거나 틀림",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -916,6 +976,14 @@
         ],
         "title": "RelaxSuggestion",
         "description": "결과가 3권 미만일 때 조건을 넓히자는 제안."
+      }
+    },
+    "securitySchemes": {
+      "GatewaySecret": {
+        "type": "apiKey",
+        "description": "게이트웨이와 나눠 가진 공유 시크릿. 서버 간 호출에만 쓰고 브라우저에 두지 않는다",
+        "in": "header",
+        "name": "X-Gateway-Secret"
       }
     }
   }
