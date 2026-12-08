@@ -20,4 +20,6 @@ uv run uvicorn app.main:app --reload
 
 ## 현재 상태
 
-인터페이스 계약(타입, 단계 함수 시그니처, 추천 흐름 연결)만 있다. 단계 함수는 `NotImplementedError` 스텁이며 담당은 `docs/05-roles.md`.
+구현됨: 추천(후보 조회, 책 정보·분량 필터, 임베딩 순위, 추천 이유), 소장 도서관 조회, 피드백·클릭 기록, 90일 삭제 작업(`jobs/purge.py`).
+
+아직 없음: 조건 완화 제안(`relaxSuggestions`는 항상 빈 배열), 배포와 삭제 작업의 매일 실행 연결. 담당은 `docs/05-roles.md`.
