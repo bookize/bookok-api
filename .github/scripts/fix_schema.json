@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "properties": {
+    "results": {
+      "type": "array",
+      "description": "targets.json의 스레드마다 하나씩, 처리 결과",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "targets.json의 key 그대로"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["fixed", "skipped", "needs_human"],
+            "description": "fixed: 작업 트리에 수정함 / skipped: 지적이 맞지 않거나 고칠 필요가 없다고 판단 / needs_human: 계약·설계 결정 등 사람 판단이 필요"
+          },
+          "note": {
+            "type": "string",
+            "description": "무엇을 어떻게 고쳤는지, 또는 고치지 않은 이유 (한국어 1~2문장, 의도 중심)"
+          }
+        },
+        "required": ["key", "status", "note"]
+      }
+    }
+  },
+  "required": ["results"]
+}
