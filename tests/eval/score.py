@@ -19,6 +19,12 @@ if TYPE_CHECKING:
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _DEFAULT_BOOKS = Path(__file__).resolve().parent / "fixtures" / "books.json"
+_AGE_LABELS = {"8": "초등", "14": "청소년"}
+
+
+def age_label(age_group: str) -> str:
+    """정보나루 연령 코드를 리포트용 표기로 바꾼다(8 → 초등, 14 → 청소년, 20 → 20대)."""
+    return _AGE_LABELS.get(age_group, f"{age_group}대")
 
 
 def _ensure_repo_root() -> None:
@@ -103,7 +109,8 @@ def interactive_score(payload: dict[str, Any]) -> dict[str, Any]:
     """대화형으로 상위 3권의 순위 적합도(0=부적합, 1=보통, 2=적합)를 입력받는다."""
     for case in payload.get("cases", []):
         print(
-            f"\n[{case['id']}] ({case['age_group']}대 / KDC {case['kdc']} / {case['page_range']})"
+            f"\n[{case['id']}] ({age_label(case['age_group'])} / KDC {case['kdc']} / "
+            f"{case['page_range']})"
         )
         print(f"고민: {case['concern']}")
         for idx, pick in enumerate(case.get("picks", []), start=1):
@@ -156,7 +163,7 @@ def format_markdown_report(payload: dict[str, Any], summary: dict[str, Any]) -> 
 
     for case in payload.get("cases", []):
         lines.append(
-            f"### {case['id']} ({case['age_group']}대, KDC {','.join(case['kdc'])}, "
+            f"### {case['id']} ({age_label(case['age_group'])}, KDC {','.join(case['kdc'])}, "
             f"{case['page_range']}, {case['latency_ms']}ms)"
         )
         lines.append(f"- 고민: {case['concern']}")

@@ -12,7 +12,7 @@ from app.core.schema import CamelModel
 
 CONCERN_MAX_CHARS = 500
 
-AgeGroup = Literal["20", "30", "40", "50", "60"]  # 정보나루 연령 코드
+AgeGroup = Literal["8", "14", "20", "30", "40", "50", "60"]  # 정보나루 연령 코드
 Kdc = Literal["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]  # KDC 대주제
 PageRange = Literal["0-200", "201-350", "351+", "any"]
 
@@ -83,7 +83,10 @@ class RecommendRequest(CamelModel):
     """추천 조건. 연령·분야·분량으로 후보를 고르고, 고민으로 순위와 추천 이유를 만든다."""
 
     age_group: AgeGroup = Field(
-        description="정보나루 연령 코드: `20` / `30` / `40` / `50` / `60`(60세 이상)",
+        description=(
+            "정보나루 연령 코드: `8`(초등) / `14`(청소년) / "
+            "`20` / `30` / `40` / `50` / `60`(60세 이상)"
+        ),
         examples=["30"],
     )
     kdc: list[Kdc] = Field(
@@ -120,6 +123,15 @@ class RecommendRequest(CamelModel):
     def unique_kdc(cls, v: list[str]) -> list[str]:
         if len(set(v)) != len(v):
             raise ValueError("kdc must be unique")
+        return v
+
+    @field_validator("concern")
+    @classmethod
+    def concern_not_blank(cls, v: str) -> str:
+        # strip_whitespace(Unicode White_Space)가 못 지우는 U+001C~U+001F 등도
+        # rank의 정규화(re `\s`, str.isspace 기준)와 같은 기준으로 빈 값 판정한다.
+        if not v.strip():
+            raise ValueError("concern must not be blank")
         return v
 
 

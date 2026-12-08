@@ -5,11 +5,13 @@ import json
 from datetime import UTC, date, datetime, timedelta
 from itertools import count
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
 from app.core.errors import UpstreamUnavailable
 from app.features.recommendations import candidates
+from app.features.recommendations.schemas import AgeGroup
 from app.integrations.data4library import client as data4library
 
 _isbn = count(1)
@@ -122,6 +124,44 @@ def test_excludes_study_and_children_books(api, symbol):
     api({"1": [doc(addition_symbol=symbol), doc(addition_symbol="03810")]})
     result = run(["1"])
     assert [c.addition_symbol for c in result] == ["03810"]
+
+
+def test_every_age_group_has_exclusion_rule():
+    # AgeGroup에 연령을 늘리면 제외 기준도 함께 정해야 한다(#15)
+    assert set(get_args(AgeGroup)) == set(candidates.EXCLUDED_ADDITION_PREFIXES_BY_AGE)
+
+
+@pytest.mark.parametrize("age", ["20", "30", "40", "50", "60"])
+def test_adult_ages_exclude_study_and_children_books(api, age):
+    api({"1": [doc(addition_symbol=s) for s in ("53710", "63000", "77810", "03810")]})
+    result = run(["1"], age=age)
+    assert [c.addition_symbol for c in result] == ["03810"]
+
+
+def test_elementary_age_keeps_children_books(api):
+    api({"1": [doc(addition_symbol=s) for s in ("53710", "63000", "77810", "03810")]})
+    result = run(["1"], age="8")
+    assert sorted(c.addition_symbol for c in result) == ["03810", "77810"]
+
+
+def test_teen_age_excludes_study_and_children_books(api):
+    api({"1": [doc(addition_symbol=s) for s in ("53710", "63000", "77810", "03810")]})
+    result = run(["1"], age="14")
+    assert [c.addition_symbol for c in result] == ["03810"]
+
+
+@pytest.mark.parametrize("age", ["8", "14"])
+def test_keeps_books_without_addition_symbol_for_young_ages(api, age):
+    api({"1": [doc(addition_symbol="")]})
+    assert len(run(["1"], age=age)) == 1
+
+
+def test_single_thin_field_returns_fewer_than_k(api):
+    # 초등 종교처럼 거른 뒤 후보가 적은 분야 하나만 고르면 k권에 못 미친 채로 돌려준다(#15)
+    api({"2": [doc(addition_symbol="77810") for _ in range(4)] + [doc(addition_symbol="63000")]})
+    result = run_result(["2"], age="8")
+    assert len(result.candidates) == 4
+    assert result.failed_kdc == []
 
 
 def test_keeps_books_without_addition_symbol(api):

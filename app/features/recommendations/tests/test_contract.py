@@ -146,6 +146,23 @@ def test_api_is_camel_case(fakes):
     }
 
 
+@pytest.mark.parametrize("age", ["8", "14"])
+def test_child_and_teen_ages_are_accepted(fakes, age):
+    res = TestClient(app).post(
+        "/api/recommendations",
+        json={"ageGroup": age, "kdc": ["1"], "pageRange": "any", "concern": "고민"},
+    )
+    assert res.status_code == 200
+
+
+@pytest.mark.parametrize("age", ["0", "6"])
+def test_infant_ages_are_rejected(age):
+    payload = {"ageGroup": age, "kdc": ["1"], "pageRange": "any", "concern": "고민"}
+    res = TestClient(app).post("/api/recommendations", json=payload)
+    assert res.status_code == 400
+    assert res.json() == {"error": "invalid_input", "field": "ageGroup"}
+
+
 @pytest.mark.parametrize(
     ("payload", "field"),
     [
@@ -154,6 +171,8 @@ def test_api_is_camel_case(fakes):
         ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": ""}, "concern"),
         ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "   "}, "concern"),
         ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "\u00a0"}, "concern"),
+        # pydantic trim(Unicode White_Space)은 못 지우지만 rank의 \s는 지우는 구분자 문자
+        ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "\u001c"}, "concern"),
         ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "가" * 501}, "concern"),
     ],
 )
