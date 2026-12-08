@@ -162,11 +162,13 @@
 | HTTP | 경우 | 본문 |
 | --- | --- | --- |
 | 400 | 입력 검증 실패 | `{"error": "invalid_input", "field": "kdc"}` |
-| 429 | 요청 제한 초과 | `{"error": "rate_limited"}` |
+| 401 | 게이트웨이 공유 시크릿이 없거나 틀림 | `{"error": "unauthorized"}` |
+| 429 | 요청 제한 초과(게이트웨이가 보낸 요청에는 적용하지 않음) | `{"error": "rate_limited"}` |
 | 503 | 외부 API 장애로 결과를 만들 수 없음 | `{"error": "upstream_unavailable"}` |
 | 404 | 피드백·클릭 대상 추천·도서가 없음 | `{"error": "not_found"}` |
 | 409 | 같은 책에 피드백을 이미 보냄 | `{"error": "already_submitted"}` |
 
+- **인증**: `/api/*`는 서버 간 호출 전용이다. 게이트웨이(`bookok-app`)가 `X-Gateway-Secret` 헤더에 공유 시크릿(`GATEWAY_SHARED_SECRET`)을 실어 보내야 하고, 없거나 틀리면 401이다. 서버에 시크릿이 설정되지 않았으면 모든 요청이 401이다. 검사가 입력 검증과 요청 제한보다 먼저 돌아서, 401 요청은 제한 횟수를 쓰지 않는다. 시크릿은 브라우저(프런트)에 두지 않는다. `openapi.json`·`/docs`는 대상이 아니다
 - **필드 표기**: JSON 필드는 camelCase다. 백엔드 스키마는 공통 베이스 모델(`alias_generator=to_camel`, `populate_by_name=True`)을 상속하고, 응답은 항상 `response_model`로 돌려준다(dict를 직접 반환하면 snake\_case가 섞임). 값(`invalid_input`, `loan_order` 등)과 쿼리 파라미터(`region`)는 그대로 쓴다
-- 입력 검증은 서버에서도 하고, IP 기준 요청 제한을 둔다(IP·사용자 식별자는 저장하지 않음). 피드백·클릭은 IP 하나당 1분에 합쳐서 60회까지 받는다
+- 입력 검증은 서버에서도 한다. 피드백·클릭에는 IP 기준 요청 제한(IP 하나당 1분에 합쳐서 60회, IP·사용자 식별자는 저장하지 않음)이 있지만, 게이트웨이 공유 시크릿이 검증된 요청에는 적용하지 않는다. 게이트웨이 뒤에서는 모든 사용자가 게이트웨이 IP 하나로 보이기 때문이다. 사용자 기준 요청 제한은 게이트웨이가 맡는다
 - 일부 장애는 오류 대신 200으로 돌려주고 필드로 알린다(`concernApplied`, `status: unavailable`)

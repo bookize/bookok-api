@@ -27,6 +27,10 @@ class UpstreamUnavailable(Exception):
         self.source = source
 
 
+class Unauthorized(Exception):
+    """게이트웨이 공유 시크릿이 없거나 틀렸다. 401 {"error": "unauthorized"}로 응답한다."""
+
+
 class RateLimited(Exception):
     """IP 기준 요청 제한을 넘었다. 429 {"error": "rate_limited"}로 응답한다."""
 
@@ -42,6 +46,10 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(UpstreamUnavailable)
     async def upstream(_: Request, exc: UpstreamUnavailable) -> JSONResponse:
         return JSONResponse(status_code=503, content={"error": "upstream_unavailable"})
+
+    @app.exception_handler(Unauthorized)
+    async def unauthorized(_: Request, exc: Unauthorized) -> JSONResponse:
+        return JSONResponse(status_code=401, content={"error": "unauthorized"})
 
     @app.exception_handler(RateLimited)
     async def rate_limited(_: Request, exc: RateLimited) -> JSONResponse:
