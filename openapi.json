@@ -680,7 +680,7 @@
               }
             ],
             "title": "Homepage",
-            "description": "도서관 홈페이지 URL. 없으면 `null`. 클릭 기록 `target=library`가 이동하는 곳",
+            "description": "도서관 홈페이지 URL. 없으면 `null`. 이 링크의 클릭은 기록하지 않는다",
             "examples": [
               "http://jdlib.sen.go.kr/"
             ]
