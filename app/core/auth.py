@@ -9,7 +9,7 @@
 import hmac
 from typing import Annotated
 
-from fastapi import Security
+from fastapi import Request, Security
 from fastapi.security import APIKeyHeader
 
 from app.core.config import settings
@@ -27,11 +27,23 @@ _scheme = APIKeyHeader(
 )
 
 
-async def require_gateway_secret(given: Annotated[str | None, Security(_scheme)]) -> None:
-    """공유 시크릿이 맞지 않으면 Unauthorized를 던진다."""
+async def require_gateway_secret(
+    request: Request, given: Annotated[str | None, Security(_scheme)]
+) -> None:
+    """공유 시크릿이 맞지 않으면 Unauthorized를 던지고, 맞으면 요청에 검증됐다고 표시한다."""
     expected = (settings.gateway_shared_secret or "").strip()
     if not expected or not given:
         raise Unauthorized
     # 비교 시간이 맞은 글자 수에 따라 달라지지 않게 compare_digest를 쓴다.
     if not hmac.compare_digest(given.encode(), expected.encode()):
         raise Unauthorized
+    request.state.gateway_authenticated = True
+
+
+def is_gateway_authenticated(request: Request) -> bool:
+    """이 요청이 게이트웨이 공유 시크릿 검사를 통과했는지.
+
+    게이트웨이 뒤에서는 모든 사용자가 게이트웨이 IP 하나로 보이므로, 검증된 요청에는 IP 기준
+    제한을 걸지 않는다(사용자 기준 제한은 게이트웨이가 맡는다).
+    """
+    return getattr(request.state, "gateway_authenticated", False) is True

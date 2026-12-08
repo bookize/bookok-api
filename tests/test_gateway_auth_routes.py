@@ -73,15 +73,24 @@ def test_rejected_request_never_reaches_the_service(monkeypatch):
     assert res.status_code == 401
 
 
-def test_rejected_requests_do_not_use_up_the_ip_rate_limit(monkeypatch):
-    """시크릿 없는 요청이 IP 제한 횟수를 먼저 써 버려 정상 요청을 막으면 안 된다."""
-    monkeypatch.setattr(engagement_router, "_limiter", RateLimiter(2, 60.0))
+def test_gateway_authenticated_requests_skip_the_ip_rate_limit(monkeypatch):
+    """시크릿이 맞는 요청은 IP 제한을 건너뛴다(게이트웨이 뒤에서는 모두 한 IP로 보인다)."""
+    limiter = RateLimiter(1, 60.0)
+    monkeypatch.setattr(engagement_router, "_limiter", limiter)
+    authed = TestClient(app)
+
+    statuses = [authed.post("/api/feedback", json={}).status_code for _ in range(5)]
+
+    assert statuses == [400] * 5  # 한도(1회)를 넘어도 429가 없다
+    assert limiter._hits == {}  # 제한기에 기록조차 하지 않는다
+
+
+def test_rejected_requests_do_not_use_the_ip_rate_limit_either(monkeypatch):
+    limiter = RateLimiter(1, 60.0)
+    monkeypatch.setattr(engagement_router, "_limiter", limiter)
     anonymous = client_with(None)
 
-    for _ in range(5):
-        assert anonymous.post("/api/feedback", json={}).status_code == 401
+    statuses = [anonymous.post("/api/feedback", json={}).status_code for _ in range(5)]
 
-    authed = TestClient(app)
-    assert authed.post("/api/feedback", json={}).status_code == 400
-    assert authed.post("/api/feedback", json={}).status_code == 400
-    assert authed.post("/api/feedback", json={}).status_code == 429
+    assert statuses == [401] * 5
+    assert limiter._hits == {}
