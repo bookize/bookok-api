@@ -9,6 +9,8 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.auth import GATEWAY_HEADER
+
 from .conftest import REASON, Upstream, rows
 
 RECOMMEND = {
@@ -151,3 +153,23 @@ def test_libraries_unavailable_when_data4library_is_down(client: TestClient, ups
     assert res.status_code == 200  # 정보나루 장애는 오류가 아니라 status로 알린다
     assert res.json()["status"] == "unavailable"
     assert res.json()["libraries"] == []
+
+
+def test_requests_without_the_gateway_secret_are_rejected_before_any_work(
+    client: TestClient, upstream: Upstream, sessionmaker
+):
+    del client.headers[GATEWAY_HEADER]
+    request_id = str(uuid4())
+    isbn = "9791162544327"
+
+    responses = [
+        client.post("/api/recommendations", json=RECOMMEND),
+        client.get(f"/api/books/{isbn}/libraries", params={"region": "11010"}),
+        client.post("/api/feedback", json={"requestId": request_id, "isbn": isbn, "vote": "like"}),
+        client.post("/api/clicks", json={"requestId": request_id, "isbn": isbn, "target": "buy"}),
+    ]
+
+    assert [r.status_code for r in responses] == [401, 401, 401, 401]
+    assert {r.json()["error"] for r in responses} == {"unauthorized"}
+    assert sum(upstream.calls.values()) == 0  # 외부 API를 한 번도 부르지 않는다
+    assert rows(sessionmaker, "recommendation_request") == []
