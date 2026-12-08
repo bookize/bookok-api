@@ -2,8 +2,6 @@ import importlib.util
 import json
 from pathlib import Path
 
-import pytest
-
 _spec = importlib.util.spec_from_file_location(
     "post_review", Path(__file__).parents[1] / ".github/scripts/post_review.py"
 )
@@ -38,6 +36,8 @@ diff --git "a/\\355\\225\\234.py" "b/\\355\\225\\234.py"
 +x = 1
 """
 
+META = {"number": 7, "headRefOid": "abc1234def"}
+
 
 def test_parse_valid_right_lines() -> None:
     assert post_review.parse_valid_right_lines(DIFF) == {
@@ -51,99 +51,147 @@ def test_parse_valid_right_lines() -> None:
 
 def test_parse_only_splits_on_newline() -> None:
     # 폼피드·U+2028·단독 CR은 git에선 줄 구분자가 아니다
-    diff = "diff --git a/x b/x\n+++ b/x\n@@ -0,0 +1,3 @@\n+a\x0cb\n+c\u2028d\r\n+e\rf\n"
+    diff = "diff --git a/x b/x\n+++ b/x\n@@ -0,0 +1,3 @@\n+a\x0cb\n+c d\r\n+e\rf\n"
     assert post_review.parse_valid_right_lines(diff) == {("x", 1), ("x", 2), ("x", 3)}
 
 
-META = {
-    "number": 7,
-    "title": "ci: 리뷰",
-    "url": "https://github.com/o/r/pull/7",
-    "state": "OPEN",
-    "author": {"login": "dev"},
-    "headRefName": "ci/Agy-Review",
-    "baseRefName": "main",
-    "headRefOid": "abc123",
-    "commits": [{"oid": "1234567890", "messageHeadline": "h", "messageBody": ""}],
-}
-
-
-def test_main_builds_review_files(tmp_path: Path) -> None:
-    (tmp_path / "pr_meta.json").write_text(json.dumps(META))
-    (tmp_path / "pr_diff.patch").write_text(DIFF)
-    (tmp_path / "result.json").write_text(
-        json.dumps(
-            {
-                "walkthrough": "W",
-                "review_summary": "R",
-                "summary": 'S "quoted"\n---',
-                "verdict": "Request Changes",
-                "score": 60,
-                "risk": "high",
-                "comments": [
-                    {
-                        "path": "./a.c",
-                        "line": 2,
-                        "severity": "blocker",
-                        "title": "T",
-                        "body": "inline",
-                        "suggestion": "fix it",
-                    },
-                    {"path": "a.c", "line": 99, "severity": "low", "body": "off-diff"},
-                    {"path": "b/a.c", "line": 3, "severity": "low", "body": "prefixed"},
-                    {"path": "a.c", "line": "1", "severity": "low", "body": "str line"},
-                    {"path": "b.py", "line": None, "severity": "low", "body": "no line"},
-                ],
-            }
-        )
-    )
-
-    post_review.main([str(tmp_path), "<!-- m -->", "Opus"])
-
-    payload = json.loads((tmp_path / "review_payload.json").read_text())
-    assert payload["commit_id"] == "abc123"
-    assert payload["comments"][0] == {
+def _comment(**kw: object) -> dict:
+    base = {
         "path": "a.c",
         "line": 2,
-        "side": "RIGHT",
-        "body": "**[BLOCKER] T**\n\ninline\n\n**개선안:** fix it",
-    }
-    assert payload["comments"][1]["path"] == "a.c"  # diff 헤더의 b/ 접두사 제거
-    assert payload["comments"][2]["line"] == 1  # 문자열 line "1"도 인라인으로
-    assert "- **[LOW]** `a.c:99` — off-diff" in payload["body"]
-    assert "- **[LOW]** `b.py` — no line" in payload["body"]  # path:None 아님
-    assert (tmp_path / "walkthrough_comment.md").read_text().startswith("<!-- m -->\n")
-    assert "`a.c:2` — T — inline (개선안: fix it)" in (tmp_path / "fallback_comment.md").read_text()
-
-    assert (tmp_path / "page_slug").read_text() == "pr-007-ci-agy-review"
-    page = (tmp_path / "review_page.md").read_text()
-    _, front_raw, body = page.split("---\n", 2)  # summary 안의 '---'는 JSON 문자열로 이스케이프됨
-    front = json.loads(front_raw)
-    assert front["status"] == "changes-requested"
-    assert front["pr"]["repo"] == "o/r"
-    assert front["review"]["findings"][0] == {
-        "id": "R1",
         "severity": "high",
-        "title": "[BLOCKER] T",
-        "location": "a.c:2",
-        "detail": "inline",
-        "fix": "fix it",
+        "key": "k",
+        "title": "T",
+        "intent": "I",
+        "concern": "C",
+        "suggestion": "S",
     }
-    assert front["review"]["commits"] == [{"sha": "1234567", "title": "h", "desc": ""}]
-    assert front["metrics"][1]["tone"] == "danger"
-    assert "## 주요 변경사항\n\nW" in body
+    return base | kw
 
 
-@pytest.mark.parametrize(
-    ("verdict", "status"),
-    [
-        ("Approve", "approved"),
-        ("Approve with Suggestions", "open"),
-        ("Request Changes", "changes-requested"),
-    ],
-)
-def test_page_status_mapping(verdict: str, status: str) -> None:
-    _, page = post_review.build_page(META, {"verdict": verdict}, [], "x")
-    front = json.loads(page.split("---\n", 2)[1])
-    assert front["status"] == status
-    assert front["metrics"][0]["tone"] == "danger"  # score 없음 → 0점
+def _run(
+    tmp_path: Path,
+    result: dict,
+    prior: list | None = None,
+    diff: str = DIFF,
+    scope: dict | None = None,
+) -> int:
+    (tmp_path / "pr_meta.json").write_text(json.dumps(META))
+    (tmp_path / "pr_diff.patch").write_text(diff)
+    (tmp_path / "result.json").write_text(json.dumps({"change_summary": "WHY", **result}))
+    if prior is not None:
+        (tmp_path / "prior_threads.json").write_text(json.dumps(prior))
+    if scope is not None:
+        (tmp_path / "review_scope.json").write_text(json.dumps(scope))
+    return post_review.main([str(tmp_path), "<!-- m -->"])
+
+
+def _payload(tmp_path: Path) -> dict:
+    return json.loads((tmp_path / "review_payload.json").read_text())
+
+
+def test_inline_body_focuses_on_intent_and_carries_key(tmp_path: Path) -> None:
+    assert _run(tmp_path, {"comments": [_comment(path="./a.c")]}) == 0
+
+    payload = _payload(tmp_path)
+    assert payload["commit_id"] == "abc1234def"
+    assert payload["comments"] == [
+        {
+            "path": "a.c",
+            "line": 2,
+            "side": "RIGHT",
+            "body": "**[HIGH] T**\n\n**의도와 맥락**\nI\n\n**문제**\nC\n\n**제안**\nS\n\n"
+            "<!-- ai-review-key:k -->",
+        }
+    ]
+    summary = (tmp_path / "summary_comment.md").read_text()
+    assert summary.startswith("<!-- m -->\n## 📋 변경사항 요약\n\nWHY\n")
+    assert "`abc1234`" in summary
+    assert "판정: **Request Changes**" in summary
+    assert "리뷰 범위: PR 전체" in summary
+    assert summary.rstrip().endswith("<!-- ai-review-sha:abc1234def -->")
+    assert (tmp_path / "open_threads").read_text() == "1"
+
+
+def test_low_is_dropped_and_unknown_severity_blocks(tmp_path: Path) -> None:
+    result = {
+        "comments": [
+            _comment(key="low", severity="low"),
+            _comment(key="odd", severity="blocker"),
+        ],
+    }
+    assert _run(tmp_path, result) == 0
+
+    comments = _payload(tmp_path)["comments"]
+    assert len(comments) == 1
+    assert comments[0]["body"].startswith("**[MEDIUM] T**")
+    assert "LOW" not in _payload(tmp_path)["body"]
+
+
+def test_off_diff_findings_are_anchored_inside_diff(tmp_path: Path) -> None:
+    result = {
+        "comments": [
+            _comment(key="same-file", line=99),
+            _comment(key="prefixed", path="b/a.c", line="3"),
+            _comment(key="other-file", path="b.py", line=5),
+        ],
+    }
+    assert _run(tmp_path, result) == 0
+
+    comments = _payload(tmp_path)["comments"]
+    assert [(c["path"], c["line"]) for c in comments] == [
+        ("a.c", 3),  # 같은 파일의 가장 가까운 라인
+        ("a.c", 3),  # b/ 접두사·문자열 라인 정규화, 옮기지 않음
+        ("a.c", 1),  # PR에 없는 파일은 첫 변경 라인
+    ]
+    assert "`a.c:99`" in comments[0]["body"]
+    assert "📍" not in comments[1]["body"]
+    assert "`b.py:5`" in comments[2]["body"]
+
+
+def test_unplaceable_finding_fails(tmp_path: Path) -> None:
+    only_deletion = "diff --git a/g b/g\n--- a/g\n+++ /dev/null\n@@ -1 +0,0 @@\n-bye\n"
+    assert _run(tmp_path, {"comments": [_comment()]}, diff=only_deletion) == 2
+
+
+def test_prior_keys_are_not_reposted(tmp_path: Path) -> None:
+    prior = [
+        {"id": "T1", "key": "open-dup", "isResolved": False},
+        {"id": "T2", "key": "done-before", "isResolved": True},
+        {"id": "T3", "key": "still-open", "isResolved": False},
+    ]
+    result = {
+        "comments": [
+            _comment(key="open-dup"),
+            _comment(key="done-before"),
+            _comment(key="new"),
+            _comment(key="new"),
+        ],
+    }
+    scope = {"mode": "incremental", "base": "0123456789"}
+    assert _run(tmp_path, result, prior, scope=scope) == 0
+
+    comments = _payload(tmp_path)["comments"]
+    assert [post_review.extract_key(c["body"]) for c in comments] == ["new"]
+    assert not (tmp_path / "resolve_threads.json").exists()  # 리뷰는 스레드를 해결하지 않는다
+    summary = (tmp_path / "summary_comment.md").read_text()
+    assert "같은 지적 3건" in summary
+    assert "아직 해결되지 않은 이전 스레드: 2건" in summary
+    assert "리뷰 범위: 증분 (`0123456..abc1234`)" in summary
+    assert (tmp_path / "open_threads").read_text() == "3"
+
+
+def test_approve_when_nothing_remains(tmp_path: Path) -> None:
+    prior = [{"id": "T1", "key": "old", "isResolved": True}]
+    assert _run(tmp_path, {"comments": []}, prior) == 0
+
+    assert _payload(tmp_path)["comments"] == []
+    assert "판정: **Approve**" in (tmp_path / "summary_comment.md").read_text()
+    assert (tmp_path / "open_threads").read_text() == "0"
+
+
+def test_normalize_key() -> None:
+    assert post_review.normalize_key(" Service Fallback!! ", "p", "t") == "service-fallback"
+    auto = post_review.normalize_key("", "p", "t")
+    assert auto.startswith("auto-")
+    assert auto == post_review.normalize_key(None, "p", "t")
