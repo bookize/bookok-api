@@ -1,16 +1,29 @@
-"""AI 리뷰 결과(JSON)를 PR Review 페이로드·Walkthrough 코멘트·Pages 리뷰 문서로 변환한다.
+"""AI 리뷰 결과(JSON)를 PR 요약 코멘트와 Review 페이로드로 변환한다.
 
-usage: post_review.py <context_dir> <marker> <title>
+usage: post_review.py <context_dir> <marker>
+
+입력(<context_dir>): pr_meta.json, pr_diff.patch, result.json,
+                     prior_threads.json(선택), review_scope.json(선택)
+출력(<context_dir>):
+- summary_comment.md: 임시 "리뷰 중" 코멘트를 대체할 변경사항 요약 (리뷰한 커밋 마커 포함)
+- review_payload.json: 인라인 스레드 리뷰 (comments가 비면 게시하지 않는다)
+- open_threads: 게시 후 남는 미해결 AI 스레드 수 (auto-fix 실행 여부 판단용)
+
+리뷰는 스레드를 해결하지 않는다. 해결은 auto-fix(자기가 고친 스레드)나 사람이 한다.
+
+모든 지적(critical·high·medium)은 머지를 막는 스레드가 되어야 하므로,
+diff 밖 위치를 가리키면 diff 안의 가장 가까운 라인에 단다. 달 곳이 없으면 종료 코드 2로 실패한다.
 """
 
+import hashlib
 import json
 import re
 import sys
-from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
-VERDICT_STATUS = {"Approve": "approved", "Request Changes": "changes-requested"}
+SEVERITIES = ("critical", "high", "medium")
+KEY_MARKER = "<!-- ai-review-key:{} -->"
+SHA_MARKER = "<!-- ai-review-sha:{} -->"
 
 
 def _diff_path(header: str) -> str | None:
@@ -52,184 +65,177 @@ def parse_valid_right_lines(diff_text: str) -> set[tuple[str, int]]:
     return valid
 
 
-def main(argv: list[str]) -> None:
-    """<ctx>의 pr_meta.json·pr_diff.patch·result.json을 읽어 같은 디렉터리에 게시용 파일을 쓴다."""
-    ctx, marker, title = Path(argv[0]), argv[1], argv[2]
+def normalize_key(raw: object, path: str, title: str) -> str:
+    """모델이 준 key를 마커에 안전한 문자만 남겨 정규화한다. 비면 경로·제목 해시로 만든다."""
+    key = re.sub(r"[^a-z0-9._:/-]+", "-", str(raw or "").strip().lower()).strip("-")[:80]
+    if key:
+        return key
+    return "auto-" + hashlib.sha256(f"{path}\n{title}".encode()).hexdigest()[:12]
+
+
+def extract_key(body: str) -> str | None:
+    m = re.search(r"<!-- ai-review-key:(\S+) -->", body or "")
+    return m.group(1) if m else None
+
+
+def anchor(path: str, line: object, valid: set[tuple[str, int]]) -> tuple[str, int, bool] | None:
+    """(path, line)을 diff 안의 라인으로 옮긴다. 반환: (path, line, 옮겼는지) 또는 None."""
+    if isinstance(line, int) and (path, line) in valid:
+        return path, line, False
+    same_file = sorted(n for p, n in valid if p == path)
+    if same_file:
+        target = line if isinstance(line, int) else 0
+        return path, min(same_file, key=lambda n: (abs(n - target), n)), True
+    if valid:
+        first_path, first_line = min(valid)
+        return first_path, first_line, True
+    return None
+
+
+def _clean_path(raw: object, valid: set[tuple[str, int]]) -> str:
+    path = str(raw or "").strip().removeprefix("./")
+    # 모델이 diff 헤더의 a/·b/ 접두사를 그대로 따라 쓴 경우
+    if path.startswith(("a/", "b/")) and any(p == path[2:] for p, _ in valid):
+        return path[2:]
+    return path
+
+
+def build_inline_body(c: dict, key: str, moved_from: str | None) -> str:
+    sev = c["severity"].upper()
+    parts = [f"**[{sev}] {c['title']}**".rstrip()]
+    if moved_from:
+        parts.append(
+            f"> 📍 지적 위치 `{moved_from}`가 diff 밖이라 가장 가까운 변경 라인에 남깁니다."
+        )
+    if c["intent"]:
+        parts.append(f"**의도와 맥락**\n{c['intent']}")
+    if c["concern"]:
+        parts.append(f"**문제**\n{c['concern']}")
+    if c["suggestion"]:
+        parts.append(f"**제안**\n{c['suggestion']}")
+    parts.append(KEY_MARKER.format(key))
+    return "\n\n".join(parts)
+
+
+def main(argv: list[str]) -> int:
+    ctx, marker = Path(argv[0]), argv[1]
 
     meta = json.loads((ctx / "pr_meta.json").read_text(encoding="utf-8"))
-    structured = json.loads((ctx / "result.json").read_text(encoding="utf-8"))
-    valid_lines = parse_valid_right_lines(
+    result = json.loads((ctx / "result.json").read_text(encoding="utf-8"))
+    prior_path = ctx / "prior_threads.json"
+    prior = json.loads(prior_path.read_text(encoding="utf-8")) if prior_path.exists() else []
+    scope_path = ctx / "review_scope.json"
+    scope = json.loads(scope_path.read_text(encoding="utf-8")) if scope_path.exists() else {}
+    valid = parse_valid_right_lines(
         (ctx / "pr_diff.patch").read_bytes().decode("utf-8", errors="replace")
     )
 
-    walkthrough = (structured.get("walkthrough") or "").strip()
-    review_summary = (structured.get("review_summary") or "").strip()
+    prior_keys = {t["key"] for t in prior if t.get("key")}
+    inline: list[dict] = []
+    new_keys: set[str] = set()
+    counts = dict.fromkeys(SEVERITIES, 0)
+    unplaceable: list[str] = []
+    skipped_dup = 0
 
-    inline_comments = []
-    off_diff_comments = []
-    all_comments_md = []
-    findings: list[tuple[str, str, str, str, str]] = []
-
-    for c in structured.get("comments") or []:
-        path = str(c.get("path", "")).strip().removeprefix("./")
-        line = c.get("line")
+    for raw in result.get("comments") or []:
+        sev = str(raw.get("severity", "")).strip().lower()
+        if sev == "low":
+            continue
+        line = raw.get("line")
         if isinstance(line, str) and line.strip().isdigit():  # 모델이 "12"처럼 문자열로 준 경우
             line = int(line)
-        # 모델이 diff 헤더의 a/·b/ 접두사를 그대로 따라 쓴 경우
-        if path.startswith(("a/", "b/")) and (path[2:], line) in valid_lines:
-            path = path[2:]
-        sev = str(c.get("severity", "medium")).upper()
-        head = str(c.get("title", "")).strip()
-        body = str(c.get("body", "")).strip()
-        suggestion = str(c.get("suggestion", "")).strip()
-        if not path or not body:
+        path = _clean_path(raw.get("path"), valid)
+        c = {
+            # 알 수 없는 등급은 막는 쪽(medium)으로 본다
+            "severity": sev if sev in SEVERITIES else "medium",
+            "title": str(raw.get("title", "")).strip(),
+            "intent": str(raw.get("intent", "")).strip(),
+            "concern": str(raw.get("concern", "")).strip(),
+            "suggestion": str(raw.get("suggestion", "")).strip(),
+        }
+        if not path or not (c["concern"] or c["title"]):
+            continue
+        key = normalize_key(raw.get("key"), path, c["title"])
+        if key in prior_keys or key in new_keys:
+            skipped_dup += 1
             continue
 
+        placed = anchor(path, line, valid)
         loc = f"{path}:{line}" if isinstance(line, int) else path
-        text = f"{head} — {body}" if head else body
-        if suggestion:
-            text += f" (개선안: {suggestion})"
-        item = f"- **[{sev}]** `{loc}` — {text}"
-        all_comments_md.append(item)
-        findings.append((sev, head, loc, body, suggestion))
+        if placed is None:
+            unplaceable.append(loc)
+            continue
+        new_keys.add(key)
+        counts[c["severity"]] += 1
+        p, n, moved = placed
+        inline.append(
+            {
+                "path": p,
+                "line": n,
+                "side": "RIGHT",
+                "body": build_inline_body(c, key, loc if moved else None),
+            }
+        )
 
-        if isinstance(line, int) and (path, line) in valid_lines:
-            inline = f"**[{sev}] {head}**\n\n{body}" if head else f"**[{sev}]** {body}"
-            if suggestion:
-                inline += f"\n\n**개선안:** {suggestion}"
-            inline_comments.append({"path": path, "line": line, "side": "RIGHT", "body": inline})
-        else:
-            off_diff_comments.append(item)
-
-    walkthrough_parts = [
-        marker,
-        "## 📋 PR 주요 변경사항 요약",
+    count_note = " · ".join(f"{s.upper()} {n}" for s, n in counts.items() if n)
+    review_body = [
+        "## 🤖 AI 리뷰",
         "",
-        walkthrough or "변경사항 요약을 생성하지 못했습니다.",
+        f"새 지적 {len(inline)}건 ({count_note}). 모든 스레드를 해결해야 머지됩니다.",
+        "의도된 동작이라면 스레드에 이유를 답글로 남기고 해결하세요.",
     ]
-    (ctx / "walkthrough_comment.md").write_text("\n".join(walkthrough_parts), encoding="utf-8")
-
-    review_body_parts = [f"## {title}", "", review_summary]
-    if off_diff_comments:
-        review_body_parts.extend(["", "### 추가 코멘트 (diff 외 위치)", *off_diff_comments])
-
     payload = {
         "commit_id": meta["headRefOid"],
         "event": "COMMENT",
-        "body": "\n".join(review_body_parts),
-        "comments": inline_comments,
+        "body": "\n".join(review_body),
+        "comments": inline,
     }
     (ctx / "review_payload.json").write_text(
         json.dumps(payload, ensure_ascii=False), encoding="utf-8"
     )
 
-    fallback_parts = [f"## {title}", "", review_summary]
-    if all_comments_md:
-        fallback_parts.extend(["", "### 상세 리뷰 코멘트", *all_comments_md])
-    (ctx / "fallback_comment.md").write_text("\n".join(fallback_parts), encoding="utf-8")
-
-    slug, page = build_page(meta, structured, findings, title)
-    (ctx / "page_slug").write_text(slug, encoding="utf-8")
-    (ctx / "review_page.md").write_text(page, encoding="utf-8")
-
-
-def build_page(
-    meta: dict, structured: dict, findings: list[tuple[str, str, str, str, str]], author: str
-) -> tuple[str, str]:
-    """bookok-e.github.io의 content/pr-reviews 스키마(AGENTS.md 3-1)에 맞는 문서를 만든다.
-
-    frontmatter는 JSON으로 쓴다. YAML의 부분집합이라 gray-matter가 그대로 읽고,
-    모델 출력이 YAML 구조를 깨뜨리지 못한다.
-    """
-    number = int(meta["number"])
-    branch = str(meta.get("headRefName", ""))
-    slug = "-".join(
-        filter(None, [f"pr-{number:03d}", re.sub(r"[^a-z0-9]+", "-", branch.lower()).strip("-")])
-    )
-
-    verdict = str(structured.get("verdict", ""))
-    score = int(structured.get("score") or 0)
-    counts: dict[str, int] = {}
-    for sev, *_ in findings:
-        counts[sev] = counts.get(sev, 0) + 1
-    count_note = " · ".join(f"{k.title()} {v}" for k, v in counts.items())
-
-    front = {
-        "title": f"PR #{number}: {meta.get('title', '')}",
-        "category": "pr-reviews",
-        "date": datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat(),
-        "status": VERDICT_STATUS.get(verdict, "open"),
-        "risk": structured.get("risk", "medium"),
-        "summary": structured.get("summary", ""),
-        "tags": structured.get("tags") or [],
-        "author": author,
-        "pr": {
-            "number": number,
-            # url: https://github.com/<owner>/<repo>/pull/<n>
-            "repo": "/".join(str(meta.get("url", "")).split("/")[3:5]),
-            "url": meta.get("url", ""),
-            "state": meta.get("state", "OPEN"),
-            "author": (meta.get("author") or {}).get("login", ""),
-            "branch": branch,
-            "base": meta.get("baseRefName", ""),
-            "filesChanged": meta.get("changedFiles", 0),
-            "additions": meta.get("additions", 0),
-            "deletions": meta.get("deletions", 0),
-        },
-        "metrics": [
-            {
-                "label": "AI 종합 점수",
-                "value": f"{score} / 100",
-                "tone": "good" if score >= 85 else "warn" if score >= 70 else "danger",
-            },
-            {
-                "label": "리뷰 지적사항",
-                "value": f"{len(findings)}건" + (f" ({count_note})" if count_note else ""),
-                "tone": "danger" if "BLOCKER" in counts else "warn" if findings else "good",
-            },
-        ],
-        "review": {
-            "verdict": verdict,
-            "score": score,
-            "highlights": structured.get("highlights") or [],
-            "aiSummary": structured.get("summary", ""),
-            "scores": structured.get("scores") or [],
-            "findings": [
-                {
-                    "id": f"R{i}",
-                    # 사이트 스키마엔 blocker가 없어 high로 표시하고 제목에 남긴다
-                    "severity": "high" if sev == "BLOCKER" else sev.lower(),
-                    "title": f"[BLOCKER] {head}" if sev == "BLOCKER" else head,
-                    "location": loc,
-                    "detail": body,
-                    "fix": suggestion,
-                }
-                for i, (sev, head, loc, body, suggestion) in enumerate(findings, 1)
-            ],
-            "commits": [
-                {
-                    "sha": c.get("oid", "")[:7],
-                    "title": c.get("messageHeadline", ""),
-                    "desc": c.get("messageBody", ""),
-                }
-                for c in meta.get("commits") or []
-            ],
-        },
-    }
-    body = [
-        "## 주요 변경사항",
-        "",
-        str(structured.get("walkthrough", "")).strip(),
-        "",
-        "## 리뷰 요약",
-        "",
-        str(structured.get("review_summary", "")).strip(),
-        "",
+    # 판정은 모델 출력이 아니라 실제로 남는 미해결 AI 스레드로 정한다
+    remaining = sum(1 for t in prior if not t.get("isResolved"))
+    (ctx / "open_threads").write_text(str(len(inline) + remaining), encoding="utf-8")
+    head = meta["headRefOid"]
+    if scope.get("mode") == "incremental":
+        scope_note = f"증분 (`{str(scope['base'])[:7]}..{head[:7]}`)"
+    else:
+        scope_note = "PR 전체"
+    verdict = "Request Changes" if inline or remaining else "Approve"
+    status = [
+        f"- 판정: **{verdict}**",
+        f"- 리뷰 범위: {scope_note}",
+        f"- 새 스레드: {len(inline)}건" + (f" ({count_note})" if count_note else ""),
     ]
-    return slug, "---\n" + json.dumps(
-        front, ensure_ascii=False, indent=2
-    ) + "\n---\n\n" + "\n".join(body)
+    if remaining:
+        status.append(f"- 아직 해결되지 않은 이전 스레드: {remaining}건")
+    if skipped_dup:
+        status.append(f"- 이전 리뷰와 같은 지적 {skipped_dup}건은 다시 달지 않았습니다.")
+    summary = [
+        marker,
+        "## 📋 변경사항 요약",
+        "",
+        str(result.get("change_summary") or "").strip() or "변경사항 요약을 생성하지 못했습니다.",
+        "",
+        f"### 🤖 AI 리뷰 결과 (`{head[:7]}`)",
+        "",
+        *status,
+        "",
+        # 다음 리뷰가 증분 범위를 정할 때 읽는다
+        SHA_MARKER.format(head),
+    ]
+    (ctx / "summary_comment.md").write_text("\n".join(summary) + "\n", encoding="utf-8")
+
+    if unplaceable:
+        print(
+            "::error::diff에 RIGHT 라인이 없어 지적을 스레드로 달 수 없습니다: "
+            + ", ".join(unplaceable),
+            file=sys.stderr,
+        )
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:4])
+    sys.exit(main(sys.argv[1:3]))
