@@ -36,7 +36,7 @@ class LibraryItem(CamelModel):
     name: str = Field(description="도서관 이름", examples=["서울특별시교육청정독도서관"])
     address: str = Field(description="도서관 주소", examples=["서울특별시 종로구 북촌로5길 48"])
     homepage: str | None = Field(
-        description="도서관 홈페이지 URL. 없으면 `null`. 클릭 기록 `target=library`가 이동하는 곳",
+        description="도서관 홈페이지 URL. 없으면 `null`. 이 링크의 클릭은 기록하지 않는다",
         examples=["http://jdlib.sen.go.kr/"],
     )
     latitude: float | None = Field(
