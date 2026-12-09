@@ -15,7 +15,7 @@ FE 1명, BE 3명. 추천 기능(`POST /api/recommendations`) 구현에 필요한
 | --- | --- | --- |
 | 소장 도서관(API·화면) | `features/libraries`(백·프런트) | 정보나루 클라이언트를 함께 씀 |
 | 피드백·클릭(API·화면) | `features/engagement`(백·프런트), 피드백·클릭 테이블 | 추천 결과 저장 후 시작 가능 |
-| 90일 삭제 작업 | `jobs/purge.py` | 출시 전까지 |
+| 90일 삭제 작업 | `jobs/purge.py` | 구현 완료(`uv run python -m jobs.purge`). 매일 실행하는 스케줄러 연결은 배포와 함께, 출시 전까지 |
 | 배포·서버 IP 등록 | `deploy/`, 고정 IP 서버 | 개발 중에는 하루 500건으로 충분. IP 등록은 출시 전 필수 |
 |  |  |  |
 
