@@ -54,13 +54,6 @@ def client(sessionmaker, monkeypatch):
     return TestClient(app)
 
 
-@pytest.fixture
-def ip_limit_applies(monkeypatch):
-    """게이트웨이 시크릿이 검증된 요청은 IP 제한을 건너뛴다. 제한기 자체를 보려는 테스트는
-    '게이트웨이 인증이 안 된 요청'으로 취급해 제한기가 돌게 한다."""
-    monkeypatch.setattr(engagement_router, "is_gateway_authenticated", lambda _request: False)
-
-
 def seed(maker, request_id: UUID, isbns: list[str]) -> None:
     async def go():
         async with maker() as session, session.begin():
@@ -211,7 +204,7 @@ def test_click_text_plain_still_validates(client, sessionmaker):
     assert rows(sessionmaker, "recommendation_click") == []
 
 
-def test_click_text_plain_counts_toward_rate_limit(client, ip_limit_applies, monkeypatch):
+def test_click_text_plain_counts_toward_rate_limit(client, monkeypatch):
     monkeypatch.setattr(engagement_router, "_limiter", RateLimiter(1, 60.0))
     body = json.dumps({"requestId": str(REQUEST_ID), "isbn": ISBN, "target": "buy"})
     assert beacon(client, body).status_code == 204
@@ -296,7 +289,7 @@ def test_uvicorn_access_log_does_not_contain_client_ip(caplog):
 # ---- 요청 제한 ----
 
 
-def test_rate_limit_returns_429_per_ip(client, sessionmaker, ip_limit_applies, monkeypatch):
+def test_rate_limit_returns_429_per_ip(client, sessionmaker, monkeypatch):
     monkeypatch.setattr(engagement_router, "_limiter", RateLimiter(2, 60.0))
     a = TestClient(app, client=("203.0.113.1", 1111))
     b = TestClient(app, client=("203.0.113.2", 2222))
@@ -310,7 +303,7 @@ def test_rate_limit_returns_429_per_ip(client, sessionmaker, ip_limit_applies, m
     assert len(rows(sessionmaker, "recommendation_click")) == 3  # 제한된 요청은 저장하지 않는다
 
 
-def test_requests_failing_validation_count_toward_the_limit(client, ip_limit_applies, monkeypatch):
+def test_requests_failing_validation_count_toward_the_limit(client, monkeypatch):
     monkeypatch.setattr(engagement_router, "_limiter", RateLimiter(2, 60.0))
     assert feedback(client, "love").status_code == 400
     assert click(client, "library").status_code == 400
