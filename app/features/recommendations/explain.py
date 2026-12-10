@@ -14,9 +14,9 @@ TEMPLATE_REASON = "선택한 조건에 맞는 인기 대출 도서입니다."
 MIN_REASON_CHARS = 15
 MAX_REASON_CHARS = 300
 REASON_MAX_TOKENS = 1500  # 3권 x 300자 + JSON. 잘리면 전부 template이 된다
-# ponytail: 임시 하한(text-embedding-3-small 기준, 평가 세트 30권 관찰값).
-# 순위 적합도 사람 채점 후 재보정하고, 모델을 바꾸면 다시 잰다.
-MIN_RELEVANCE_SCORE = 0.22
+# llm_rerank fit 스케일(0->0.0, 1->0.3, 2->0.7, 3->1.0) 기준 fit>=2만 LLM 이유 생성.
+# 실데이터 실험(docs/08-quality-experiments.md) R2·R3 기준 보정값.
+MIN_RELEVANCE_SCORE = 0.65
 
 log = logging.getLogger(__name__)
 

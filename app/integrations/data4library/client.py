@@ -13,8 +13,10 @@ from app.core.config import settings
 from app.core.errors import UpstreamUnavailable
 
 # 매뉴얼에는 http://로 적혀 있지만 HTTPS도 된다(authKey를 평문으로 보내지 않기 위해).
+# loanItemSrch 실응답이 3초를 자주 넘어(최대 ~13초, docs/05-roles.md) 8초로 여유를 둔다.
+# 인기 대출 목록은 candidates.py에서 (연령, 분야)별 하루 캐시되므로 콜드 미스에만 영향이 있다.
 BASE_URL = "https://data4library.kr/api"
-TIMEOUT_SECONDS = 3.0
+TIMEOUT_SECONDS = 8.0
 SOURCE = "data4library"
 
 log = logging.getLogger(__name__)
