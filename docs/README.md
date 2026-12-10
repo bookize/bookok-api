@@ -10,5 +10,6 @@
 | [04-open-api.md](04-open-api.md) | 외부 Open API(정보나루·예스24) 사용 범위, 필드 매핑, 약관 검토 |
 | [05-roles.md](05-roles.md) | 역할분담과 0일차 인터페이스 계약 |
 | [06-appendix.md](06-appendix.md) | 확장안, 추천 방식 비교 |
+| [07-operations.md](07-operations.md) | 운영(GCP): 배포, 도메인, 90일 삭제 스케줄, 로그, 모니터링 |
 
 인터페이스 계약의 기준은 코드(`app/features/*/schemas.py`, 단계 함수 시그니처)다. 문서와 다르면 코드가 맞다.
