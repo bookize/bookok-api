@@ -18,10 +18,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core import db
+from app.core.ratelimit import RateLimiter
 from app.features.engagement import repository as engagement_repository
 from app.features.engagement import router as engagement_router
 from app.features.engagement.models import RecommendationClick, RecommendationFeedback
-from app.features.engagement.ratelimit import RateLimiter
 from app.main import app
 
 REQUEST_ID = uuid4()

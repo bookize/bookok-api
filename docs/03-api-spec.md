@@ -162,11 +162,21 @@
 | HTTP | 경우 | 본문 |
 | --- | --- | --- |
 | 400 | 입력 검증 실패 | `{"error": "invalid_input", "field": "kdc"}` |
-| 429 | 요청 제한 초과 | `{"error": "rate_limited"}` |
+| 429 | 요청 제한 초과 | `{"error": "rate_limited"}`, 추천은 `{"error": "rate_limited", "reason": "daily"}` |
 | 503 | 외부 API 장애로 결과를 만들 수 없음 | `{"error": "upstream_unavailable"}` |
 | 404 | 피드백·클릭 대상 추천·도서가 없음 | `{"error": "not_found"}` |
 | 409 | 같은 책에 피드백을 이미 보냄 | `{"error": "already_submitted"}` |
 
 - **필드 표기**: JSON 필드는 camelCase다. 백엔드 스키마는 공통 베이스 모델(`alias_generator=to_camel`, `populate_by_name=True`)을 상속하고, 응답은 항상 `response_model`로 돌려준다(dict를 직접 반환하면 snake\_case가 섞임). 값(`invalid_input`, `loan_order` 등)과 쿼리 파라미터(`region`)는 그대로 쓴다
 - 입력 검증은 서버에서도 하고, IP 기준 요청 제한을 둔다(IP·사용자 식별자는 저장하지 않음). 피드백·클릭은 IP 하나당 1분에 합쳐서 60회까지 받는다
+- **추천 호출 제한**(비로그인, #55): IP와 세션마다 하루 10회와 1분에 3회, 서비스 전체 하루 1,000회. 하루는 한국 시간 자정에 초기화하고, 입력 검증을 통과한 요청만 센다
+  - 웹은 브라우저마다 익명 ID(UUID 등, `[A-Za-z0-9_-]` 8~64자)를 만들어 `X-Session-Id` 헤더로 보낸다. 제한에만 쓰고 저장하지 않는다. 없어도 IP로 제한한다
+  - 429 본문의 `reason`으로 안내 문구를 고른다. `Retry-After` 헤더(초)도 함께 온다
+
+    | `reason` | 뜻 | 안내 예 |
+    | --- | --- | --- |
+    | `minute` | 1분에 3회 초과 | "잠시 후 다시 시도해 주세요" |
+    | `daily` | 사용자 하루 10회 초과 | "오늘 추천을 모두 사용했어요. 내일 다시 이용해 주세요" |
+    | `global` | 서비스 전체 하루 한도 초과 | "오늘은 추천 요청이 많아 마감됐어요. 내일 다시 이용해 주세요" |
+- **사용자 IP**: 브라우저가 `api.bookok.kr`을 직접 호출한다(CORS 허용 출처는 `CORS_ORIGINS`). 서버는 `X-Forwarded-For`에서 앞단 프록시가 덧붙인 오른쪽 `TRUSTED_PROXY_HOPS`번째 값을 사용자 IP로 쓴다(Cloud Run 직접 1, 로드밸런서 경유 2). 클라이언트가 넣은 왼쪽 값은 믿지 않는다
 - 일부 장애는 오류 대신 200으로 돌려주고 필드로 알린다(`concernApplied`, `status: unavailable`)

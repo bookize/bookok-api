@@ -1,3 +1,4 @@
+import math
 from typing import Literal
 
 from fastapi import FastAPI, Request
@@ -27,8 +28,30 @@ class UpstreamUnavailable(Exception):
         self.source = source
 
 
+RateLimitReason = Literal["minute", "daily", "global"]
+
+
+class RateLimitedError(ErrorResponse):
+    """429. `reason`이 있으면 웹이 안내 문구를 고른다.
+
+    - minute: 1분 한도. 잠시 후 다시
+    - daily: 사용자(IP·세션) 하루 한도. 내일 다시
+    - global: 서비스 전체 하루 한도(비상 차단). 내일 다시
+    """
+
+    reason: RateLimitReason | None = None
+
+
 class RateLimited(Exception):
-    """IP 기준 요청 제한을 넘었다. 429 {"error": "rate_limited"}로 응답한다."""
+    """요청 제한을 넘었다. 429 {"error": "rate_limited", "reason"?: ...}로 응답한다.
+
+    retry_after(초)가 있으면 `Retry-After` 헤더로 알린다.
+    """
+
+    def __init__(self, reason: RateLimitReason | None = None, retry_after: float | None = None):
+        super().__init__(reason or "rate_limited")
+        self.reason = reason
+        self.retry_after = retry_after
 
 
 def register_error_handlers(app: FastAPI) -> None:
@@ -45,4 +68,12 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RateLimited)
     async def rate_limited(_: Request, exc: RateLimited) -> JSONResponse:
-        return JSONResponse(status_code=429, content={"error": "rate_limited"})
+        content: dict[str, str] = {"error": "rate_limited"}
+        if exc.reason:
+            content["reason"] = exc.reason
+        headers = (
+            {"Retry-After": str(max(1, math.ceil(exc.retry_after)))}
+            if exc.retry_after is not None
+            else None
+        )
+        return JSONResponse(status_code=429, content=content, headers=headers)
