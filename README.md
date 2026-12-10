@@ -14,7 +14,7 @@ uv run pytest
 uv run uvicorn app.main:app --reload
 ```
 
-피드백·클릭은 익명으로만 모으므로 IP를 로그에 남기지 않는다. uvicorn access log의 클라이언트 주소는 앱이 뜰 때 가려지고(`app/core/logging.py`), 운영에서 access log가 필요 없으면 `--no-access-log`로 띄워도 된다. 호출 제한기가 프로세스 단위라 운영은 워커 1개(`--workers 1`)로 띄운다.
+피드백·클릭은 익명으로만 모으므로 IP를 로그에 남기지 않는다. uvicorn access log의 클라이언트 주소는 앱이 뜰 때 가려지고(`app/core/logging.py`), 운영에서 access log가 필요 없으면 `--no-access-log`로 띄워도 된다. 호출 제한기가 프로세스 단위라 운영은 워커 1개(`--workers 1`), 인스턴스 1개로 띄운다(#54). 운영에서는 `TRUSTED_PROXY_HOPS`(Cloud Run 직접 1, 로드밸런서 경유 2)와 `CORS_ORIGINS`를 설정한다. uvicorn `--forwarded-allow-ips='*'`는 위조 가능한 IP를 믿게 되므로 쓰지 않는다.
 
 ## 현재 상태
 
