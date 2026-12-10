@@ -5,20 +5,19 @@
 ## 구성
 
 ```
-브라우저(bookok.kr) ──HTTPS──▶ api.bookok.kr
-                              글로벌 외부 HTTPS 로드밸런서(고정 IP bookok-api-ip)
-                              ▶ 서버리스 NEG ▶ Cloud Run bookok-api ──▶ Cloud SQL bookok-dev-db
+클라이언트 ──HTTPS──▶ https://bookok-api-899136641561.asia-northeast3.run.app
+                      Cloud Run bookok-api ──▶ Cloud SQL bookok-dev-db
 Cloud Scheduler(매일 04:00 KST) ▶ Cloud Run Job bookok-api-purge(90일 삭제)
 ```
 
+`api.bookok.kr`(PM 기준서 2026-12-10의 도메인)은 웹 전환(#49) 때 연결한다. 서울 리전은 Cloud Run 도메인 매핑을 지원하지 않아 로드밸런서(월 약 $18)가 필요하므로, 그전까지는 `run.app` 주소를 쓴다(아래 "api.bookok.kr 연결" 참고).
+
 | 리소스 | 이름 | 비고 |
 |---|---|---|
-| Cloud Run 서비스 | `bookok-api` | 인스턴스 최소·최대 1(호출 제한이 메모리 기반, #54). ingress는 로드밸런서만 |
+| Cloud Run 서비스 | `bookok-api` | 인스턴스 최소·최대 1(호출 제한이 메모리 기반, #54). ingress 전체 허용(`run.app` 직접 호출) |
 | Cloud Run 작업 | `bookok-api-purge` | 같은 이미지, `python -m jobs.purge` |
 | Cloud Run 작업 | `bookok-api-migrate` | 같은 이미지, `alembic upgrade head` |
 | Cloud Scheduler | `bookok-api-purge-daily` | `0 4 * * *` Asia/Seoul, 서비스 계정 `purge-scheduler`(작업 실행 권한만) |
-| 로드밸런서 | `bookok-api-https`(443), `bookok-api-http`(80 → 443 리다이렉트) | 백엔드 `bookok-api-backend`(요청 로그 끔), 인증서 `bookok-api-cert`(Google 관리형) |
-| DNS | Cloudflare `api` A 레코드 → `bookok-api-ip` | **DNS only**(프록시 끔). 켜면 인증서 갱신과 사용자 IP 판별이 깨진다 |
 | 이미지 | `asia-northeast3-docker.pkg.dev/bookok-491905/bookok/api:<커밋>-<설명>` | 저장소 루트 `Dockerfile` |
 
 ## 환경변수
@@ -27,7 +26,7 @@ Cloud Scheduler(매일 04:00 KST) ▶ Cloud Run Job bookok-api-purge(90일 삭�
 
 | 이름 | 운영 값 | 뜻 |
 |---|---|---|
-| `TRUSTED_PROXY_HOPS` | `2` | `X-Forwarded-For`에서 믿을 프록시 수. 로드밸런서 경유는 2(`<사용자>, <로드밸런서>`). `run.app` 직접이면 1 |
+| `TRUSTED_PROXY_HOPS` | `1` | `X-Forwarded-For`에서 믿을 프록시 수. `run.app` 직접은 1(Cloud Run 앞단이 사용자 IP를 맨 오른쪽에 붙인다). 로드밸런서 경유는 2(`<사용자>, <로드밸런서>`) |
 | `CORS_ORIGINS` | `["https://bookok.kr"]` | 브라우저가 직접 호출하는 웹 출처 |
 
 `TRUSTED_PROXY_HOPS`가 실제 경로와 다르면 모든 사용자가 같은 IP로 세어지거나(값이 너무 큼) 위조 IP를 믿게 된다(값이 너무 작음). 로드밸런서를 바꾸거나 앞에 프록시(Cloudflare 등)를 더하면 함께 바꾼다.
@@ -59,11 +58,43 @@ gcloud run jobs execute bookok-api-migrate --region asia-northeast3 --wait
 
 | 항목 | 기준 |
 |---|---|
-| 업타임 체크 | `https://api.bookok.kr/health` |
+| 업타임 체크 | `run.app` 주소의 `/health`(`api.bookok.kr` 연결 후 그 주소로 바꾼다) |
 | 알림 `bookok-api 5xx (503 제외)` | 503이 아닌 5xx가 5분에 3건 초과 |
 | 알림 `bookok-api 503 지속` | 503이 10분에 20건 초과. 정보나루 지연으로 캐시가 빌 때의 503은 정상 범위라 잠깐은 알리지 않는다 |
 
 알림은 이메일 알림 채널 `bookok-api 알림`으로 간다. 받는 주소는 Monitoring > Alerting > Notification channels에서 바꾼다.
+
+## api.bookok.kr 연결 (웹 전환 때)
+
+웹이 `api.bookok.kr`을 직접 호출하도록 바뀌는 시점에 맞춘다. 순서가 어긋나면 IP 판별이 틀어지거나 웹이 끊긴다.
+
+```bash
+G() { gcloud compute --project=bookok-491905 "$@"; }
+gcloud services enable compute.googleapis.com
+G addresses create bookok-api-ip --global --ip-version=IPV4
+G network-endpoint-groups create bookok-api-neg --region=asia-northeast3 \
+  --network-endpoint-type=serverless --cloud-run-service=bookok-api
+G backend-services create bookok-api-backend --global \
+  --load-balancing-scheme=EXTERNAL_MANAGED --no-enable-logging
+G backend-services add-backend bookok-api-backend --global \
+  --network-endpoint-group=bookok-api-neg --network-endpoint-group-region=asia-northeast3
+G url-maps create bookok-api-urlmap --default-service=bookok-api-backend
+G ssl-certificates create bookok-api-cert --global --domains=api.bookok.kr
+G target-https-proxies create bookok-api-https-proxy \
+  --url-map=bookok-api-urlmap --ssl-certificates=bookok-api-cert
+G forwarding-rules create bookok-api-https --global --load-balancing-scheme=EXTERNAL_MANAGED \
+  --address=bookok-api-ip --target-https-proxy=bookok-api-https-proxy --ports=443
+```
+
+1. 위 리소스를 만들고, Cloudflare(`bookok.kr` 네임서버)에 `api` A 레코드 → 고정 IP를 **DNS only**로 추가한다. 프록시(주황 구름)를 켜면 인증서 발급과 IP 판별이 깨진다
+2. `gcloud compute ssl-certificates describe bookok-api-cert --global`이 `ACTIVE`가 될 때까지 기다린다(15~60분)
+3. 웹이 `https://api.bookok.kr`을 호출하도록 배포한 직후, 서비스 설정 두 개를 함께 바꾼다
+   ```bash
+   gcloud run services update bookok-api --region asia-northeast3 \
+     --update-env-vars TRUSTED_PROXY_HOPS=2 --ingress internal-and-cloud-load-balancing
+   ```
+   ingress를 막지 않으면 `run.app`으로 위조한 `X-Forwarded-For`를 보내 호출 제한을 피할 수 있다
+4. 업타임 체크 주소를 `https://api.bookok.kr/health`로 바꾼다
 
 ## 비용 상한
 

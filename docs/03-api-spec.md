@@ -178,5 +178,5 @@
     | `minute` | 1분에 3회 초과 | "잠시 후 다시 시도해 주세요" |
     | `daily` | 사용자 하루 10회 초과 | "오늘 추천을 모두 사용했어요. 내일 다시 이용해 주세요" |
     | `global` | 서비스 전체 하루 한도 초과 | "오늘은 추천 요청이 많아 마감됐어요. 내일 다시 이용해 주세요" |
-- **사용자 IP**: 브라우저가 `api.bookok.kr`을 직접 호출한다(CORS 허용 출처는 `CORS_ORIGINS`). 서버는 `X-Forwarded-For`에서 앞단 프록시가 덧붙인 오른쪽 `TRUSTED_PROXY_HOPS`번째 값을 사용자 IP로 쓴다(Cloud Run 직접 1, 로드밸런서 경유 2). 클라이언트가 넣은 왼쪽 값은 믿지 않는다
+- **사용자 IP**: 브라우저가 백엔드를 직접 호출한다(지금은 Cloud Run `run.app` 주소, 웹 전환 때 `api.bookok.kr`. CORS 허용 출처는 `CORS_ORIGINS`). 서버는 `X-Forwarded-For`에서 앞단 프록시가 덧붙인 오른쪽 `TRUSTED_PROXY_HOPS`번째 값을 사용자 IP로 쓴다(Cloud Run 직접 1, 로드밸런서 경유 2). 클라이언트가 넣은 왼쪽 값은 믿지 않는다
 - 일부 장애는 오류 대신 200으로 돌려주고 필드로 알린다(`concernApplied`, `status: unavailable`)
