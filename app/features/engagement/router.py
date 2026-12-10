@@ -3,7 +3,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 
-from app.core.client_ip import client_ip
+from app.core.client_ip import client_ip, ip_bucket
 from app.core.errors import ErrorResponse, InvalidInputError, RateLimited
 from app.core.ratelimit import RateLimiter
 
@@ -21,7 +21,7 @@ async def rate_limit(request: Request) -> None:
 
     (JSON 문법 자체가 깨진 본문은 FastAPI가 의존성보다 먼저 거절해 여기까지 오지 않는다.)
     """
-    if not _limiter.allow(client_ip(request)):
+    if not _limiter.allow(ip_bucket(client_ip(request))):
         raise RateLimited
 
 

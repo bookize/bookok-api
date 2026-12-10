@@ -12,6 +12,8 @@ uvicorn `--forwarded-allow-ips='*'`는 쓰지 않는다. 그러면 uvicorn이 �
 `request.client`로 바꿔 놓는다.
 """
 
+import ipaddress
+
 from fastapi import Request
 
 from app.core.config import settings
@@ -32,3 +34,21 @@ def client_ip(request: Request, trusted_hops: int | None = None) -> str:
         # 믿는 프록시를 거치지 않은 요청이다. 위조 가능한 값 대신 TCP 상대 주소를 쓴다.
         return peer
     return chain[-hops]
+
+
+def ip_bucket(ip: str) -> str:
+    """호출 제한에서 한 사용자로 셀 단위. IPv6는 /64 대역으로 묶는다.
+
+    IPv6 사용자는 보통 /64 하나를 받아 그 안에서 주소를 거의 마음대로 바꿀 수 있으므로,
+    주소마다 세면 사용자 한도를 우회한다. IPv4와 IPv6에 담긴 IPv4(`::ffff:a.b.c.d`)는 주소 그대로,
+    IP로 읽히지 않는 값(`unknown`, 테스트 클라이언트 이름 등)은 원래 문자열을 쓴다.
+    """
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if isinstance(addr, ipaddress.IPv6Address):
+        if addr.ipv4_mapped:
+            return str(addr.ipv4_mapped)
+        return str(ipaddress.IPv6Network(f"{addr}/64", strict=False))
+    return str(addr)

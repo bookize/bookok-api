@@ -2,6 +2,7 @@
 
 - IP·세션마다 하루 10회, 1분에 3회. IP와 세션(`X-Session-Id`, 웹이 만든 익명 ID)을 각각 세고,
   둘 다 한도 안이어야 받는다. 세션은 사용자가 지우면 새로 생기므로 실제로 막는 기준은 IP다.
+- IPv6는 /64 대역을 한 사용자로 센다(`ip_bucket`). 대역 안에서 주소를 바꿔 우회하지 못하게.
 - 서비스 전체 하루 1,000회(비상 차단).
 - 하루는 한국 시간 자정에 초기화한다("내일 다시 이용해 주세요" 안내와 맞춘다).
 
@@ -16,6 +17,7 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from app.core.client_ip import ip_bucket
 from app.core.errors import RateLimited
 from app.core.ratelimit import RateLimiter
 
@@ -70,7 +72,7 @@ class RecommendQuota:
         """한도 안이면 이 요청을 세고, 넘었으면 RateLimited를 던진다(세지 않음)."""
         now = self._wall().astimezone(KST)
         today = now.date()
-        keys = [f"ip:{ip}"] + ([f"sid:{session_id}"] if session_id else [])
+        keys = [f"ip:{ip_bucket(ip)}"] + ([f"sid:{session_id}"] if session_id else [])
 
         if any(self._daily.full(k, today) for k in keys):
             raise RateLimited("daily", _until_midnight(now))

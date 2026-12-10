@@ -92,6 +92,14 @@ def test_ip_is_limited_even_when_session_changes(clock):
     ]
 
 
+def test_ipv6_addresses_in_one_slash64_share_the_limit(clock):
+    """IPv6는 /64 대역 하나를 한 사용자로 센다. 대역 안에서 주소를 바꿔도 우회할 수 없다."""
+    quota = make_quota(clock)
+    got = [reason(quota, f"2001:db8:1:2::{i:x}") for i in range(4)]
+    assert got == [None, None, None, "minute"]
+    assert reason(quota, "2001:db8:1:3::1") is None  # 다른 대역은 따로
+
+
 def test_global_daily_limit(clock):
     quota = make_quota(clock, global_daily=5)
     for i in range(5):

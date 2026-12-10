@@ -1,7 +1,7 @@
 import pytest
 from starlette.requests import Request
 
-from app.core.client_ip import client_ip
+from app.core.client_ip import client_ip, ip_bucket
 
 
 def make_request(*xff: str, peer: str = "169.254.1.1") -> Request:
@@ -31,3 +31,23 @@ def test_falls_back_to_peer_when_chain_is_shorter_than_trusted_hops():
     """믿는 프록시를 거치지 않은 요청은 위조 가능한 헤더 대신 TCP 상대 주소를 쓴다."""
     assert client_ip(make_request(), trusted_hops=1) == "169.254.1.1"
     assert client_ip(make_request("9.9.9.9"), trusted_hops=2) == "169.254.1.1"
+
+
+@pytest.mark.parametrize(
+    ("ip", "bucket"),
+    [
+        ("203.0.113.7", "203.0.113.7"),  # IPv4는 그대로
+        ("2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64"),
+        ("2001:db8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:2::/64"),  # 같은 /64
+        ("2001:DB8:1:2::1", "2001:db8:1:2::/64"),  # 표기가 달라도 같은 대역
+        ("::ffff:203.0.113.7", "203.0.113.7"),  # IPv6에 담긴 IPv4
+        ("unknown", "unknown"),
+        ("testclient", "testclient"),
+    ],
+)
+def test_ip_bucket(ip, bucket):
+    assert ip_bucket(ip) == bucket
+
+
+def test_ip_bucket_separates_different_slash64():
+    assert ip_bucket("2001:db8:1:2::1") != ip_bucket("2001:db8:1:3::1")
