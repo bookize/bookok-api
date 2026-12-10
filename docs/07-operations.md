@@ -10,7 +10,7 @@
 Cloud Scheduler(매일 04:00 KST) ▶ Cloud Run Job bookok-api-purge(90일 삭제)
 ```
 
-`api.bookok.kr`(PM 기준서 2026-12-10의 도메인)은 웹 전환(#49) 때 연결한다. 서울 리전은 Cloud Run 도메인 매핑을 지원하지 않아 로드밸런서(월 약 $18)가 필요하므로, 그전까지는 `run.app` 주소를 쓴다(아래 "api.bookok.kr 연결" 참고).
+`api.bookok.kr`(PM 기준서 2026-12-10의 도메인)은 키즈 앱이 이 API를 호출하기 전(#50)에 연결한다. 서울 리전은 Cloud Run 도메인 매핑을 지원하지 않아 로드밸런서(월 약 $18)가 필요하므로, 그전까지는 웹(#49)도 `run.app` 주소를 직접 호출한다(2026-12-10 결정). 앱에 넣은 주소는 바꾸려면 스토어 배포가 필요하니 앱은 처음부터 `api.bookok.kr`을 쓴다(아래 "api.bookok.kr 연결" 참고).
 
 | 리소스 | 이름 | 비고 |
 |---|---|---|
@@ -64,9 +64,9 @@ gcloud run jobs execute bookok-api-migrate --region asia-northeast3 --wait
 
 알림은 이메일 알림 채널 `bookok-api 알림`으로 간다. 받는 주소는 Monitoring > Alerting > Notification channels에서 바꾼다.
 
-## api.bookok.kr 연결 (웹 전환 때)
+## api.bookok.kr 연결 (키즈 앱 전환 전)
 
-웹이 `api.bookok.kr`을 직접 호출하도록 바뀌는 시점에 맞춘다. 순서가 어긋나면 IP 판별이 틀어지거나 웹이 끊긴다.
+키즈 앱이 이 API를 호출하기 전(#50)에 연결하고, 웹의 호출 주소도 그때 `api.bookok.kr`로 바꾼다. 순서가 어긋나면 IP 판별이 틀어지거나 웹이 끊긴다.
 
 ```bash
 G() { gcloud compute --project=bookok-491905 "$@"; }
@@ -88,7 +88,7 @@ G forwarding-rules create bookok-api-https --global --load-balancing-scheme=EXTE
 
 1. 위 리소스를 만들고, Cloudflare(`bookok.kr` 네임서버)에 `api` A 레코드 → 고정 IP를 **DNS only**로 추가한다. 프록시(주황 구름)를 켜면 인증서 발급과 IP 판별이 깨진다
 2. `gcloud compute ssl-certificates describe bookok-api-cert --global`이 `ACTIVE`가 될 때까지 기다린다(15~60분)
-3. 웹이 `https://api.bookok.kr`을 호출하도록 배포한 직후, 서비스 설정 두 개를 함께 바꾼다
+3. 웹이 `https://api.bookok.kr`을 호출하도록 배포한 직후(앱은 처음부터 이 주소를 쓴다), 서비스 설정 두 개를 함께 바꾼다
    ```bash
    gcloud run services update bookok-api --region asia-northeast3 \
      --update-env-vars TRUSTED_PROXY_HOPS=2 --ingress internal-and-cloud-load-balancing
