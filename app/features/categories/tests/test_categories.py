@@ -2,7 +2,7 @@
 
 from fastapi.testclient import TestClient
 
-from app.features.categories.service import CATEGORIES, CATEGORY_CODES
+from app.core.categories import CATEGORIES, CATEGORY_CODES
 from app.main import app
 
 client = TestClient(app)

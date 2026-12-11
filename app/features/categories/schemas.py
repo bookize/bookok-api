@@ -1,16 +1,11 @@
 """북콕 표준 카테고리 계약 (성인 앱 Hono의 `packages/shared/src/categories.ts` 이전).
 
-내부 타입(Category)은 snake_case, API 스키마만 CamelModel.
+내부 타입(Category)은 app/core/categories.py, API 스키마만 CamelModel.
 """
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from app.core.schema import CamelModel
-
-
-class Category(BaseModel):
-    code: str
-    name: str
 
 
 # ---- API 스키마 ----
