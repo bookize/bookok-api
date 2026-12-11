@@ -1,8 +1,8 @@
 # API 명세
 
-백엔드(FastAPI)가 프런트엔드에 여는 API 요약이다. 기준은 백엔드 OpenAPI(`openapi.json`)이고, 코드 값은 정보나루 코드 체계(Open API 탭)를 따른다.
+공용 백엔드(`bookok-api`)가 웹, 키즈 앱, 성인 앱에 여는 API 요약이다. 기준은 백엔드 OpenAPI(`openapi.json`)이고, 코드 값은 정보나루 코드 체계(Open API 탭)를 따른다. 아래 "단계별 엔드포인트"의 **예정** 항목은 초안이며, 구현되면 OpenAPI가 기준이다. 인증·권한·앱 구분은 [`09-shared-backend.md`](09-shared-backend.md).
 
-## 엔드포인트
+## 엔드포인트 (구현됨)
 
 | 메서드·경로 | 역할 |
 | --- | --- |
@@ -10,6 +10,35 @@
 | `GET /api/books/{isbn}/libraries?region=` | 소장 도서관·대출 가능 여부 |
 | `POST /api/feedback` | 추천 피드백(책별 좋아요/이미 읽었어요/별로예요, 책당 1회) |
 | `POST /api/clicks` | 링크 클릭 기록(예스24 구매 링크) |
+
+## 단계별 엔드포인트
+
+PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이터 이관 → 3단계 일반 앱 디벨롭**. 로그인은 `Authorization: Bearer <Firebase ID 토큰>`(전환기에는 Supabase 토큰도)이고, `/api/kids/*`는 App Check 헤더를 요구할 수 있다(`09-shared-backend.md` 4장).
+
+| 단계 | 메서드·경로 | 역할 | 로그인 | 상태 |
+| --- | --- | --- | --- | --- |
+| 1 | `POST /api/recommendations` | 추천 | 아니요 | 구현됨 |
+| 1 | `GET /api/books/{isbn}/libraries` | 소장 도서관 | 아니요 | 구현됨 |
+| 1 | `POST /api/feedback`, `POST /api/clicks` | 피드백·클릭 | 아니요 | 구현됨 |
+| 2 | `GET /api/me` | 내 정보(회원 id, 닉네임, 필요한 약관 재동의) | 예 | 예정 #48 |
+| 2 | `PATCH /api/me` | 닉네임, 관심 도서관 수정 | 예 | 예정 #48 |
+| 2 | `GET /api/me/consents`, `POST /api/me/consents` | 약관 동의 이력·동의(계정 공통, 서비스별) | 예 | 예정 #48 |
+| 2 | `DELETE /api/me` | 탈퇴 요청(7일 유예, 재인증) | 예 | 예정 #48 |
+| 2 | `POST /api/me/restore` | 유예 중 복구 | 예 | 예정 #48 |
+| 2 | `GET /api/kids/children`, `PATCH /api/kids/children/{childId}` | 자녀 목록·수정 | 예 | 예정 #48 |
+| 2 | `POST /api/kids/children`, `DELETE /api/kids/children/{childId}` | 자녀 추가(법정대리인 동의)·삭제 | 예 | 예정 #50 |
+| 2 | `/api/kids/read-books`, `/api/kids/reading-goals` | 키즈 독서 기록·목표 | 예 | 예정 #50 |
+| 2 | `/api/kids/scraps`, `/api/kids/reviews` | 찜·서평(`book_scraps` 위치는 `08-shared-db.md` 쟁점 A-3) | 예 | 예정 #50 |
+| 2 | `/api/kids/literacy/*` | 문해력 진단(지문·문항·채점·어휘 퀴즈) | 예 | 예정 #50 |
+| 2 | `/api/kids/posts`, `/api/kids/comments`, `/api/kids/reports` | 키즈 커뮤니티 | 예 | 예정 #50 |
+| 2 | `/api/kids/chat`, `/api/kids/reading-plan` | 키즈 AI 채팅·독서 플랜 | 예 | 예정 #50 |
+| 3 | `GET /api/categories` | 표준 카테고리 15개 | 아니요 | 예정 #56 |
+| 3 | `/api/books/search`, `GET /api/books/{isbn}`, `/api/books/bestsellers` | 도서 검색·상세·베스트셀러(예스24 프록시, 키즈 앱도 사용) | 아니요 | 예정 #56 |
+| 3 | `/api/reading-records`, `/api/reading-goals` | 성인 독서 기록·연간 목표, 직접 입력 도서 | 예 | 예정 #56 |
+| 3 | `/api/stats/*` | 통계(연·월·전체, 카테고리별, 평점 분포) | 예 | 예정 #56 |
+| 3 | `/api/librarian/*` | AI 사서 채팅(사용자당 하루 30회) | 예 | 예정 #56 |
+
+- 경로 이름은 구현 이슈에서 확정한다. 키즈 데이터는 `/api/kids/*`에만 두고, 성인 앱 전용 접두어는 두지 않는다.
 
 ## 추천
 
@@ -164,8 +193,12 @@
 | 400 | 입력 검증 실패 | `{"error": "invalid_input", "field": "kdc"}` |
 | 429 | 요청 제한 초과 | `{"error": "rate_limited"}`, 추천은 `{"error": "rate_limited", "reason": "daily"}` |
 | 503 | 외부 API 장애로 결과를 만들 수 없음 | `{"error": "upstream_unavailable"}` |
-| 404 | 피드백·클릭 대상 추천·도서가 없음 | `{"error": "not_found"}` |
+| 404 | 피드백·클릭 대상 추천·도서가 없음, 회원 데이터가 없거나 본인 것이 아님 | `{"error": "not_found"}` |
 | 409 | 같은 책에 피드백을 이미 보냄 | `{"error": "already_submitted"}` |
+| 401 | 로그인 토큰이 없거나 잘못됨(예정 #48) | `{"error": "unauthorized"}` |
+| 401 | `/api/kids/*`에 App Check 토큰이 없거나 잘못됨, `enforce` 모드만(예정 #48) | `{"error": "app_check_required"}` |
+| 403 | 탈퇴 유예 중인 회원(복구 API만 허용, 예정 #48) | `{"error": "account_deleted"}` |
+| 403 | 키즈 경로를 허용되지 않은 앱이 호출, `enforce` 모드만(예정 #48) | `{"error": "app_not_allowed"}` |
 
 - **필드 표기**: JSON 필드는 camelCase다. 백엔드 스키마는 공통 베이스 모델(`alias_generator=to_camel`, `populate_by_name=True`)을 상속하고, 응답은 항상 `response_model`로 돌려준다(dict를 직접 반환하면 snake\_case가 섞임). 값(`invalid_input`, `loan_order` 등)과 쿼리 파라미터(`region`)는 그대로 쓴다
 - 입력 검증은 서버에서도 하고, IP 기준 요청 제한을 둔다(IP·사용자 식별자는 저장하지 않음). 피드백·클릭은 IP 하나당 1분에 합쳐서 60회까지 받는다
