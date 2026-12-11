@@ -66,7 +66,9 @@ Firebase 토큰의 회원 찾기 순서:
 
 - 2번과 3번 덕분에 #52·#53의 순서, 전환기 행이 있는지와 관계없이 같은 사람의 행이 둘로 갈라지지 않는다. 이관 회원의 `users.id`는 언제나 Supabase id다. 가져오기 뒤 일괄로 `firebase_uid = id::text`를 채워도 된다(2번과 결과가 같다).
 - 전환기에 만들어진 행이 있을 수 있으므로 #52 이관 스크립트는 `users`를 `ON CONFLICT (id)`로 넣는다. 닉네임 등은 이관 값으로 갱신하고 `firebase_uid`는 이미 값이 있으면 덮어쓰지 않는다(`COALESCE(users.firebase_uid, EXCLUDED.firebase_uid)`).
-- 전환기에 만들어진 행 중 Supabase `auth.users`에 없는 행(그사이 기존 `delete-account`로 탈퇴한 회원)은 #52 이관 때 지운다.
+- 이관 대상이 아닌 회원은 `08-shared-db.md` 2장의 기준 하나로 판정한다: Supabase `auth.users`에 없거나(그사이 기존 `delete-account`로 탈퇴), `profiles`의 `is_active`·`unlinked_at`이 탈퇴 상태인 회원.
+  - #53은 이 회원을 Firebase로 가져오지 않는다.
+  - #52는 이 회원을 옮기지 않고, 전환기에 만들어진 이 회원의 `users` 행도 지운다.
 - 약관 동의(`user_consents`)는 가입 처리와 별도 API로 받는다. 동의 흐름은 #47 추천안(계정 공통 + 서비스별 두 단계)을 따른다.
 
 ### 인터페이스(예정)

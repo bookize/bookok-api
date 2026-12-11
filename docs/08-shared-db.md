@@ -264,7 +264,7 @@ erDiagram
 | 원래(키즈) | 새 테이블 | 변환 |
 |---|---|---|
 | `auth.users` | `users` | `id` 그대로, `created_at` 그대로, `auth_provider`는 가입 제공자(`google`/`apple`/`kakao`/`email`). 이메일·비밀번호 해시는 `users`에 넣지 않고 Firebase로만 옮긴다(#53) |
-| `profiles` | `users` | `nickname` → `nickname`(20자 초과는 자르고 건수만 기록), `is_admin` 또는 `role = 'admin'` → `is_admin`, `favorite_libraries` → 그대로. `full_name`·`name`·`phone`·`birthdate`·`email`은 옮기지 않는다(쟁점 B-1). `is_active`·`unlinked_at`이 탈퇴 상태인 회원은 옮기지 않는다 |
+| `profiles` | `users` | `nickname` → `nickname`(20자 초과는 자르고 건수만 기록), `is_admin` 또는 `role = 'admin'` → `is_admin`, `favorite_libraries` → 그대로. `full_name`·`name`·`phone`·`birthdate`·`email`은 옮기지 않는다(쟁점 B-1). `is_active`·`unlinked_at`이 탈퇴 상태인 회원은 옮기지 않고, #53에서 Firebase로도 가져오지 않는다. 전환기에 공용 API가 만든 이 회원의 `users` 행은 이관 때 지운다(`09-shared-backend.md` 2장) |
 | `profiles.eula_agreed_at` | `user_consents` | 값이 있으면 `consent_type = 'terms'`, `version = 'kids-legacy'`, `app = 'kids'`, `agreed_at = eula_agreed_at` 한 행 |
 | `books` | `books` | `bookid`가 ISBN13이면 `isbn13`만 남기고 `title`·`author`·`imgsrc`·`description`·`toc`·`publisher`·`pages`·`pubDate`는 버린다. `category` → `category_code`(15개 코드 대응표, 없으면 `ETC`). ISBN이 아닌 행은 직접 입력 도서로 옮기고, 그 도서를 참조하는 기록의 회원을 `created_by`로 넣는다. 여러 회원이 참조하면 회원마다 사본을 만들고, 아무도 참조하지 않으면 버린다(16행이라 건별 확인). `genre`·`recommendation_type`은 쟁점 A-4 |
 | `children` | `kids.children` | `id` 그대로(identity 시퀀스를 최댓값 다음으로 맞춤), `parent_id` 그대로(`users.id`), `type`은 `birthdate`에서 계산되는 값이라 버린다 |
