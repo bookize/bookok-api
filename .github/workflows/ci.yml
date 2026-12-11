@@ -510,14 +510,19 @@ jobs:
           fi
 
           KEYS=$(jq -r '[.results[] | select(.status == "fixed") | "- " + .key] | join("\n")' .fix-context/result.json)
-          git add -A -- . ':!.fix-context'
-          git -c user.name="${BOT_LOGIN}" -c user.email="${BOT_EMAIL}" commit -q -F - <<EOF
+          # .fix-context는 .git/info/exclude로 이미 빠진다. 경로 인자(':!.fix-context')로 다시 적으면
+          # git이 무시된 경로를 지정했다며 종료 코드 1을 내므로 쓰지 않는다
+          if ! git add -A || ! git -c user.name="${BOT_LOGIN}" -c user.email="${BOT_EMAIL}" commit -q -F - <<EOF
           fix: AI 리뷰 지적 자동 수정
 
           ${KEYS}
 
           AI-Fix-Round: 1
           EOF
+          then
+            outcome aborted "수정 내용을 커밋하지 못했습니다. 실행 로그를 확인해 주세요."
+            exit 0
+          fi
 
           # 토큰을 URL·.git/config에 남기지 않고 이 push에만 헤더로 전달한다
           AUTH=$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)
