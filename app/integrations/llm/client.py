@@ -11,7 +11,6 @@ import json
 import logging
 import re
 from typing import TYPE_CHECKING, Any, Literal, cast
-from weakref import WeakKeyDictionary
 
 from openai import AsyncOpenAI
 from openai.types.chat.completion_create_params import ResponseFormat
@@ -29,12 +28,13 @@ MAX_RETRIES = 1
 
 log = logging.getLogger(__name__)
 _JSON_FENCE_RE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL)
-# 이벤트 루프별 AsyncOpenAI 풀 재사용(FastAPI 단일 루프에서는 TLS 연결 재사용,
-# pytest 루프 종료 시 자동 해제)
-_loop_clients: WeakKeyDictionary[
+# 이벤트 루프별 AsyncOpenAI 풀 재사용(FastAPI 단일 루프에서는 TLS 연결 재사용).
+# 커넥션 풀이 루프를 강하게 참조하므로 약한 참조로는 해제되지 않는다. 그래서
+# 닫힌 루프의 항목은 다음 호출 때 버리고, 앱 종료 시에는 aclose_clients()로 닫는다.
+_loop_clients: dict[
     asyncio.AbstractEventLoop,
     dict[tuple[str, str | None, float, int], AsyncOpenAI],
-] = WeakKeyDictionary()
+] = {}
 
 
 def _resolve_model(explicit: str | None, configured: str | None, fallback: str) -> str:
@@ -65,6 +65,9 @@ def _get_client(
         )
 
     loop = asyncio.get_running_loop()
+    for stale in [other for other in _loop_clients if other.is_closed()]:
+        # 닫힌 루프에서는 aclose()를 기다릴 수 없으니 참조만 끊는다
+        del _loop_clients[stale]
     pool = _loop_clients.setdefault(loop, {})
     key = (api_key, base_url, timeout, max_retries)
     client = pool.get(key)
@@ -77,6 +80,13 @@ def _get_client(
         )
         pool[key] = client
     return client
+
+
+async def aclose_clients() -> None:
+    """현재 이벤트 루프에서 캐시한 클라이언트를 닫는다(앱 종료 훅에서 호출)."""
+    pool = _loop_clients.pop(asyncio.get_running_loop(), {})
+    for client in pool.values():
+        await client.close()
 
 
 def _strip_json_fences(raw: str) -> str:
