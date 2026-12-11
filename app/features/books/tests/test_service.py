@@ -19,7 +19,6 @@ def book(**over) -> Yes24Book:
         "publisher": "출판사",
         "cover": "https://image.example/1/L",
         "link": "https://www.example/1",
-        "add_on_link": "",
         "publish_date": "20261021",
         "source_category": "국내도서-소설/시/희곡",
         "star_score": 8.8,
@@ -41,10 +40,6 @@ def test_summary_fields() -> None:
     assert s.rating == 4.5
     assert s.page_count == 376
     assert s.buy_url == "https://www.example/1"
-
-
-def test_buy_url_prefers_add_on_link() -> None:
-    assert service.to_summary(book(add_on_link="https://addon/1")).buy_url == "https://addon/1"
 
 
 def test_detail_has_description_and_toc() -> None:

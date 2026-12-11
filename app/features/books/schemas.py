@@ -32,7 +32,9 @@ class BookSummaryItem(CamelModel):
         default=None, description="5점 만점, 0.5 단위로 환산한 평점. 없으면 null", examples=[4.5]
     )
     page_count: int | None = Field(default=None, description="쪽수. 없으면 null", examples=[376])
-    buy_url: str = Field(description="예스24 상세·구매 링크. 가공하지 않고 그대로 연다")
+    buy_url: str = Field(
+        description="예스24 상품 상세 링크(제휴 링크 아님). 가공하지 않고 그대로 연다"
+    )
 
 
 class BookDetailItem(BookSummaryItem):

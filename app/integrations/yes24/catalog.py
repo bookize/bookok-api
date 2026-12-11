@@ -42,7 +42,6 @@ class Yes24Book(BaseModel):
     publisher: str = ""
     cover: str = ""
     link: str = ""
-    add_on_link: str = ""  # 애드온(제휴) 링크. 신청한 키에서만 값이 있다
     publish_date: str = ""  # YYYYMMDD
     source_category: str = ""  # goodsSortNm
     star_score: float | None = None  # 0~10, 0이면 평점 없음
@@ -145,7 +144,6 @@ def _parse(raw: dict) -> Yes24Book | None:
         publisher=_str(raw.get("publisher")),
         cover=_str(raw.get("cover")),
         link=_str(raw.get("link")),
-        add_on_link=_str(raw.get("addOnLink")),
         publish_date=_str(raw.get("publishDate")),
         source_category=_str(raw.get("goodsSortNm")),
         star_score=float(star)

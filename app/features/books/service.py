@@ -82,8 +82,8 @@ def to_summary(book: Yes24Book) -> BookSummaryItem:
         source_category=book.source_category,
         rating=to_rating(book.star_score),
         page_count=book.pages,
-        # 애드온(제휴) 링크가 있으면 그대로 쓴다. 가공하면 수익 연결이 끊긴다.
-        buy_url=book.add_on_link or book.link,
+        # 애드온(제휴) 링크는 쓰지 않는다. 수익 기능 도입 전까지 일반 상품 링크만 쓴다.
+        buy_url=book.link,
     )
 
 

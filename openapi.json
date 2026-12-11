@@ -855,7 +855,7 @@
           "buyUrl": {
             "type": "string",
             "title": "Buyurl",
-            "description": "예스24 상세·구매 링크. 가공하지 않고 그대로 연다"
+            "description": "예스24 상품 상세 링크(제휴 링크 아님). 가공하지 않고 그대로 연다"
           },
           "description": {
             "type": "string",
@@ -1022,7 +1022,7 @@
           "buyUrl": {
             "type": "string",
             "title": "Buyurl",
-            "description": "예스24 상세·구매 링크. 가공하지 않고 그대로 연다"
+            "description": "예스24 상품 상세 링크(제휴 링크 아님). 가공하지 않고 그대로 연다"
           }
         },
         "type": "object",
