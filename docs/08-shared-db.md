@@ -306,7 +306,7 @@ erDiagram
 
      | `public` 테이블 | `api_core` | `api_kids` | 키즈 라우터가 쓰는 곳 |
      |---|---|---|---|
-     | `users` | SELECT, INSERT, UPDATE, DELETE | SELECT | 보호자 확인 |
+     | `users` | SELECT, INSERT, UPDATE, DELETE | SELECT | 보호자 확인. 회원 조회·생성은 인증 의존성이 키즈 경로에서도 `api_core`로 한다([`09-shared-backend.md`](09-shared-backend.md) 2장). RLS는 걸지 않는다 |
      | `categories` | SELECT | SELECT | 도서 생성 때 카테고리 |
      | `books` | SELECT, INSERT | SELECT, INSERT | 독서 기록·찜 추가 때 없는 도서 생성(옛 `ensure_book` RPC) |
      | `book_scraps` | SELECT, INSERT, DELETE | SELECT, INSERT, DELETE | 찜(쟁점 A-3) |

@@ -198,6 +198,8 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 | 401 | 로그인 토큰이 없거나 잘못됨(예정 #48) | `{"error": "unauthorized"}` |
 | 401 | `/api/kids/*`에 App Check 토큰이 없거나 잘못됨, `enforce` 모드만(예정 #48) | `{"error": "app_check_required"}` |
 | 403 | 탈퇴 유예 중인 회원(복구 API만 허용, 예정 #48) | `{"error": "account_deleted"}` |
+| 401 | 탈퇴 요청의 로그인이 5분보다 오래됨, 다시 로그인 필요(예정 #48) | `{"error": "reauth_required"}` |
+| 403 | 전환기 Supabase 토큰으로 탈퇴 요청(예정 #48) | `{"error": "firebase_login_required"}` |
 | 403 | 키즈 경로를 허용되지 않은 앱이 호출, `enforce` 모드만(예정 #48) | `{"error": "app_not_allowed"}` |
 
 - **필드 표기**: JSON 필드는 camelCase다. 백엔드 스키마는 공통 베이스 모델(`alias_generator=to_camel`, `populate_by_name=True`)을 상속하고, 응답은 항상 `response_model`로 돌려준다(dict를 직접 반환하면 snake\_case가 섞임). 값(`invalid_input`, `loan_order` 등)과 쿼리 파라미터(`region`)는 그대로 쓴다

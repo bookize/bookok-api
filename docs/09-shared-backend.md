@@ -24,7 +24,7 @@ sequenceDiagram
 
     C->>API: Authorization: Bearer <ID 토큰><br/>(키즈는 X-Firebase-AppCheck도)
     API->>API: 토큰 검증(iss로 Firebase·Supabase 구분)
-    API->>DB: users 조회(없으면 생성), deleted_at 확인
+    API->>DB: 인증 트랜잭션(짧게, SET LOCAL ROLE api_core)<br/>users 조회·생성, deleted_at 확인
     alt 성인·공통 경로
         API->>DB: BEGIN, SET LOCAL ROLE api_core, app.user_id 설정
     else /api/kids/* (#52 이후)
@@ -47,16 +47,26 @@ sequenceDiagram
 - 토큰이 없거나 검증에 실패하면 401 `unauthorized`.
 - Supabase 토큰 검증은 #53에서 키즈 앱 전환과 강제 업데이트가 끝나면 끈다.
 
-### 가입 처리
+### 회원 조회와 가입 처리
 
-처음 들어온 회원은 `users`에 행을 만든다. 키즈 Supabase의 가입 트리거(`handle_new_user*`)를 대신한다.
+- 인증 의존성(`get_current_user`)은 경로와 관계없이 **별도의 짧은 트랜잭션을 `api_core` 역할로** 열어 `users`를 조회·생성하고 `deleted_at`을 확인한 뒤 커밋한다. 키즈 경로라도 같다. `api_kids`에는 `users` INSERT 권한이 없기 때문이다. 기능의 트랜잭션은 그다음에 경로별 역할로 따로 연다.
+- `users`에는 RLS를 걸지 않는다. 회원을 찾는 시점에는 아직 `app.user_id`를 모르고, `firebase_uid`로 찾아야 하기 때문이다. `users`는 역할 권한(`api_kids`는 SELECT만)과 앱 코드의 회원 조건으로 막는다.
+- 처음 들어온 회원은 `users`에 행을 만든다. 키즈 Supabase의 가입 트리거(`handle_new_user*`)를 대신한다. 동시에 두 요청이 와도 하나만 생기도록 `INSERT ... ON CONFLICT DO NOTHING` 후 다시 조회한다.
 
 | 토큰 | 새 행 |
 |---|---|
 | Supabase | `id = sub`, `firebase_uid = null`, `auth_provider`는 토큰의 제공자 |
-| Firebase | 새 `gen_random_uuid()`, `firebase_uid = uid`. 이관 회원은 #53 가져오기 때 `firebase_uid = id::text`가 미리 채워져 있어 새로 만들지 않는다 |
+| Firebase | 아래 순서로 찾고, 모두 없을 때만 새 `gen_random_uuid()`, `firebase_uid = uid`로 만든다 |
 
-- 전환기에 만들어진 행이 있을 수 있으므로 #52 이관 스크립트는 `users`를 `ON CONFLICT (id)`로 넣는다(닉네임 등은 이관 값으로 갱신).
+Firebase 토큰의 회원 찾기 순서:
+
+1. `users.firebase_uid = uid`
+2. 없고 `uid`가 UUID 형식이면 `users.id = uid AND firebase_uid IS NULL`인 행을 찾아 `firebase_uid = uid`로 연결한다. 이관 회원은 #53에서 uid를 Supabase id와 같은 값으로 가져오므로(#47 결정 2), 전환기에 Supabase 토큰으로 만들어진 행이나 #52로 옮겨진 행이 이 단계에서 이어진다. Firebase uid는 클라이언트가 정할 수 없고(Firebase 또는 서버가 만든 카카오 커스텀 토큰이 정함) 일반 가입 uid는 UUID 형식이 아니라 다른 회원 행에 잘못 연결되지 않는다.
+3. 둘 다 없으면 새 행.
+
+- #53 가져오기 순서와 관계없이 2번이 연결하므로 같은 사람의 행이 둘로 갈라지지 않는다. 가져오기 뒤 일괄로 `firebase_uid = id::text`를 채워도 된다(2번과 결과가 같다).
+- 전환기에 만들어진 행이 있을 수 있으므로 #52 이관 스크립트는 `users`를 `ON CONFLICT (id)`로 넣는다. 닉네임 등은 이관 값으로 갱신하고 `firebase_uid`는 이미 값이 있으면 덮어쓰지 않는다(`COALESCE(users.firebase_uid, EXCLUDED.firebase_uid)`).
+- 전환기에 만들어진 행 중 Supabase `auth.users`에 없는 행(그사이 기존 `delete-account`로 탈퇴한 회원)은 #52 이관 때 지운다.
 - 약관 동의(`user_consents`)는 가입 처리와 별도 API로 받는다. 동의 흐름은 #47 추천안(계정 공통 + 서비스별 두 단계)을 따른다.
 
 ### 인터페이스(예정)
@@ -140,10 +150,11 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 
 | 단계 | 동작 |
 |---|---|
-| 요청 `DELETE /api/me` | 재인증 확인(토큰 `auth_time`이 5분 이내), `users.deleted_at` 기록. Apple 로그인 회원은 앱이 새로 받은 `authorizationCode`를 함께 보내고 서버가 바로 교환·해지한다(리프레시 토큰을 저장하지 않음) |
+| 요청 `DELETE /api/me` | **Firebase 토큰만** 받는다. 재인증 확인(토큰 `auth_time`이 5분 이내, 넘으면 401 `reauth_required`), `users.deleted_at` 기록. Apple 로그인 회원은 앱이 새로 받은 `authorizationCode`를 함께 보내고 서버가 바로 교환·해지한다(리프레시 토큰을 저장하지 않음) |
 | 유예 7일 | `POST /api/me/restore`만 허용하고 다른 API는 403 `account_deleted`. 복구하면 `deleted_at`을 지운다. Apple 회원은 다시 로그인하면 다시 연결된다 |
 | 삭제 작업(매일) | 7일 지난 회원을 **한 명씩 따로 트랜잭션으로** `users` 행 삭제(연쇄 삭제, `08-shared-db.md` 2장) → Firebase 계정 삭제. 실패하면 재시도 목록(`firebase_uid`만)과 알림 |
-| 전환기(#52 전) | 키즈 데이터는 Supabase에 있으므로 삭제 작업이 Supabase Auth Admin API로 `auth.users`를 지운다. 기존 `delete-account`와 같은 경로다. 키즈 앱은 계속 `delete-account`를 쓰므로 새 API를 부른 회원만 대상이다 |
+| 전환기 Supabase 토큰 | `DELETE /api/me`는 403 `firebase_login_required`. Supabase 토큰에는 `auth_time`이 없어 같은 재인증 기준을 적용할 수 없고, 키즈 앱은 #53까지 기존 `delete-account`를 그대로 쓴다 |
+| 전환기 삭제(#52 전) | Firebase로 탈퇴한 회원의 키즈 데이터가 아직 Supabase에 있으면(#53이 #52보다 먼저 끝난 이관 회원) 삭제 작업이 Supabase Auth Admin API로 `auth.users`도 지운다. 기존 `delete-account`와 같은 경로다 |
 
 - Storage 이미지 삭제는 새 이미지 저장소가 정해진 뒤(#50 커뮤니티 이전)로 넘긴다. 기존 Storage 파일은 테스트 데이터라 옮기지 않는다(#52).
 - 삭제 작업은 삭제 전용 DB 역할로 돈다(`08-shared-db.md` 3장).
