@@ -34,8 +34,11 @@ def downgrade() -> None:
         "recommendation_request",
         type_="check",
     )
+    # 이미 쌓인 selection='llm_rerank' 이력을 덮어쓰지 않으면서 롤백이 막히지 않도록
+    # NOT VALID로 제약을 추가한다(롤백 이후 새로 들어오는 쓰기부터 옛 제약을 강제).
     op.create_check_constraint(
         op.f("ck_recommendation_request_selection"),
         "recommendation_request",
         "selection in ('embedding', 'loan_order')",
+        postgresql_not_valid=True,
     )

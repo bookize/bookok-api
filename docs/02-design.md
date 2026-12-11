@@ -7,7 +7,7 @@
 | 항목 | 결정 |
 | --- | --- |
 | 추천 도서 | N권(3권). 후보는 정보나루 인기 대출 목록 |
-| 순위 | 고민과 책 소개의 임베딩 유사도로 3권을 고르고, LLM은 추천 이유만 생성 |
+| 순위 | 고민과 후보 책(제목·소개·목차 앞부분)을 LLM 정밀 재순위(`llm_rerank`)로 3권 고르고, LLM으로 추천 이유 생성 |
 
 ## 서비스 흐름
 
@@ -28,11 +28,11 @@
 | 동네 미입력 / 소장처 없음 | "내 주변 도서관 확인" 안내로 유도 |
 | LLM 장애 | • 고른 3권은 그대로, 이유는 템플릿 문장.&#32; |
 | 외부 도서 API 장애 | • 예스24: 정보를 못 받은 책은 빼고 추천.&#32;<br>• 정보나루: 추천 불가 안내, 소장 안내는 '일시적으로 확인 불가' |
-| 임베딩 장애 | 대출순 3권과 템플릿 이유, 고민이 반영되지 않았음을 알림 |
+| 순위(LLM 재순위) 장애 | 대출순 3권과 템플릿 이유, 고민이 반영되지 않았음을 알림 |
 
 ## 도서 추천 흐름
 
-요청마다 아래 6단계를 거친다. 임베딩 API와 LLM을 각각 1회 부르고, 결과는 DB에 저장한다.
+요청마다 아래 6단계를 거친다. 순위 재순위(LLM)와 추천 이유 생성(LLM)을 각각 1회 부르고, 결과는 DB에 저장한다.
 
 ```mermaid
 sequenceDiagram
@@ -40,7 +40,6 @@ sequenceDiagram
     participant API as FastAPI
     participant D4L as 정보나루
     participant Y24 as 예스24
-    participant EMB as 임베딩 API
     participant LLM
     participant DB as Neon DB
     FE->>API: POST /api/recommendations
@@ -49,9 +48,8 @@ sequenceDiagram
     API->>Y24: 2. itemDetail × K (병렬, 초당 10회 이하)
     Y24-->>API: 제목·소개·목차·쪽수
     Note over API: 3. 쪽수 필터
-    API->>EMB: 4. 고민 + 소개 K개 임베딩
-    EMB-->>API: 벡터 (요청 후 버림)
-    Note over API: 코사인 유사도 상위 3권
+    API->>LLM: 4. 고민 + 후보 K권 정밀 재순위 (llm_rerank)
+    LLM-->>API: fit 점수(0~3) → 상위 3권
     API->>LLM: 5. 고민 + 3권 → 추천 이유
     LLM-->>API: 이유 3개 → 검사
     API->>DB: 요청·책 3행 저장
@@ -61,14 +59,14 @@ sequenceDiagram
     API->>D4L: 6. libSrchByBook + bookExist × 5
     API-->>FE: 소장 도서관·대출 가능 여부
 ```
-장애 시: 임베딩 → 대출순 3권 · LLM → 템플릿 이유 · 예스24 → 못 받은 책 제외
+장애 시: LLM 재순위(`rank`) → 대출순 3권 · LLM 이유(`explain`) → 템플릿 이유 · 예스24 → 못 받은 책 제외
 
 | 단계 | 하는 일 | 사용 |
 | --- | --- | --- |
 | 1. 후보 조회 | 분야마다 1회(최대 3회) 연령별 최근 1년 인기 대출을 받아, 학습참고서(초등이 아니면 아동 도서도)와 같은 책의 다른 권을 빼고 상위 K권(초기: 30권) | 정보나루 `loanItemSrch` |
 | 2. 책 정보 | K권 병렬 조회(초당 10회 이하, 429면 1회 재시도) | 예스24 `itemDetail` |
 | 3. 쪽수 필터 | 구간 밖 제외. 쪽수가 없으면 '상관없음'일 때만 남김 | — |
-| 4. 순위 | 고민과 후보(제목·소개·목차 앞부분)를 한 번에 임베딩해 코사인 유사도 상위 3권. 벡터는 요청이 끝나면 버림. 장애면 대출순 3권 | 임베딩 API |
+| 4. 순위 | 고민과 후보(제목·소개·목차 앞부분)를 LLM 1회 호출로 정밀 재순위(`fit: 0~3`)해 상위 3권. 장애면 대출순 3권 | LLM (`gpt-4o-mini`) |
 | 5. 추천 이유 | 고민과 3권 정보로 책마다 이유 생성 후 검사(입력에 없는 고유명사·숫자면 템플릿). 장애면 템플릿 이유 | LLM |
 | 6. 소장 도서관 | 동네를 입력했고 사용자가 책의 소장 도서관을 펼칠 때, 소장 도서관 최대 5곳과 각 도서관의 대출 가능 여부 | 정보나루 `libSrchByBook`·`bookExist` |
 
@@ -99,7 +97,7 @@ flowchart LR
 
 | 테이블 | 한 행 | 컬럼 |
 | --- | --- | --- |
-| `recommendation_request` | 추천 요청 | `request_id`(PK), `created_at`, `age_group`, `kdc`(text\[\], 1\~3개), `page_range`, `concern`(90일 후 null), `selection`(`embedding`/`loan_order`, 0권이면 null), `embedding_model`, `llm_model`, `result_count`, `latency_ms`, `degraded`(text\[\]) |
+| `recommendation_request` | 추천 요청 | `request_id`(PK), `created_at`, `age_group`, `kdc`(text\[\], 1\~3개), `page_range`, `concern`(90일 후 null), `selection`(`embedding`/`llm_rerank`/`loan_order`, 0권이면 null; 현재 기본 `llm_rerank`), `embedding_model`(임베딩 미사용으로 현재 null), `llm_model`, `result_count`, `latency_ms`, `degraded`(text\[\]) |
 | `recommendation_item` | 보여준 책 | PK(`request_id`, `rank`), UNIQUE(`request_id`, `isbn`), `isbn`, `score`(유사도, 대출순이면 null), `reason`(LLM 이유는 90일 후 null), `reason_type`(`llm`/`template`) |
 | `recommendation_feedback` | 책 1권 피드백 | PK·FK(`request_id`, `isbn`), `vote`(`like`/`already_read`/`dislike`), `created_at` |
 | `recommendation_click` | 링크 클릭 | `click_id`(PK), FK(`request_id`, `isbn`), `target`(`buy`, 소장 도서관 링크 클릭은 제외), `created_at` |
@@ -171,10 +169,10 @@ bookok-api/
 
 | 항목 | 선택지·초안 | 시점 |
 | --- | --- | --- |
-| 임베딩·LLM 모델, 요청당 비용 상한 | **확정**: OpenAI `text-embedding-3-small` + `gpt-4o-mini` (`AI_BASE_URL`로 OpenRouter 호환). 요청당 약 $0.001 수준(1~2원). OpenAI 기본 API는 학습 미사용·오남용 모니터링 최대 30일 보관. **이 조건을 받아들이고** 고민 입력란 안내에 포함한다(0일 보관이 필요해지면 OpenRouter ZDR 또는 OpenAI ZDR 전환) | 개발 전 |
+| 임베딩·LLM 모델, 요청당 비용 상한 | **확정(갱신)**: 임베딩 미사용, OpenAI `gpt-4o-mini` 단독(4단계 정밀 재순위 + 5단계 추천 이유 생성, `AI_BASE_URL`로 OpenRouter 호환). OpenAI 기본 API는 학습 미사용·오남용 모니터링 최대 30일 보관. **이 조건을 받아들이고** 고민 입력란 안내에 포함한다(0일 보관이 필요해지면 OpenRouter ZDR 또는 OpenAI ZDR 전환) | 개발 전 / R2 갱신 |
 | 임베딩 입력 범위 | **확정**: 제목 + 소개(최대 700자) + 목차 앞부분(최대 300자), 책당 최대 1,000자(HTML 제거 후) | 개발 전 |
 | 고민·이유 길이 상한 | **확정**: 고민 최대 500자(`schemas.py`, 넘으면 400), 추천 이유 300자 이내(넘으면 템플릿) | 개발 전 |
-| 관련도 하한 | **임시**: 유사도 0.22 미만인 책은 LLM에 보내지 않고 템플릿 이유. 순위 적합도 사람 채점 후 재보정, 모델을 바꾸면 다시 잰다 | 구현 중 |
+| 관련도 하한 | **갱신**: LLM 재순위 점수 환산 기준 `MIN_RELEVANCE_SCORE = 0.65`(`fit >= 2`) 미만인 책은 LLM에 보내지 않고 템플릿 이유 | 구현 중 |
 | 소개가 없는 책 | **확정**: 제외하지 않고 제목(+목차)만으로 임베딩 | 개발 전 |
 | 인기 대출 조회 기간 | 최근 1년(초안) / 3년 / 전체 | 개발 전 |
 | 분야 여러 개 조회 | 분야별 호출 후 합침(확정, 역할분담 탭) | 구현 첫 주 |

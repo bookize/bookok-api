@@ -7,7 +7,7 @@ FE 1명, BE 3명. 추천 기능(`POST /api/recommendations`) 구현에 필요한
 | FE | 입력 폼, 추천 결과 화면(책 카드, 고민 미반영·조건 완화 안내). mock으로 먼저 개발 | `features/recommend-form`, `features/results`, `shared/` |
 | BE-1 정보나루 | 1단계 후보 조회, 추천 흐름 연결(장애 시 대체·`degraded` 기록) | `integrations/data4library`, `recommendations/` `router` `schemas` `service` `candidates` |
 | BE-2 예스24 | 2\~3단계 책 정보·쪽수 필터(초당 10회 제한), 추천 결과 저장(요청·책 테이블, DB 연결, 마이그레이션) | `integrations/yes24`, `recommendations/` `books` `repository` `models`, `core`(DB), `migrations` |
-| BE-3 LLM | 4단계 임베딩·유사도 3권, 5단계 추천 이유 생성·검사·템플릿, 평가 세트 | `integrations/llm`, `recommendations/` `rank` `explain` `tests/eval` |
+| BE-3 LLM | 4단계 LLM 정밀 재순위(`llm_rerank`) 3권, 5단계 추천 이유 생성·검사·템플릿, 평가 세트 | `integrations/llm`, `recommendations/` `rank` `explain` `tests/eval` |
 
 ## 미배정(TBD)
 
@@ -108,12 +108,12 @@ async def find_holdings(isbn13: str, dtl_region: str, limit: int = 5) -> list[Ho
 | --- | --- | --- |
 | `fetch_candidates` | 일부 분야 실패면 남은 분야로 채우고 `failed_kdc`에 적음, 전부 실패면 예외 | `failed_kdc`가 있으면 `degraded`에 `data4library`, 예외면 503 |
 | `fetch_books` | 실패한 책은 빼고 반환, 전부 실패면 예외 | 예외면 503 |
-| `rank` | 예외 | 대출순 3권(`score=None`), `degraded`에 `embedding` |
+| `rank` | 예외(`UpstreamUnavailable("llm")`) | 대출순 3권(`score=None`), `degraded`에 `llm_rerank` |
 | `explain` | 예외 없음. LLM 실패·검사 실패·관련도 미달(`score < MIN_RELEVANCE_SCORE`)·대출순 대체(`score=None`)는 내부에서 `template` | LLM 대상(`score >= MIN_RELEVANCE_SCORE`) 중 `template`이 있으면 `degraded`에 `llm` (관련도 미달·대출순 대체로 인한 `template`은 제외) |
 | `save_recommendation` | 예외 | 로그만 남기고 응답은 그대로(그 요청의 피드백·클릭만 404) |
 
 - `request_id`는 `service.py`가 먼저 만든다. 저장이 실패해도 응답에 넣기 위해서다
-- `RunMeta`는 `selection`, `embedding_model`, `llm_model`, `latency_ms`, `degraded`를 담는다(데이터 모델의 요청 행)
+- `RunMeta`는 `selection`(`embedding`/`llm_rerank`/`loan_order`, 0권이면 `None`), `embedding_model`(임베딩 미사용으로 현재 `None`), `llm_model`(`llm_rerank` 성공 또는 LLM 이유 생성 시 기록), `latency_ms`, `degraded`를 담는다(데이터 모델의 요청 행)
 - 정보나루 `call`은 `authKey`와 `format=json`(기본은 XML)을 붙이고, 3초 타임아웃. 재시도는 타임아웃·연결 오류에만 1회(호출 한도를 아끼려고). HTTP 200이어도 본문이 오류면 예외(`errCode`를 예외·경고 로그에 남김, URL·키는 남기지 않음)
 - 예스24는 `searchType=ISBN13&detail=Y`로 부른다(쪽수는 detail=Y에서만). 404 `GOODS_002`는 그 책만 제외, 502·504는 1회 재시도
 - 소개·목차를 입력 길이에 맞게 자르는 것은 BE-3, `fetch_books`는 원문 그대로 넘긴다
