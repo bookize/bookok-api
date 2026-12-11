@@ -56,15 +56,15 @@ sequenceDiagram
 | 토큰 | 새 행 |
 |---|---|
 | Supabase | `id = sub`, `firebase_uid = null`, `auth_provider`는 토큰의 제공자 |
-| Firebase | 아래 순서로 찾고, 모두 없을 때만 새 `gen_random_uuid()`, `firebase_uid = uid`로 만든다 |
+| Firebase | 아래 순서로 찾고, 모두 없을 때만 새 행을 만든다. `uid`가 UUID 형식이면 `id = uid`, 아니면 `gen_random_uuid()`. `firebase_uid = uid` |
 
 Firebase 토큰의 회원 찾기 순서:
 
 1. `users.firebase_uid = uid`
 2. 없고 `uid`가 UUID 형식이면 `users.id = uid AND firebase_uid IS NULL`인 행을 찾아 `firebase_uid = uid`로 연결한다. 이관 회원은 #53에서 uid를 Supabase id와 같은 값으로 가져오므로(#47 결정 2), 전환기에 Supabase 토큰으로 만들어진 행이나 #52로 옮겨진 행이 이 단계에서 이어진다. Firebase uid는 클라이언트가 정할 수 없고(Firebase 또는 서버가 만든 카카오 커스텀 토큰이 정함) 일반 가입 uid는 UUID 형식이 아니라 다른 회원 행에 잘못 연결되지 않는다.
-3. 둘 다 없으면 새 행.
+3. 둘 다 없으면 새 행. `uid`가 UUID 형식(이관 회원)이면 `id = uid`로 만든다. 그래서 #52보다 먼저 Firebase로 처음 로그인한 이관 회원의 행도 원래 id를 갖고, 이후 #52 이관이 `ON CONFLICT (id)`로 같은 행에 합쳐진다.
 
-- #53 가져오기 순서와 관계없이 2번이 연결하므로 같은 사람의 행이 둘로 갈라지지 않는다. 가져오기 뒤 일괄로 `firebase_uid = id::text`를 채워도 된다(2번과 결과가 같다).
+- 2번과 3번 덕분에 #52·#53의 순서, 전환기 행이 있는지와 관계없이 같은 사람의 행이 둘로 갈라지지 않는다. 이관 회원의 `users.id`는 언제나 Supabase id다. 가져오기 뒤 일괄로 `firebase_uid = id::text`를 채워도 된다(2번과 결과가 같다).
 - 전환기에 만들어진 행이 있을 수 있으므로 #52 이관 스크립트는 `users`를 `ON CONFLICT (id)`로 넣는다. 닉네임 등은 이관 값으로 갱신하고 `firebase_uid`는 이미 값이 있으면 덮어쓰지 않는다(`COALESCE(users.firebase_uid, EXCLUDED.firebase_uid)`).
 - 전환기에 만들어진 행 중 Supabase `auth.users`에 없는 행(그사이 기존 `delete-account`로 탈퇴한 회원)은 #52 이관 때 지운다.
 - 약관 동의(`user_consents`)는 가입 처리와 별도 API로 받는다. 동의 흐름은 #47 추천안(계정 공통 + 서비스별 두 단계)을 따른다.
