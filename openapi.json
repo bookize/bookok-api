@@ -528,10 +528,517 @@
           }
         }
       }
+    },
+    "/api/books/search": {
+      "get": {
+        "tags": [
+          "도서"
+        ],
+        "summary": "도서 검색",
+        "description": "예스24에서 책을 검색한다. ISBN-13이 없는 상품은 결과에서 빠진다. 10분간 캐시한다.",
+        "operationId": "search_books_api_books_search_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "검색어(앞뒤 공백 제거, 1~100자)",
+              "examples": [
+                "불편한 편의점"
+              ],
+              "title": "Q"
+            },
+            "description": "검색어(앞뒤 공백 제거, 1~100자)"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "쪽 번호(1부터). 한 쪽에 10권",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "쪽 번호(1부터). 한 쪽에 10권"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookSearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "예스24 장애(`upstream_unavailable`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/home": {
+      "get": {
+        "tags": [
+          "도서"
+        ],
+        "summary": "홈 베스트셀러·신간",
+        "description": "예스24 카테고리의 베스트셀러(`kind=bestseller`, 기본) 또는 신간(`kind=new`) 10권. 1시간 캐시.",
+        "operationId": "home_books_api_books_home_get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "bestseller",
+                "new"
+              ],
+              "type": "string",
+              "description": "목록 종류",
+              "default": "bestseller",
+              "title": "Kind"
+            },
+            "description": "목록 종류"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "예스24 장애(`upstream_unavailable`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{isbn}": {
+      "get": {
+        "tags": [
+          "도서"
+        ],
+        "summary": "도서 상세",
+        "description": "ISBN으로 책 한 권의 정보(소개·목차 포함)를 돌려준다. 6시간 캐시.",
+        "operationId": "get_book_api_books__isbn__get",
+        "parameters": [
+          {
+            "name": "isbn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\d{13}|\\d{9}[\\dXx])$",
+              "description": "ISBN-13 또는 ISBN-10. 10자리는 13자리로 바꿔 조회한다",
+              "examples": [
+                "9791141691370"
+              ],
+              "title": "Isbn"
+            },
+            "description": "ISBN-13 또는 ISBN-10. 10자리는 13자리로 바꿔 조회한다"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookDetailItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "예스24 장애(`upstream_unavailable`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "도서를 찾을 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "BookDetailItem": {
+        "properties": {
+          "isbn13": {
+            "type": "string",
+            "title": "Isbn13",
+            "description": "ISBN-13(숫자 13자리)",
+            "examples": [
+              "9791141691370"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "제목(부제 제외)",
+            "examples": [
+              "가호"
+            ]
+          },
+          "author": {
+            "type": "string",
+            "title": "Author",
+            "description": "첫 저자. 역할 표기 제거, 없으면 '저자 미상'",
+            "examples": [
+              "무라카미 하루키"
+            ]
+          },
+          "publisher": {
+            "type": "string",
+            "title": "Publisher",
+            "description": "출판사. 없으면 빈 문자열"
+          },
+          "coverUrl": {
+            "type": "string",
+            "title": "Coverurl",
+            "description": "표지 이미지 URL(예스24). 없으면 빈 문자열"
+          },
+          "pubDate": {
+            "type": "string",
+            "title": "Pubdate",
+            "description": "출간일 YYYY-MM-DD. 모르면 빈 문자열",
+            "examples": [
+              "2026-10-21"
+            ]
+          },
+          "categoryCode": {
+            "type": "string",
+            "title": "Categorycode",
+            "description": "표준 카테고리 코드(`GET /api/categories`)",
+            "examples": [
+              "NOVEL"
+            ]
+          },
+          "sourceCategory": {
+            "type": "string",
+            "title": "Sourcecategory",
+            "description": "예스24 원본 분류. 매핑 규칙이 바뀌어도 다시 분류하는 데 쓴다"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating",
+            "description": "5점 만점, 0.5 단위로 환산한 평점. 없으면 null",
+            "examples": [
+              4.5
+            ]
+          },
+          "pageCount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pagecount",
+            "description": "쪽수. 없으면 null",
+            "examples": [
+              376
+            ]
+          },
+          "buyUrl": {
+            "type": "string",
+            "title": "Buyurl",
+            "description": "예스24 상세·구매 링크. 가공하지 않고 그대로 연다"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "책 소개. 예스24 원문(HTML 태그가 섞일 수 있다)"
+          },
+          "toc": {
+            "type": "string",
+            "title": "Toc",
+            "description": "목차. 예스24 원문(HTML 태그가 섞일 수 있다)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "isbn13",
+          "title",
+          "author",
+          "publisher",
+          "coverUrl",
+          "pubDate",
+          "categoryCode",
+          "sourceCategory",
+          "buyUrl",
+          "description",
+          "toc"
+        ],
+        "title": "BookDetailItem"
+      },
+      "BookListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BookSummaryItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "BookListResponse"
+      },
+      "BookSearchResponse": {
+        "properties": {
+          "totalResults": {
+            "type": "integer",
+            "title": "Totalresults",
+            "description": "검색 결과 전체 건수"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BookSummaryItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "totalResults",
+          "page",
+          "pageSize",
+          "items"
+        ],
+        "title": "BookSearchResponse"
+      },
+      "BookSummaryItem": {
+        "properties": {
+          "isbn13": {
+            "type": "string",
+            "title": "Isbn13",
+            "description": "ISBN-13(숫자 13자리)",
+            "examples": [
+              "9791141691370"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "제목(부제 제외)",
+            "examples": [
+              "가호"
+            ]
+          },
+          "author": {
+            "type": "string",
+            "title": "Author",
+            "description": "첫 저자. 역할 표기 제거, 없으면 '저자 미상'",
+            "examples": [
+              "무라카미 하루키"
+            ]
+          },
+          "publisher": {
+            "type": "string",
+            "title": "Publisher",
+            "description": "출판사. 없으면 빈 문자열"
+          },
+          "coverUrl": {
+            "type": "string",
+            "title": "Coverurl",
+            "description": "표지 이미지 URL(예스24). 없으면 빈 문자열"
+          },
+          "pubDate": {
+            "type": "string",
+            "title": "Pubdate",
+            "description": "출간일 YYYY-MM-DD. 모르면 빈 문자열",
+            "examples": [
+              "2026-10-21"
+            ]
+          },
+          "categoryCode": {
+            "type": "string",
+            "title": "Categorycode",
+            "description": "표준 카테고리 코드(`GET /api/categories`)",
+            "examples": [
+              "NOVEL"
+            ]
+          },
+          "sourceCategory": {
+            "type": "string",
+            "title": "Sourcecategory",
+            "description": "예스24 원본 분류. 매핑 규칙이 바뀌어도 다시 분류하는 데 쓴다"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating",
+            "description": "5점 만점, 0.5 단위로 환산한 평점. 없으면 null",
+            "examples": [
+              4.5
+            ]
+          },
+          "pageCount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pagecount",
+            "description": "쪽수. 없으면 null",
+            "examples": [
+              376
+            ]
+          },
+          "buyUrl": {
+            "type": "string",
+            "title": "Buyurl",
+            "description": "예스24 상세·구매 링크. 가공하지 않고 그대로 연다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "isbn13",
+          "title",
+          "author",
+          "publisher",
+          "coverUrl",
+          "pubDate",
+          "categoryCode",
+          "sourceCategory",
+          "buyUrl"
+        ],
+        "title": "BookSummaryItem"
+      },
       "CategoriesResponse": {
         "properties": {
           "items": {

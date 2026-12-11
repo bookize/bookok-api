@@ -7,6 +7,7 @@ from fastapi.openapi.utils import get_openapi
 from app.core.config import settings
 from app.core.errors import register_error_handlers
 from app.core.logging import install_log_filters
+from app.features.books.router import router as books_router
 from app.features.categories.router import router as categories_router
 from app.features.engagement.router import router as engagement_router
 from app.features.libraries.router import router as libraries_router
@@ -29,6 +30,7 @@ app.include_router(recommendations_router)
 app.include_router(engagement_router)
 app.include_router(libraries_router)
 app.include_router(categories_router)
+app.include_router(books_router)
 
 
 # 업타임 체크용. run.app 주소는 /healthz를 Cloud Run 앞단이 가로채므로 /health를 쓴다.
