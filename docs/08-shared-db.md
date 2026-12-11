@@ -279,7 +279,9 @@ erDiagram
 
 ### 탈퇴와 삭제
 
-- `users`를 참조하는 모든 외래 키는 `ON DELETE CASCADE`다(`kids` 포함). 유예가 끝난 회원은 `users` 행 하나만 지우면 자녀, 자녀 독서 기록, 문해력 진단, 동의 이력이 함께 지워진다.
+- `users`를 참조하는 외래 키는 아래 예외(`books.created_by`)를 빼고 모두 `ON DELETE CASCADE`다(`kids` 포함). 유예가 끝난 회원은 `users` 행 하나만 지우면 자녀, 자녀 독서 기록, 문해력 진단, 동의 이력이 함께 지워진다.
+- 예외: `books.created_by`(직접 입력 도서를 만든 회원)는 `ON DELETE SET NULL`이다. `books`는 회원 데이터가 아니라 공유 도서 마스터라 다른 회원(자녀 포함)이 같은 행을 참조할 수 있으므로, 탈퇴해도 도서 행은 남기고 만든 사람만 지운다.
+- `books.id`를 참조하는 외래 키(`reading_records`, `book_scraps`, `kids.read_books`, `kids.reviews`)는 `ON DELETE RESTRICT`다. 탈퇴 삭제는 `books` 행을 지우지 않으므로 이 제약에 걸리지 않고, 기록이 남은 도서를 실수로 지우는 것만 막는다.
 - `literacy_item_responses.assessment_id`는 `ON DELETE SET NULL`이라 문항 정답률 통계는 익명으로 남는다. 추천 테이블에는 회원 식별자가 없어 탈퇴와 관계없다.
 - 탈퇴 요청 시각을 `users.deleted_at`에 쓰고, 그동안 API는 로그인을 막는다. 매일 도는 삭제 작업이 7일 지난 행을 지운 뒤 Firebase 계정 삭제와 Apple 토큰 해지를 한다. 외부 호출이 실패하면 `firebase_uid`만 남긴 재시도 목록에 넣는다(#48에서 구현).
 - 자녀 삭제(탈퇴 없이)는 `kids.children` 행 삭제로 끝난다.
@@ -298,7 +300,18 @@ erDiagram
 
 1. **API 계층(C)**: 키즈 기능은 `app/features/kids/`에만 두고, 라우터 접두어는 `/kids`다. 기능끼리 import하지 않는다는 기존 규칙(`CLAUDE.md`)이 성인 기능의 키즈 모델 사용을 막는다.
 2. **스키마와 역할(A)**:
-   - `kids` 스키마를 만들고 역할 두 개를 둔다. `api_core`는 `public` 테이블 권한만, `api_kids`는 `kids` 스키마 권한과 `public.users`·`public.books` 읽기 권한을 갖는다.
+   - `kids` 스키마를 만들고 역할 두 개를 둔다. `api_core`는 `public` 테이블 권한만, `api_kids`는 `kids` 스키마 권한과 아래 표의 `public` 권한만 갖는다.
+
+     | `public` 테이블 | `api_core` | `api_kids` | 키즈 라우터가 쓰는 곳 |
+     |---|---|---|---|
+     | `users` | SELECT, INSERT, UPDATE, DELETE | SELECT | 보호자 확인 |
+     | `categories` | SELECT | SELECT | 도서 생성 때 카테고리 |
+     | `books` | SELECT, INSERT | SELECT, INSERT | 독서 기록·찜 추가 때 없는 도서 생성(옛 `ensure_book` RPC) |
+     | `book_scraps` | SELECT, INSERT, DELETE | SELECT, INSERT, DELETE | 찜(쟁점 B-3) |
+     | `user_consents` | SELECT, INSERT, UPDATE | 없음 | 가입·약관 동의는 앱과 관계없이 공통 계정 라우터(`api_core`)가 쓰고, 키즈 앱도 그 API를 부른다 |
+     | 그 밖의 `public` 테이블 | 기능별 | 없음 | |
+
+     키즈 라우터에 이 표에 없는 `public` 작업이 필요해지면 `api_core`로 역할을 바꾸지 말고 이 표를 고친다.
    - Cloud Run이 접속하는 로그인 역할은 두 역할의 멤버지만 **자기 권한은 없다**. 요청 트랜잭션 시작 때 키즈 라우터는 `SET LOCAL ROLE api_kids`, 나머지는 `SET LOCAL ROLE api_core`를 건다. 역할을 거는 것을 잊으면 권한 오류로 끝난다(닫힌 쪽으로 실패).
    - 마이그레이션 역할과 삭제 작업 역할은 따로 둔다.
 3. **RLS(B)**: 회원 데이터 테이블(`kids.children`, `kids.read_books`, `kids.reading_goals`, `kids.literacy_assessments`, `reading_records` 등)에 `user_id`(또는 `parent_id`) `= current_setting('app.user_id')` 정책을 건다. 성인 `0001_init.sql`의 `(SELECT current_setting(...))` 방식을 따른다. 지문·문항 같은 콘텐츠 테이블은 회원 데이터가 아니라 RLS 대신 역할 권한으로만 막는다.
@@ -330,7 +343,7 @@ erDiagram
 
 1. **이미 성인 앱에도 가입한 키즈 회원**: 같은 사람이 두 `users` 행을 가질 수 있다. 추천: 이관 전에 이메일·제공자 ID로 겹치는 회원 수만 세고, 적으면 수동으로 합친다(#53).
 2. **도서 정보 표시**: DB에 제목·표지가 없으므로 기록 목록을 보여 줄 때 ISBN으로 외부 API를 부른다. 예스24 초당 10회 제한이 있어서, 목록 화면은 페이지 단위로 조회하고 결과는 서버 메모리에만 짧게(TTL) 둔다. 캐시를 DB나 Redis에 영구 저장하지 않는다.
-3. **`book_scraps` 위치**: 자녀 정보가 없는 회원 데이터라 `public`에 두는 안을 추천한다. 성인 앱에 "찜" 기능으로 보여 줄지는 기획에서 정한다. 키즈 전용으로 두려면 `kids`로 옮긴다.
+3. **`book_scraps` 위치**: 자녀 정보가 없는 회원 데이터라 `public`에 두는 안을 추천한다. 성인 앱에 "찜" 기능으로 보여 줄지는 기획에서 정한다. 키즈 전용으로 두려면 `kids`로 옮긴다. `public`에 두면 `api_kids`에 `book_scraps` 읽기·쓰기 권한을 따로 줘야 한다(3장 권한 표). 키즈 전용으로 정해지면 `kids`로 옮겨 이 예외를 없애는 편이 권한 모델이 단순하다.
 4. **키즈 `books.recommendation_type`·`genre`**: 큐레이션 목록이라면 `kids.curated_books(isbn13, recommendation_type, genre)`로 분리하고, 아니면 버린다. 키즈 앱의 사용처를 확인한다(#50).
 5. **성인 `books`의 외부 API 캐시 컬럼**: 성인 `0001_init.sql`은 예스24 제목·표지·쪽수를 캐시한다(`source`, `refreshed_at`). 통합 `books`에서는 빼고, 성인 앱 이전(#56) 때 맞춘다.
 6. **추천 기록과 회원 연결**: 로그인한 회원이 추천을 받아도 `recommendation_request`에 `user_id`를 넣지 않는 안을 추천한다. 넣으면 고민 원문이 회원 데이터가 되어 탈퇴·열람 요청 대상이 된다. 추천 `schemas.py`와 단계 함수는 그대로다.
