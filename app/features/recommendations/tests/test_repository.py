@@ -126,11 +126,25 @@ def test_loan_order_fallback_stores_null_score_and_template_reason(sessionmaker)
         req(),
         picks,
         [reason("9780000000001", "template")],
-        meta(selection="loan_order", embedding_model=None, llm_model=None, degraded=["embedding"]),
+        meta(selection="loan_order", embedding_model=None, llm_model=None, degraded=["llm_rerank"]),
     )
     [r], [item] = rows(sessionmaker)
     assert (r.selection, r.embedding_model, r.llm_model) == ("loan_order", None, None)
     assert (item.score, item.reason_type) == (None, "template")
+
+
+def test_llm_rerank_selection_stores_null_embedding_model(sessionmaker):
+    picks = [pick("9780000000001", 1.0), pick("9780000000002", 0.7)]
+    save(
+        uuid4(),
+        req(),
+        picks,
+        [reason("9780000000001", "llm"), reason("9780000000002", "llm")],
+        meta(selection="llm_rerank", embedding_model=None, llm_model="gpt-4o-mini"),
+    )
+    [r], items = rows(sessionmaker)
+    assert (r.selection, r.embedding_model, r.llm_model) == ("llm_rerank", None, "gpt-4o-mini")
+    assert [i.score for i in items] == [1.0, 0.7]
 
 
 def test_zero_results_saves_request_only(sessionmaker):

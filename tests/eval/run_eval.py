@@ -3,6 +3,7 @@
 사용법:
   uv run python tests/eval/run_eval.py --dry-run
   uv run python tests/eval/run_eval.py --output tests/eval/results/latest.json
+  uv run python tests/eval/run_eval.py --spot-check eval-30
 """
 
 from __future__ import annotations
@@ -32,16 +33,11 @@ def _ensure_repo_root() -> None:
 
 
 def filter_books_for_page_range(books: list[Book], page_range: str) -> list[Book]:
-    """설계 문서 3단계 쪽수 필터 규칙에 따라 후보를 거른다."""
-    if page_range == "any":
-        return list(books)
-    if page_range == "0-200":
-        return [b for b in books if b.pages is not None and b.pages <= 200]
-    if page_range == "201-350":
-        return [b for b in books if b.pages is not None and 201 <= b.pages <= 350]
-    if page_range == "351+":
-        return [b for b in books if b.pages is not None and b.pages >= 351]
-    raise ValueError(f"Unsupported page_range: {page_range}")
+    """프로덕션 3단계 쪽수 필터(books.filter_pages)를 그대로 사용한다."""
+    _ensure_repo_root()
+    from app.features.recommendations.books import filter_pages
+
+    return filter_pages(books, page_range)
 
 
 def _char_ngram_vector(text: str, dims: int = 64) -> list[float]:
@@ -68,6 +64,18 @@ async def _dry_run_chat_json(
     **kwargs: Any,
 ) -> dict[str, Any]:
     payload = json.loads(user_prompt)
+    if kwargs.get("schema_name") == "book_rerank_top5":
+        concern_vec = _char_ngram_vector(str(payload.get("concern", "")))
+        scored = []
+        for book in payload.get("books", []):
+            text = f"{book.get('title', '')} {book.get('intro', '')} {book.get('toc', '')}"
+            vec = _char_ngram_vector(text)
+            sim = sum(a * b for a, b in zip(concern_vec, vec, strict=True))
+            scored.append((sim, int(book["idx"])))
+        scored.sort(key=lambda item: (-item[0], item[1]))
+        top_k = int(payload.get("top_k") or 5)
+        return {"top_picks": [{"idx": idx, "fit": 3} for _, idx in scored[:top_k]]}
+
     reasons = []
     for book in payload.get("books", []):
         title = str(book.get("title", "")).strip()
@@ -141,6 +149,7 @@ async def evaluate_cases(
                     "kdc": case["kdc"],
                     "page_range": case["page_range"],
                     "concern": case["concern"],
+                    "expected_isbns": list(case.get("expected_isbns") or []),
                     "candidate_count": len(candidates),
                     "latency_ms": latency_ms,
                     "picks": pick_rows,
@@ -175,15 +184,100 @@ def load_books(path: Path) -> list[Book]:
     return [Book.model_validate(item) for item in raw]
 
 
+async def spot_check_case(case: dict[str, Any]) -> dict[str, Any]:
+    """단일 케이스를 실제 파이프라인(1~5단계)으로 점검하고 요약만 반환한다(파일 저장 없음).
+
+    예스24 약관과 개인정보 규칙을 지키기 위해 concern 원문과
+    예스24 소개·목차·표지는 반환하지 않는다.
+    """
+    _ensure_repo_root()
+    from app.features.recommendations import books, candidates, explain, rank
+
+    t0 = time.monotonic()
+    cand_result = await candidates.fetch_candidates(case["age_group"], list(case["kdc"]))
+    t1 = time.monotonic()
+    fetched = await books.fetch_books(cand_result.candidates)
+    filtered = books.filter_pages(fetched, case["page_range"])
+    t2 = time.monotonic()
+
+    ranked_all = await rank.rank(case["concern"], filtered, n=len(filtered)) if filtered else []
+    top3 = ranked_all[:3]
+    t3 = time.monotonic()
+    reasons = await explain.explain(case["concern"], top3) if top3 else []
+    t4 = time.monotonic()
+
+    title_by_isbn = {c.isbn13: c.title for c in cand_result.candidates}
+    scores = [p.score for p in ranked_all if p.score is not None]
+    return {
+        "id": case["id"],
+        "age_group": case["age_group"],
+        "kdc": case["kdc"],
+        "page_range": case["page_range"],
+        "funnel": {
+            "raw_candidates": len(cand_result.candidates),
+            "failed_kdc": cand_result.failed_kdc,
+            "yes24_fetched": len(fetched),
+            "page_filtered": len(filtered),
+        },
+        "latency_ms": {
+            "stage1_candidates": int((t1 - t0) * 1000),
+            "stage2_3_books_filter": int((t2 - t1) * 1000),
+            "stage4_rank": int((t3 - t2) * 1000),
+            "stage5_explain": int((t4 - t3) * 1000),
+            "total": int((t4 - t0) * 1000),
+        },
+        "score_stats": {
+            "max": round(max(scores), 4) if scores else None,
+            "median": round(sorted(scores)[len(scores) // 2], 4) if scores else None,
+            "min": round(min(scores), 4) if scores else None,
+        },
+        "top3": [
+            {
+                "rank": idx,
+                "isbn13": pick.book.isbn13,
+                "d4l_title": title_by_isbn.get(pick.book.isbn13, ""),
+                "pages": pick.book.pages,
+                "score": round(pick.score, 4) if pick.score is not None else None,
+                "reason_type": reason.type,
+            }
+            for idx, (pick, reason) in enumerate(zip(top3, reasons, strict=True), start=1)
+        ],
+        "ranked_pool": [
+            {
+                "rank": idx,
+                "isbn13": pick.book.isbn13,
+                "d4l_title": title_by_isbn.get(pick.book.isbn13, ""),
+                "score": round(pick.score, 4) if pick.score is not None else None,
+            }
+            for idx, pick in enumerate(ranked_all, start=1)
+        ],
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="이슈 #5 추천 순위·이유 평가 실행기")
     parser.add_argument("--cases", type=Path, default=_DEFAULT_CASES)
     parser.add_argument("--books", type=Path, default=_DEFAULT_BOOKS)
     parser.add_argument("--output", type=Path, default=_DEFAULT_OUTPUT)
     parser.add_argument("--dry-run", action="store_true", help="외부 API 없이 가짜 모델로 실행")
+    parser.add_argument(
+        "--spot-check",
+        metavar="CASE_ID",
+        default=None,
+        help="단일 케이스 실제 파이프라인 콘솔 점검(파일 저장 안 함)",
+    )
     args = parser.parse_args(argv)
 
     cases = load_cases(args.cases)
+    if args.spot_check:
+        target = next((c for c in cases if c["id"] == args.spot_check), None)
+        if target is None:
+            print(f"Case not found: {args.spot_check}", file=sys.stderr)
+            return 2
+        summary = asyncio.run(spot_check_case(target))
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
+
     books = load_books(args.books)
     result = asyncio.run(evaluate_cases(cases, books, dry_run=args.dry_run))
 

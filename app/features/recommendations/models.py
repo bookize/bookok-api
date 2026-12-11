@@ -37,7 +37,10 @@ class RecommendationRequest(Base):
 
     __tablename__ = "recommendation_request"
     __table_args__ = (
-        CheckConstraint("selection in ('embedding', 'loan_order')", name="selection"),
+        CheckConstraint(
+            "selection in ('embedding', 'llm_rerank', 'loan_order')",
+            name="selection",
+        ),
     )
 
     request_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)

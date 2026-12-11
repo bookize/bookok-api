@@ -58,12 +58,25 @@ def summarize_results(
     llm_count = 0
     template_count = 0
     ungrounded_count = 0
+    underfill_count = 0
+    hit_at_3_hits = 0
+    hit_at_3_total = 0
     relevance_counts = {"0": 0, "1": 0, "2": 0}
     relevance_scores: list[int] = []
 
     for case in cases:
         concern = case["concern"]
-        for pick in case.get("picks", []):
+        picks = case.get("picks", [])
+        if len(picks) < 3:
+            underfill_count += 1
+
+        expected_isbns = set(case.get("expected_isbns") or [])
+        if expected_isbns:
+            hit_at_3_total += 1
+            if any(pick.get("isbn13") in expected_isbns for pick in picks[:3]):
+                hit_at_3_hits += 1
+
+        for pick in picks:
             total_picks += 1
             reason_type = pick.get("reason_type")
             if reason_type == "llm":
@@ -85,6 +98,9 @@ def summarize_results(
 
     latency_avg = round(sum(latencies) / len(latencies), 1) if latencies else 0.0
     template_rate = round(template_count / total_picks, 4) if total_picks else 0.0
+    llm_reason_coverage = round(llm_count / total_picks, 4) if total_picks else 0.0
+    underfill_rate = round(underfill_count / len(cases), 4) if cases else 0.0
+    hit_at_3 = round(hit_at_3_hits / hit_at_3_total, 4) if hit_at_3_total else None
     relevance_avg = (
         round(sum(relevance_scores) / len(relevance_scores), 3) if relevance_scores else None
     )
@@ -92,9 +108,15 @@ def summarize_results(
     return {
         "total_cases": len(cases),
         "total_picks": total_picks,
+        "hit_at_3": hit_at_3,
+        "hit_at_3_hits": hit_at_3_hits,
+        "hit_at_3_total": hit_at_3_total,
         "llm_count": llm_count,
         "template_count": template_count,
         "template_rate": template_rate,
+        "llm_reason_coverage": llm_reason_coverage,
+        "underfill_count": underfill_count,
+        "underfill_rate": underfill_rate,
         "ungrounded_count": ungrounded_count,
         "latency_avg_ms": latency_avg,
         "latency_p50_ms": _percentile(latencies, 0.50),
@@ -135,6 +157,12 @@ def interactive_score(payload: dict[str, Any]) -> dict[str, Any]:
 def format_markdown_report(payload: dict[str, Any], summary: dict[str, Any]) -> str:
     """요약 지표와 케이스별 결과를 Markdown 리포트로 정리한다."""
     meta = payload.get("metadata", {})
+    hit_at_3 = summary.get("hit_at_3")
+    hit_at_3_str = (
+        f"{hit_at_3 * 100:.1f}% ({summary['hit_at_3_hits']}/{summary['hit_at_3_total']})"
+        if hit_at_3 is not None
+        else "-"
+    )
     lines = [
         "# 추천 평가 세트 실행 결과",
         "",
@@ -149,8 +177,12 @@ def format_markdown_report(payload: dict[str, Any], summary: dict[str, Any]) -> 
         "| --- | --- |",
         f"| 평가 케이스 수 | {summary['total_cases']} |",
         f"| 추천 도서 수 | {summary['total_picks']} |",
-        f"| LLM 이유 / 템플릿 이유 | {summary['llm_count']} / {summary['template_count']} "
-        f"(템플릿 비율 {summary['template_rate'] * 100:.1f}%) |",
+        f"| Hit@3 (정답 ISBN 포함률) | {hit_at_3_str} |",
+        f"| LLM Reason Coverage | {summary['llm_reason_coverage'] * 100:.1f}% "
+        f"({summary['llm_count']}/{summary['total_picks']}, "
+        f"템플릿 {summary['template_count']}건) |",
+        f"| Underfill Rate (<3권) | {summary['underfill_rate'] * 100:.1f}% "
+        f"({summary['underfill_count']} / {summary['total_cases']}) |",
         f"| 근거 외 내용(이유 검사 실패) 건수 | {summary['ungrounded_count']} |",
         f"| 지연시간 avg / p50 / p95 (ms) | {summary['latency_avg_ms']} / "
         f"{summary['latency_p50_ms']:.0f} / {summary['latency_p95_ms']:.0f} |",

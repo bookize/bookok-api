@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from typing import get_args
 
+from app.features.recommendations import books as rec_books
 from app.features.recommendations.schemas import AgeGroup, Book
 from tests.eval import run_eval, score
 
@@ -13,6 +14,9 @@ _EVAL_DIR = Path(__file__).resolve().parent
 
 def test_cases_cover_all_dimensions():
     cases = run_eval.load_cases(_EVAL_DIR / "cases.json")
+    books = run_eval.load_books(_EVAL_DIR / "fixtures" / "books.json")
+    books_by_isbn = {b.isbn13: b for b in books}
+
     assert 20 <= len(cases) <= 30
     assert len({case["id"] for case in cases}) == len(cases)
 
@@ -24,6 +28,14 @@ def test_cases_cover_all_dimensions():
     assert kdcs == {str(i) for i in range(10)}
     assert page_ranges == {"0-200", "201-350", "351+", "any"}
     assert all(isinstance(case["concern"], str) and case["concern"].strip() for case in cases)
+
+    for case in cases:
+        expected = case.get("expected_isbns")
+        assert isinstance(expected, list)
+        filtered_isbns = {b.isbn13 for b in rec_books.filter_pages(books, case["page_range"])}
+        for isbn in expected:
+            assert isbn in books_by_isbn, f"{case['id']} unknown expected isbn: {isbn}"
+            assert isbn in filtered_isbns, f"{case['id']} expected isbn violates page_range: {isbn}"
 
 
 def test_fixture_books_match_book_schema():
@@ -55,14 +67,28 @@ def test_dry_run_end_to_end_and_scoring(tmp_path):
     assert summary["total_picks"] == 3 * len(cases)
     assert summary["ungrounded_count"] == 0
     assert summary["llm_count"] == 3 * len(cases)
+    assert summary["llm_reason_coverage"] == 1.0
+    assert summary["underfill_count"] == 0
+    assert summary["underfill_rate"] == 0.0
+    assert summary["hit_at_3_total"] > 0
+    assert summary["hit_at_3"] is not None
+    assert 0.0 <= summary["hit_at_3"] <= 1.0
+
     for case in result["cases"]:
+        allowed_isbns = {b.isbn13 for b in rec_books.filter_pages(books, case["page_range"])}
         for pick in case["picks"]:
+            assert pick["isbn13"] in allowed_isbns, (
+                f"{case['id']} filter violation: {pick['isbn13']}"
+            )
             assert not any(
                 marker in pick["reason"] for marker in ("<br", "<b>", "<p>", "&nbsp;", "&lt;")
             )
 
     report = score.format_markdown_report(result, summary)
     assert "추천 평가 세트 실행 결과" in report
+    assert "Hit@3" in report
+    assert "LLM Reason Coverage" in report
+    assert "Underfill Rate" in report
 
 
 def test_summarize_results_detects_ungrounded_and_aggregates_relevance():
@@ -121,3 +147,59 @@ def test_age_label_names_child_and_teen_groups():
     assert score.age_label("8") == "초등"
     assert score.age_label("14") == "청소년"
     assert score.age_label("30") == "30대"
+
+
+def test_summarize_results_computes_hit_at_3_and_underfill():
+    payload = {
+        "metadata": {"generated_at": "2026-12-10", "mode": "dry_run"},
+        "cases": [
+            {
+                "id": "c-hit",
+                "age_group": "30",
+                "kdc": ["1"],
+                "page_range": "201-350",
+                "concern": "집중력 고민",
+                "expected_isbns": ["9791100001005"],
+                "latency_ms": 100,
+                "picks": [
+                    {"isbn13": "9791100001001", "reason": "ok", "reason_type": "llm"},
+                    {"isbn13": "9791100001005", "reason": "ok", "reason_type": "llm"},
+                    {"isbn13": "9791100001002", "reason": "ok", "reason_type": "template"},
+                ],
+            },
+            {
+                "id": "c-miss-underfill",
+                "age_group": "30",
+                "kdc": ["1"],
+                "page_range": "0-200",
+                "concern": "불안 고민",
+                "expected_isbns": ["9791100001002"],
+                "latency_ms": 200,
+                "picks": [
+                    {"isbn13": "9791100001001", "reason": "ok", "reason_type": "llm"},
+                ],
+            },
+            {
+                "id": "c-no-expected",
+                "age_group": "8",
+                "kdc": ["8"],
+                "page_range": "0-200",
+                "concern": "친구 고민",
+                "expected_isbns": [],
+                "latency_ms": 150,
+                "picks": [
+                    {"isbn13": "9791100001001", "reason": "ok", "reason_type": "llm"},
+                    {"isbn13": "9791100001002", "reason": "ok", "reason_type": "llm"},
+                    {"isbn13": "9791100001003", "reason": "ok", "reason_type": "llm"},
+                ],
+            },
+        ],
+    }
+
+    summary = score.summarize_results(payload)
+    assert summary["hit_at_3"] == 0.5
+    assert summary["hit_at_3_hits"] == 1
+    assert summary["hit_at_3_total"] == 2
+    assert summary["underfill_count"] == 1
+    assert summary["underfill_rate"] == round(1 / 3, 4)
+    assert summary["llm_reason_coverage"] == round(6 / 7, 4)

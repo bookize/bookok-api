@@ -44,15 +44,15 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
     if not found:
         picks: list[Pick] = []
         reasons: list[Reason] = []
-        selection: Literal["embedding", "loan_order"] | None = None
+        selection: Literal["embedding", "llm_rerank", "loan_order"] | None = None
     else:
         try:
             picks = await rank.rank(req.concern, found, n=N)
-            selection = "embedding"
+            selection = "llm_rerank"
         except UpstreamUnavailable:
             picks = loan_order(found, N)
             selection = "loan_order"
-            degraded.append("embedding")
+            degraded.append("llm_rerank")
 
         raw_reasons = await explain.explain(req.concern, picks)
         by_isbn = {r.isbn13: r for r in raw_reasons}
@@ -72,7 +72,11 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
     meta = RunMeta(
         selection=selection,
         embedding_model=settings.embedding_model if (found and selection == "embedding") else None,
-        llm_model=settings.llm_model if any(r.type == "llm" for r in reasons) else None,
+        llm_model=(
+            settings.llm_model
+            if (selection == "llm_rerank" or any(r.type == "llm" for r in reasons))
+            else None
+        ),
         latency_ms=int((time.monotonic() - started) * 1000),
         degraded=degraded,
     )

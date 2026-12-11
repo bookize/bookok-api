@@ -79,24 +79,26 @@ def fakes(monkeypatch):
     return saved
 
 
-def test_normal_flow_uses_embedding_rank(fakes):
+def test_normal_flow_uses_llm_rerank(fakes):
     res = asyncio.run(recommend(REQ))
     assert [i.isbn for i in res.items] == [BOOKS[4].isbn13, BOOKS[3].isbn13, BOOKS[2].isbn13]
     assert res.concern_applied is True
-    assert fakes["meta"].selection == "embedding"
+    assert fakes["meta"].selection == "llm_rerank"
+    assert fakes["meta"].embedding_model is None
+    assert fakes["meta"].llm_model is not None
     assert fakes["request_id"] == res.request_id
 
 
-def test_embedding_failure_falls_back_to_loan_order(fakes, monkeypatch):
+def test_rank_failure_falls_back_to_loan_order(fakes, monkeypatch):
     async def broken(concern, books_, n=3):
-        raise UpstreamUnavailable("embedding")
+        raise UpstreamUnavailable("llm")
 
     monkeypatch.setattr(rank, "rank", broken)
     res = asyncio.run(recommend(REQ))
     assert [i.isbn for i in res.items] == [b.isbn13 for b in BOOKS[:3]]
     assert res.concern_applied is False
     assert fakes["meta"].selection == "loan_order"
-    assert fakes["meta"].degraded == ["embedding"]
+    assert fakes["meta"].degraded == ["llm_rerank"]
     assert all(p.score is None for p in fakes["picks"])
 
 
@@ -221,7 +223,7 @@ def test_template_reason_marks_llm_degraded(fakes, monkeypatch):
     res = asyncio.run(recommend(REQ))
     assert len(res.items) == 3
     assert fakes["meta"].degraded == ["llm"]
-    assert fakes["meta"].llm_model is None
+    assert fakes["meta"].llm_model is not None  # rank 단계에서 LLM 리랭킹 모델이 사용됨
 
 
 def test_malformed_json_returns_400_with_null_field():
@@ -262,7 +264,7 @@ def test_save_failure_does_not_log_concern(fakes, monkeypatch, caplog):
     assert "RuntimeError" in caplog.text
 
 
-def test_html_like_concern_does_not_degrade_embedding(monkeypatch):
+def test_html_like_concern_does_not_degrade_rank(monkeypatch):
     saved = {}
 
     async def fetch_candidates(age, kdc, k=30):
@@ -282,8 +284,8 @@ def test_html_like_concern_does_not_degrade_embedding(monkeypatch):
     async def fetch_books(cands):
         return BOOKS
 
-    async def fake_embed(texts: list[str], **kwargs):
-        return [[1.0, 0.0], *([0.8, 0.2] for _ in range(len(texts) - 1))]
+    async def fake_chat_json(system_prompt: str, user_prompt: str, **kwargs):
+        return {"top_picks": [{"idx": 0, "fit": 3}, {"idx": 1, "fit": 2}, {"idx": 2, "fit": 2}]}
 
     async def explain_(concern, picks):
         return [
@@ -296,7 +298,7 @@ def test_html_like_concern_does_not_degrade_embedding(monkeypatch):
     monkeypatch.setattr(candidates, "fetch_candidates", fetch_candidates)
     monkeypatch.setattr(books, "fetch_books", fetch_books)
     monkeypatch.setattr(books, "filter_pages", lambda b, r: b)
-    monkeypatch.setattr(llm_client, "embed", fake_embed)
+    monkeypatch.setattr(llm_client, "chat_json", fake_chat_json)
     monkeypatch.setattr(explain, "explain", explain_)
     monkeypatch.setattr(repository, "save_recommendation", save)
 
@@ -305,13 +307,14 @@ def test_html_like_concern_does_not_degrade_embedding(monkeypatch):
 
     assert res.concern_applied is True
     assert len(res.items) == 3
-    assert saved["meta"].selection == "embedding"
+    assert saved["meta"].selection == "llm_rerank"
+    assert saved["meta"].embedding_model is None
     assert saved["meta"].degraded == []
 
 
 def test_low_relevance_template_reason_does_not_mark_llm_degraded(fakes, monkeypatch):
     async def mixed_rank(concern, books_, n=3):
-        scores = [0.8, 0.5, explain.MIN_RELEVANCE_SCORE - 0.01]
+        scores = [1.0, 0.7, explain.MIN_RELEVANCE_SCORE - 0.01]
         return [Pick(book=b, score=s) for b, s in zip(books_[:n], scores, strict=True)]
 
     async def mixed_explain(concern, picks):
@@ -334,9 +337,9 @@ def test_low_relevance_template_reason_does_not_mark_llm_degraded(fakes, monkeyp
     assert fakes["meta"].llm_model is not None
 
 
-def test_embedding_failure_with_template_reason_only_marks_embedding_degraded(fakes, monkeypatch):
+def test_rank_failure_with_template_reason_only_marks_llm_rerank_degraded(fakes, monkeypatch):
     async def broken_rank(concern, books_, n=3):
-        raise UpstreamUnavailable("embedding")
+        raise UpstreamUnavailable("llm")
 
     async def template_explain(concern, picks):
         return [Reason(isbn13=p.book.isbn13, text="템플릿 이유", type="template") for p in picks]
@@ -347,5 +350,5 @@ def test_embedding_failure_with_template_reason_only_marks_embedding_degraded(fa
     res = asyncio.run(recommend(REQ))
     assert res.concern_applied is False
     assert fakes["meta"].selection == "loan_order"
-    assert fakes["meta"].degraded == ["embedding"]
+    assert fakes["meta"].degraded == ["llm_rerank"]
     assert fakes["meta"].llm_model is None

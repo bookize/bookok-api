@@ -348,3 +348,47 @@ def test_chat_json_handles_fences_and_malformed_choices():
                 )
             )
         assert exc.value.source == "llm"
+
+
+def test_chat_json_respects_max_retries_zero():
+    attempts = 0
+
+    def always_500(request: httpx2.Request) -> httpx2.Response:
+        nonlocal attempts
+        attempts += 1
+        return httpx2.Response(500, json={"error": {"message": "down"}})
+
+    with pytest.raises(UpstreamUnavailable) as exc_info:
+        asyncio.run(
+            llm_client.chat_json(
+                "s",
+                "u",
+                timeout_seconds=5.0,
+                max_retries=0,
+                http_client=_make_http_client(always_500),
+            )
+        )
+    assert exc_info.value.source == "llm"
+    assert attempts == 1
+
+
+def test_loop_client_cache_drops_closed_loops_and_closes_on_shutdown(monkeypatch):
+    monkeypatch.setattr(llm_client, "_loop_clients", {})
+
+    async def get_one():
+        return llm_client._get_client("llm")
+
+    first = asyncio.run(get_one())
+    assert len(llm_client._loop_clients) == 1
+
+    async def get_and_close():
+        client = llm_client._get_client("llm")
+        # 앞 루프는 닫혔으므로 캐시에서 빠지고 현재 루프 항목만 남는다
+        assert len(llm_client._loop_clients) == 1
+        assert client is not first
+        await llm_client.aclose_clients()
+        assert llm_client._loop_clients == {}
+        return client
+
+    second = asyncio.run(get_and_close())
+    assert second.is_closed()

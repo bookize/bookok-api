@@ -13,5 +13,7 @@
 | [07-operations.md](07-operations.md) | 운영(GCP): 배포, 도메인, 90일 삭제 스케줄, 로그, 모니터링 |
 | [08-shared-db.md](08-shared-db.md) | 공유 DB 설계(초안): 통합 ERD, 키즈 테이블 이관 규칙, 키즈 데이터 접근 분리, 팀 쟁점 |
 | [09-shared-backend.md](09-shared-backend.md) | 공용 백엔드 기반: 인증(Firebase·전환기 Supabase), 회원, 경로와 권한, 앱 구분(App Check), 탈퇴, 호출 제한 |
+| [07-quality-metrics.md](07-quality-metrics.md) | 추천·검색 품질 지표, 인메모리 라이브 평가 + LLM Judge 체계, Neon DB 집계 SQL |
+| [08-quality-experiments.md](08-quality-experiments.md) | 베이스라인 및 라운드별 품질 개선 실험 결과 누적 기록 |
 
 인터페이스 계약의 기준은 코드(`app/features/*/schemas.py`, 단계 함수 시그니처)다. 문서와 다르면 코드가 맞다. BE 3명 합의로만 바꾸는 계약은 추천 기능(`05-roles.md`)에만 적용한다.
