@@ -1,6 +1,6 @@
 # 공유 DB 설계 (계정·아동 정보·스키마 통합)
 
-웹, 키즈 앱, 성인 앱이 함께 쓰는 Cloud SQL(PostgreSQL 16)의 데이터 구조다(#47). **초안이며, 아래 "팀이 정할 쟁점"을 BE 3명이 합의한 뒤 Alembic 마이그레이션을 쓴다.**
+웹, 키즈 앱, 성인 앱이 함께 쓰는 Cloud SQL(PostgreSQL 16)의 데이터 구조다(#47). **초안이며, 4장의 "남은 쟁점"을 합의한 뒤 Alembic 마이그레이션을 쓴다.**
 
 ## 전제(확정)
 
@@ -240,7 +240,7 @@ erDiagram
 | public | `recommendation_*` 4개 | 추천 | `migrations/0001`, `0002` | 바꾸지 않는다 |
 | kids | `children` | 키즈 | `children` | 필수 이관 |
 | kids | `guardian_consents` | 신규 | 없음 | 자녀 추가 시 법정대리인 동의 |
-| kids | `read_books` | 키즈 | `read_books` | 자녀 독서 기록(쟁점 B-2) |
+| kids | `read_books` | 키즈 | `read_books` | 키즈 앱의 독서 기록 전부(자녀 기록과 부모 본인 기록). 성인 기록과 합치지 않는다(결정 1) |
 | kids | `reading_goals` | 키즈 | `reading_goals` | 성인 `reading_goals`와 구조가 달라 따로 둔다 |
 | kids | `literacy_passages`, `literacy_questions` | 키즈 | 같은 이름 | 필수 이관. `embedding`은 제외(쟁점 A-1) |
 | kids | `literacy_assessments`, `literacy_item_responses`, `literacy_word_answers` | 키즈 | 같은 이름 | 필수 이관 |
@@ -252,7 +252,7 @@ erDiagram
 ### 공통 규칙
 
 - **회원 참조**: 키즈 테이블의 `user_id`, `parent_id`, `author_id`는 모두 `auth.users.id`(uuid)다. 이관 회원의 `users.id`를 이 값 그대로 두면 회원 참조를 다시 매핑할 필요가 없다. 새로 가입하는 회원은 `gen_random_uuid()`를 쓴다.
-- **`auth.users` → `users.firebase_uid` 연결**: Firebase로 회원을 가져올 때(#53) Firebase uid를 Supabase uuid 문자열로 지정하는 방안을 추천한다(쟁점 A-3). 그러면 이관 회원은 `firebase_uid = id::text`가 된다. Firebase 가져오기 전 전환기(#48)에는 Supabase 토큰의 `sub`로 `users.id`를 찾고 `firebase_uid`는 null로 둔다. #53이 끝나면 `firebase_uid`를 `NOT NULL`로 바꾼다.
+- **`auth.users` → `users.firebase_uid` 연결**: Firebase로 회원을 가져올 때(#53) Firebase uid를 Supabase uuid 문자열로 지정한다(결정 2). 카카오 커스텀 토큰의 uid도 같은 값을 쓴다. 그러면 이관 회원은 `firebase_uid = id::text`가 된다. Firebase 가져오기 전 전환기(#48)에는 Supabase 토큰의 `sub`로 `users.id`를 찾고 `firebase_uid`는 null로 둔다. #53이 끝나면 `firebase_uid`를 `NOT NULL`로 바꾼다.
 - **도서 참조**: 키즈 `books.id`(bigint, 숫자 ISBN을 id로 쓰기도 함)는 새 `books.id`(uuid)로 바뀐다. 이관 스크립트가 `옛 id → 새 id` 대응표를 만들고 `read_books.book_id`, `book_scraps.book_id`를 바꾼다.
 - **`auth.uid()` 의존 제거**: RLS의 `auth.uid()`는 `current_setting('app.user_id')`로 바꾼다(성인 `0001_init.sql` 방식). 가입 트리거(`handle_new_user*`), `ensure_book` RPC, 관리자 필드 보호 트리거는 `bookok-api` 서비스 코드가 대신한다.
 - **확장**: `pgcrypto`, `uuid-ossp`는 필요 없다(`gen_random_uuid()`는 PG13부터 기본). `vector`는 쟁점 A-1에 따라 필요 없어질 수 있다.
@@ -268,7 +268,7 @@ erDiagram
 | `profiles.eula_agreed_at` | `user_consents` | 값이 있으면 `consent_type = 'terms'`, `version = 'kids-legacy'`, `app = 'kids'`, `agreed_at = eula_agreed_at` 한 행 |
 | `books` | `books` | `bookid`가 ISBN13이면 `isbn13`만 남기고 `title`·`author`·`imgsrc`·`description`·`toc`·`publisher`·`pages`·`pubDate`는 버린다. `category` → `category_code`(15개 코드 대응표, 없으면 `ETC`). ISBN이 아닌 행은 건별로 확인한다(16행). `genre`·`recommendation_type`은 쟁점 B-4 |
 | `children` | `kids.children` | `id` 그대로(identity 시퀀스를 최댓값 다음으로 맞춤), `parent_id` 그대로(`users.id`), `type`은 `birthdate`에서 계산되는 값이라 버린다 |
-| `read_books` | `kids.read_books` | `book_id`는 대응표로 변환, 나머지 그대로. `observation_data`는 키 집합만 집계해 확인하고(값은 보지 않음) 외부 도서 정보 키가 있으면 뺀다 |
+| `read_books` | `kids.read_books` | 모든 행을 옮긴다. `child_id`가 없는 행(부모 본인 기록)도 키즈에 남기고 성인 `reading_records`로 옮기지 않는다. `book_id`는 대응표로 변환, 나머지 그대로. `observation_data`는 키 집합만 집계해 확인하고(값은 보지 않음) 외부 도서 정보 키가 있으면 뺀다 |
 | `reading_goals` | `kids.reading_goals` | 그대로 |
 | `book_scraps` | `book_scraps` | `user_id`, `book_id`(대응표), `created_at`만. `isbn`·`title`·`author`·`imgsrc`·`category` 스냅샷은 버린다. `(user_id, book_id)` 중복은 가장 이른 행만 |
 | `literacy_passages` | `kids.literacy_passages` | `embedding` 컬럼을 뺀다(쟁점 A-1). 나머지 그대로 |
@@ -294,7 +294,7 @@ erDiagram
 | B. RLS | 다른 회원의 행을 읽거나 쓰지 못한다(`user_id = app.user_id`) | "어느 앱의 요청인가"는 RLS가 판단할 근거가 없다. 앱 구분 값을 RLS에 넣어도 그 값이 믿을 만해야 한다 |
 | C. API 계층 | 키즈 데이터는 `/kids/*` 라우터에서만 다룬다. 성인 앱 경로에는 키즈 데이터가 없다 | 코드 실수(성인 기능이 키즈 테이블을 조회) 하나로 뚫린다 |
 
-### 추천: C를 기본으로 하고 A와 B를 방어선으로 겹친다
+### 결정: C를 기본으로 하고 A와 B를 방어선으로 겹친다(결정 3)
 
 1. **API 계층(C)**: 키즈 기능은 `app/features/kids/`에만 두고, 라우터 접두어는 `/kids`다. 기능끼리 import하지 않는다는 기존 규칙(`CLAUDE.md`)이 성인 기능의 키즈 모델 사용을 막는다.
 2. **스키마와 역할(A)**:
@@ -306,17 +306,25 @@ erDiagram
 ### 앱 구분
 
 - 같은 Firebase 계정이라 ID 토큰만으로는 키즈 앱과 성인 앱을 구분할 수 없다. 이 격리의 목적은 사용자 본인이 자기 자녀 데이터를 못 보게 하는 것이 아니라, **성인 앱 화면과 코드 경로에 아동 데이터가 섞이지 않게 하는 것**이다. 따라서 1차로는 경로(`/kids/*`)로 충분하다.
-- 앱 구분을 강제하려면 Firebase App Check 토큰(앱 ID가 들어 있음)을 `/kids/*`에서 요구한다. 키즈 앱과 웹만 통과시킨다(쟁점 D-2, #48).
+- 앱 구분을 강제하려면 Firebase App Check 토큰(앱 ID가 들어 있음)을 `/kids/*`에서 요구한다. 키즈 앱과 웹만 통과시킨다(쟁점 D-1, #48).
 
-## 4. 팀이 정할 쟁점
+## 4. 결정과 남은 쟁점
 
-각 항목에 추천안을 적었다. 합의되면 이 문서와 #47 본문 `결정 사항`에 옮긴다.
+### 결정(2026-12-11)
 
-### A. 기존 결정과 부딪히는 것
+| # | 항목 | 결정 |
+|---|---|---|
+| 1 | 키즈·성인 독서 기록 | 합치지 않는다. 키즈 앱의 기록은 부모 본인 기록까지 모두 `kids.read_books`에 두고, 성인 앱 기록은 `reading_records`에 둔다. 평점 형식·관찰 기록·직접 입력 챌린지처럼 컬럼이 다르고, 한 테이블이면 성인 쪽 쿼리마다 `child_id IS NULL` 조건에 격리를 맡기게 된다. #52 판정표의 "통합 독서 기록"을 대신한다 |
+| 2 | 회원 id와 Firebase uid | 이관 회원은 `users.id = auth.users.id`로 두고, Firebase로 가져올 때(#53) uid도 같은 값으로 지정한다. 키즈 테이블의 회원 참조는 다시 매핑하지 않고 그대로 복사한다 |
+| 3 | 키즈 데이터 접근 분리 | 3장 방식: `/kids/*` API 계층을 기본으로, `kids` 스키마와 요청마다 `SET LOCAL ROLE`로 바꾸는 DB 역할, 본인 데이터 RLS를 겹친다. 연결 풀을 키즈용과 공통용으로 나누지 않는다(#54 연결 수) |
+
+### 남은 쟁점
+
+각 항목에 추천안을 적었다. 합의되면 위 결정 표와 #47 본문 `결정 사항`에 옮긴다.
+
+### A. 기존 결정과 부딪히는 것(PM 확인)
 
 1. **`literacy_passages.embedding`**: #52는 문해력 테이블을 "무손실 이관"으로 판정했지만, 임베딩 벡터 저장 금지(`CLAUDE.md`, PM 기준서 §4-1)와 맞지 않는다. 추천: 옮기지 않는다. 지문은 56개뿐이라 서버가 시작할 때 계산해 메모리에 두거나 학년·장르 조건으로 고른다. 그러면 pgvector가 필요 없다(#51의 pgvector 설정도 함께 정리). 저장 금지가 예스24 데이터의 임베딩에만 해당한다고 보면 자체 제작 지문의 임베딩은 남길 수도 있으니 PM 확인이 필요하다.
-2. **`read_books`를 통합 독서 기록으로 합칠지**: #52 판정표는 "통합 독서 기록(`user_id`/`child_id` 구분)"이다. 추천: 합치지 않고 `kids.read_books`와 성인 `reading_records`로 나눈다. 평점 형식(정수 vs 0.5 단위), 관찰 기록, 직접 입력 챌린지 등 컬럼이 다르고, 한 테이블에 두면 성인 쪽 쿼리마다 `child_id IS NULL` 조건에 격리를 맡기게 된다. `child_id`가 없는(부모 본인) 키즈 기록을 성인 기록으로 옮길지도 함께 정한다.
-3. **회원 id와 Firebase uid**: 추천: 이관 회원은 `users.id = auth.users.id`, Firebase uid도 같은 값으로 가져온다(#53). 카카오 커스텀 토큰의 uid도 같은 값을 쓴다.
 
 ### B. 데이터 구조
 
@@ -336,11 +344,10 @@ erDiagram
 
 ### D. 운영·접근
 
-1. **DB 역할 분리**(3장 A): 요청마다 `SET LOCAL ROLE`을 거는 방식에 합의한다. 연결 풀을 키즈용과 공통용으로 나누는 방법도 있지만, 연결 수가 늘어나 #54와 부딪힌다.
-2. **App Check 도입 시점**: 키즈 앱 전환(#50) 때 함께 넣을지, 나중에 넣을지 정한다.
-3. **추천 테이블 위치**: `public`에 그대로 둔다(옮길 이유가 없다). 테이블 이름도 바꾸지 않는다.
-4. **폐기 테이블에 기대는 기능**: `get_admin_analytics`(관리자 통계)는 `app_sessions`·`service_usage_logs`를 읽는다. 폐기 후 관리자 통계를 GA4로 대체할지 정한다.
-5. **Alembic 순서**: `0003` 공통(`categories`, `users`, `user_consents`, `books`, `book_scraps`), `0004` `kids` 스키마와 역할, `0005` 성인 기록(`reading_records`, `reading_goals`, #56 때). 키즈 Supabase 마이그레이션과 성인 `0001_init.sql`은 참고만 하고 그대로 옮기지 않는다.
+1. **App Check 도입 시점**: 키즈 앱 전환(#50) 때 함께 넣을지, 나중에 넣을지 정한다.
+2. **추천 테이블 위치**: `public`에 그대로 둔다(옮길 이유가 없다). 테이블 이름도 바꾸지 않는다.
+3. **폐기 테이블에 기대는 기능**: `get_admin_analytics`(관리자 통계)는 `app_sessions`·`service_usage_logs`를 읽는다. 폐기 후 관리자 통계를 GA4로 대체할지 정한다.
+4. **Alembic 순서**: `0003` 공통(`categories`, `users`, `user_consents`, `books`, `book_scraps`), `0004` `kids` 스키마와 역할, `0005` 성인 기록(`reading_records`, `reading_goals`, #56 때). 키즈 Supabase 마이그레이션과 성인 `0001_init.sql`은 참고만 하고 그대로 옮기지 않는다.
 
 ## 참고
 
