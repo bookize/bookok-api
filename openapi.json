@@ -11,9 +11,31 @@
           "추천"
         ],
         "summary": "고민 맞춤 도서 추천",
-        "description": "연령·분야·분량·고민을 받아 정보나루 인기 대출 도서 중 고민에 맞는 책 3권과 추천 이유를 돌려준다.\n\n**처리 흐름**\n1. 후보: 분야마다 연령별 최근 1년 인기 대출(정보나루)을 받아 학습참고서(초등이 아니면 아동 도서도)와\n   같은 책의 다른 권을 빼고 30권. 거른 뒤 후보가 적은 분야만 고르면 30권보다 적을 수 있다\n2. 책 정보: 후보마다 예스24에서 제목·표지·소개·목차·쪽수를 받는다\n3. 분량 필터: `pageRange` 밖의 책을 뺀다\n4. 순위: 고민과 책 소개의 임베딩 유사도 상위 3권\n5. 추천 이유: LLM이 책마다 이유를 만들고, 입력에 없는 고유명사·숫자가 있으면 정해진 문장으로 바꾼다\n\n**장애 시 동작** (가능하면 200으로 돌려주고 필드로 알린다)\n- 임베딩 장애: 대출 많은 순 3권, `concernApplied: false`, 추천 이유는 `reasonType: \"template\"`\n- LLM 장애·생성 결과 검사 실패·고민과의 유사도가 기준 미만인 책:\n  고른 책은 그대로, 해당 책의 `reasonType: \"template\"`\n- 예스24에서 정보를 못 받은 책: 빼고 추천\n- 정보나루 일부 분야만 실패: 남은 분야로 추천\n- 정보나루 전체 실패 또는 예스24 전체 실패: 503\n\n조건에 맞는 책이 3권보다 적으면 있는 만큼(0~2권) 돌려준다.\n소장 도서관은 이 응답에 없다. 사용자가 책을 펼칠 때\n`GET /api/books/{isbn}/libraries`로 따로 조회한다.",
+        "description": "연령·분야·분량·고민을 받아 정보나루 인기 대출 도서 중 고민에 맞는 책 3권과 추천 이유를 돌려준다.\n\n**처리 흐름**\n1. 후보: 분야마다 연령별 최근 1년 인기 대출(정보나루)을 받아 학습참고서(초등이 아니면 아동 도서도)와\n   같은 책의 다른 권을 빼고 30권. 거른 뒤 후보가 적은 분야만 고르면 30권보다 적을 수 있다\n2. 책 정보: 후보마다 예스24에서 제목·표지·소개·목차·쪽수를 받는다\n3. 분량 필터: `pageRange` 밖의 책을 뺀다\n4. 순위: 고민과 책 소개의 임베딩 유사도 상위 3권\n5. 추천 이유: LLM이 책마다 이유를 만들고, 입력에 없는 고유명사·숫자가 있으면 정해진 문장으로 바꾼다\n\n**장애 시 동작** (가능하면 200으로 돌려주고 필드로 알린다)\n- 임베딩 장애: 대출 많은 순 3권, `concernApplied: false`, 추천 이유는 `reasonType: \"template\"`\n- LLM 장애·생성 결과 검사 실패·고민과의 유사도가 기준 미만인 책:\n  고른 책은 그대로, 해당 책의 `reasonType: \"template\"`\n- 예스24에서 정보를 못 받은 책: 빼고 추천\n- 정보나루 일부 분야만 실패: 남은 분야로 추천\n- 정보나루 전체 실패 또는 예스24 전체 실패: 503\n\n**호출 제한** (비로그인)\n- IP·세션(`X-Session-Id`)마다 하루 10회, 1분에 3회. 둘 다 한도 안이어야 받는다\n- 서비스 전체 하루 1,000회\n- 하루는 한국 시간 자정에 초기화. 입력 검증을 통과한 요청만 센다\n- 넘으면 429와 `reason`(`minute`·`daily`·`global`), `Retry-After` 헤더(초)\n\n조건에 맞는 책이 3권보다 적으면 있는 만큼(0~2권) 돌려준다.\n소장 도서관은 이 응답에 없다. 사용자가 책을 펼칠 때\n`GET /api/books/{isbn}/libraries`로 따로 조회한다.",
         "operationId": "create_recommendation_api_recommendations_post",
+        "parameters": [
+          {
+            "name": "X-Session-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{8,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "브라우저마다 만든 익명 ID. 호출 제한에만 쓰고 저장하지 않는다",
+              "title": "X-Session-Id"
+            },
+            "description": "브라우저마다 만든 익명 ID. 호출 제한에만 쓰고 저장하지 않는다"
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -45,8 +67,7 @@
                 }
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -165,9 +186,6 @@
             "description": "입력 검증 실패. `field`에 잘못된 요청 필드 이름(camelCase)",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidInputError"
-                },
                 "examples": {
                   "kdc": {
                     "summary": "분야가 없거나 3개 초과·중복",
@@ -183,6 +201,42 @@
                       "field": "concern"
                     }
                   }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "호출 제한 초과. `reason`으로 안내 문구를 고른다",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "minute": {
+                    "summary": "1분 한도",
+                    "value": {
+                      "error": "rate_limited",
+                      "reason": "minute"
+                    }
+                  },
+                  "daily": {
+                    "summary": "사용자 하루 한도",
+                    "value": {
+                      "error": "rate_limited",
+                      "reason": "daily"
+                    }
+                  },
+                  "global": {
+                    "summary": "서비스 전체 하루 한도",
+                    "value": {
+                      "error": "rate_limited",
+                      "reason": "global"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedError"
                 }
               }
             }
@@ -191,11 +245,11 @@
             "description": "정보나루 또는 예스24 전체 장애로 추천을 만들 수 없음",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
                 "example": {
                   "error": "upstream_unavailable"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -682,6 +736,36 @@
         ],
         "title": "LibraryItem",
         "description": "책을 소장한 도서관 1곳."
+      },
+      "RateLimitedError": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "title": "Error"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "minute",
+                  "daily",
+                  "global"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "RateLimitedError",
+        "description": "429. `reason`이 있으면 웹이 안내 문구를 고른다.\n\n- minute: 1분 한도. 잠시 후 다시\n- daily: 사용자(IP·세션) 하루 한도. 내일 다시\n- global: 서비스 전체 하루 한도(비상 차단). 내일 다시"
       },
       "RecommendItem": {
         "properties": {

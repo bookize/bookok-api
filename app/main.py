@@ -1,8 +1,10 @@
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 
+from app.core.config import settings
 from app.core.errors import register_error_handlers
 from app.core.logging import install_log_filters
 from app.features.engagement.router import router as engagement_router
@@ -13,9 +15,24 @@ install_log_filters()  # uvicorn access log에 클라이언트 IP와 동네(regi
 
 app = FastAPI(title="bookok-api")
 register_error_handlers(app)
+if settings.cors_origins:  # 브라우저가 직접 호출하는 웹 출처(bookok.kr)만 허용한다
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", "X-Session-Id"],
+        expose_headers=["Retry-After"],
+        max_age=600,
+    )
 app.include_router(recommendations_router)
 app.include_router(engagement_router)
 app.include_router(libraries_router)
+
+
+# 업타임 체크용. run.app 주소는 /healthz를 Cloud Run 앞단이 가로채므로 /health를 쓴다.
+@app.get("/health", include_in_schema=False)
+async def health() -> dict[str, str]:
+    return {"status": "ok"}
 
 
 def custom_openapi() -> dict[str, Any]:

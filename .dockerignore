@@ -1,0 +1,19 @@
+.git
+.github
+.venv
+.env
+.env.*
+.ruff_cache
+.pytest_cache
+.superpowers
+.coverage
+coverage.xml
+**/__pycache__
+**/tests
+tests
+docs
+scripts
+openapi.json
+probe_report.json
+# 예스24 실제 응답: 약관상 이미지에도 넣지 않는다
+app/integrations/yes24/fixtures

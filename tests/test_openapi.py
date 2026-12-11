@@ -19,3 +19,10 @@ def test_openapi_json_is_up_to_date():
     assert "400" in lib
     assert "422" not in lib
     assert "503" not in lib
+
+
+def test_health_is_up_and_not_in_the_api_schema():
+    from fastapi.testclient import TestClient
+
+    assert TestClient(app).get("/health").json() == {"status": "ok"}
+    assert "/health" not in app.openapi()["paths"]
