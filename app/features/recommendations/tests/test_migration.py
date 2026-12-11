@@ -6,6 +6,7 @@ CREATE TABLE과 제약 이름을 비교한다. 실제 Neon에 적용하는 검�
 
 import io
 import re
+import sqlite3
 from pathlib import Path
 
 from alembic import command
@@ -50,11 +51,82 @@ def test_migration_constraint_names_match_models(monkeypatch):
     assert "uq_recommendation_item_request_id_isbn" in migrated
 
 
-def test_migration_0003_downgrade_adds_check_constraint_not_valid(monkeypatch):
+def test_migration_0003_downgrade_clears_llm_rerank_and_restores_valid_check(monkeypatch):
     sql = _migration_sql(monkeypatch, "0003:0002", downgrade=True)
-    assert re.search(
-        r"ADD CONSTRAINT ck_recommendation_request_selection CHECK "
-        r"\(selection in \('embedding', 'loan_order'\)\) NOT VALID",
+    update_match = re.search(
+        r"UPDATE\s+recommendation_request\s+SET\s+selection\s*=\s*NULL\s+"
+        r"WHERE\s+selection\s*=\s*'llm_rerank'",
         sql,
         re.IGNORECASE,
-    ), sql
+    )
+    constraint_match = re.search(
+        r"ADD CONSTRAINT ck_recommendation_request_selection CHECK "
+        r"\(selection in \('embedding', 'loan_order'\)\);",
+        sql,
+        re.IGNORECASE,
+    )
+    assert update_match, sql
+    assert constraint_match, sql
+    assert update_match.start() < constraint_match.start(), sql
+    assert "NOT VALID" not in sql.upper(), sql
+
+
+def test_migration_0003_downgrade_update_allows_subsequent_purge_update(monkeypatch):
+    """downgrade UPDATE 후 옛 CHECK 제약 아래에서도 concern=NULL UPDATE(purge)가 통과한다."""
+    sql = _migration_sql(monkeypatch, "0003:0002", downgrade=True)
+    update_stmt = re.search(
+        r"(UPDATE\s+recommendation_request\s+SET\s+selection\s*=\s*NULL\s+"
+        r"WHERE\s+selection\s*=\s*'llm_rerank')",
+        sql,
+        re.IGNORECASE,
+    )
+    assert update_stmt, sql
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute(
+        """
+        CREATE TABLE recommendation_request (
+            request_id TEXT PRIMARY KEY,
+            concern TEXT,
+            selection TEXT CHECK (selection in ('embedding', 'llm_rerank', 'loan_order'))
+        )
+        """
+    )
+    conn.executemany(
+        "INSERT INTO recommendation_request (request_id, concern, selection) VALUES (?, ?, ?)",
+        [
+            ("r1", "고민1", "llm_rerank"),
+            ("r2", "고민2", "embedding"),
+            ("r3", "고민3", "loan_order"),
+        ],
+    )
+    conn.execute(update_stmt.group(1))
+    rows = conn.execute(
+        "SELECT request_id, concern, selection FROM recommendation_request ORDER BY request_id"
+    ).fetchall()
+    assert rows == [
+        ("r1", "고민1", None),
+        ("r2", "고민2", "embedding"),
+        ("r3", "고민3", "loan_order"),
+    ]
+
+    # 옛 CHECK 제약(0002)으로 복원된 테이블에서도 jobs.purge(concern=NULL UPDATE)가 통과해야 한다
+    conn.execute(
+        """
+        CREATE TABLE recommendation_request_0002 (
+            request_id TEXT PRIMARY KEY,
+            concern TEXT,
+            selection TEXT CHECK (selection in ('embedding', 'loan_order'))
+        )
+        """
+    )
+    conn.executemany(
+        "INSERT INTO recommendation_request_0002 (request_id, concern, selection) VALUES (?, ?, ?)",
+        rows,
+    )
+    conn.execute("UPDATE recommendation_request_0002 SET concern = NULL WHERE request_id = 'r1'")
+    purged = conn.execute(
+        "SELECT concern, selection FROM recommendation_request_0002 WHERE request_id = 'r1'"
+    ).fetchone()
+    assert purged == (None, None)
+    conn.close()

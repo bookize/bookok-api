@@ -29,16 +29,17 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # NOT VALID 제약은 기존 llm_rerank 행에 대한 jobs.purge의 UPDATE(concern=NULL)를 막는다.
+    # embedding/loan_order 집계를 오염시키지 않도록 NULL로 정리한 뒤 일반(VALID) 제약을 복원한다.
+    # (기존 0권 결과는 result_count=0, 롤백된 llm_rerank 행은 result_count>0으로 구분 가능)
+    op.execute("UPDATE recommendation_request SET selection = NULL WHERE selection = 'llm_rerank'")
     op.drop_constraint(
         op.f("ck_recommendation_request_selection"),
         "recommendation_request",
         type_="check",
     )
-    # 이미 쌓인 selection='llm_rerank' 이력을 덮어쓰지 않으면서 롤백이 막히지 않도록
-    # NOT VALID로 제약을 추가한다(롤백 이후 새로 들어오는 쓰기부터 옛 제약을 강제).
     op.create_check_constraint(
         op.f("ck_recommendation_request_selection"),
         "recommendation_request",
         "selection in ('embedding', 'loan_order')",
-        postgresql_not_valid=True,
     )
