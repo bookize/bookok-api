@@ -11,5 +11,6 @@
 | [05-roles.md](05-roles.md) | 역할분담과 0일차 인터페이스 계약 |
 | [06-appendix.md](06-appendix.md) | 확장안, 추천 방식 비교 |
 | [07-operations.md](07-operations.md) | 운영(GCP): 배포, 도메인, 90일 삭제 스케줄, 로그, 모니터링 |
+| [08-shared-db.md](08-shared-db.md) | 공유 DB 설계(초안): 통합 ERD, 키즈 테이블 이관 규칙, 키즈 데이터 접근 분리, 팀 쟁점 |
 
 인터페이스 계약의 기준은 코드(`app/features/*/schemas.py`, 단계 함수 시그니처)다. 문서와 다르면 코드가 맞다.
