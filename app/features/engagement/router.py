@@ -3,11 +3,12 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 
+from app.core.client_ip import client_ip, ip_bucket
 from app.core.errors import ErrorResponse, InvalidInputError, RateLimited
+from app.core.ratelimit import RateLimiter
 
 from . import service
 from .beacon import TextPlainJsonRoute
-from .ratelimit import RateLimiter
 from .schemas import ClickRequest, FeedbackRequest
 
 # IP 하나가 1분에 보낼 수 있는 피드백·클릭 합계. 사람이 누르는 속도로는 닿지 않는 값으로 잡았다.
@@ -20,8 +21,7 @@ async def rate_limit(request: Request) -> None:
 
     (JSON 문법 자체가 깨진 본문은 FastAPI가 의존성보다 먼저 거절해 여기까지 오지 않는다.)
     """
-    ip = request.client.host if request.client else "unknown"
-    if not _limiter.allow(ip):
+    if not _limiter.allow(ip_bucket(client_ip(request))):
         raise RateLimited
 
 
