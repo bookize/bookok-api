@@ -157,7 +157,7 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 
 | 단계 | 동작 |
 |---|---|
-| 요청 `DELETE /api/me` | **Firebase 토큰만** 받는다. 재인증 확인(토큰 `auth_time`이 5분 이내, 넘으면 401 `reauth_required`), `users.deleted_at` 기록. Apple 로그인 회원은 앱이 새로 받은 `authorizationCode`를 함께 보내고 서버가 바로 교환·해지한다(리프레시 토큰을 저장하지 않음) |
+| 요청 `DELETE /api/me` | **Firebase 토큰만** 받는다. 재인증 확인(토큰 `auth_time`이 5분 이내, 넘으면 401 `reauth_required`), `users.deleted_at` 기록. Apple로 로그인한 적 있는 회원(토큰의 `firebase.identities`에 `apple.com`)은 앱이 탈퇴 직전 다시 받은 `authorizationCode`와 그 앱(`app`)을 함께 보내고, 서버가 앱에 맞는 client_id(`APPLE_CLIENT_IDS`)로 바로 교환·해지한다(리프레시 토큰을 저장하지 않음, `app/integrations/apple/`). code가 없거나 Apple이 거절하면 400, 설정이 비었거나 Apple 장애면 503이고 **둘 다 탈퇴를 기록하지 않는다** |
 | 유예 7일 | `POST /api/me/restore`만 허용하고 다른 API는 403 `account_deleted`. 복구하면 `deleted_at`을 지운다. Apple 회원은 다시 로그인하면 다시 연결된다 |
 | 삭제 작업(매일) | 7일 지난 회원을 **한 명씩 따로 트랜잭션으로** `users` 행 삭제(연쇄 삭제, `08-shared-db.md` 2장) → Firebase 계정 삭제. 실패하면 재시도 목록(`firebase_uid`만)과 알림 |
 | 전환기 Supabase 토큰 | `DELETE /api/me`는 403 `firebase_login_required`. Supabase 토큰에는 `auth_time`이 없어 같은 재인증 기준을 적용할 수 없고, 키즈 앱은 #53까지 기존 `delete-account`를 그대로 쓴다 |
@@ -185,7 +185,7 @@ GCP 권한이 필요한 작업이다. 코드 PR과 함께 체크리스트로 진
 
 - Cloud SQL 사용자 분리: 마이그레이션 역할(테이블 주인), 앱 로그인 역할(자기 권한 없이 `api_core`·`api_kids` 멤버), 삭제 작업 역할
 - Secret Manager: `SUPABASE_DATABASE_URL`, Supabase JWT 비밀키(HS256, `SUPABASE_JWT_SECRET`), Firebase 서비스 계정(또는 Cloud Run 서비스 계정에 Firebase 권한), Apple 로그인 키(`.p8`)
-- 설정값: `FIREBASE_PROJECT_ID`(`bookok-491905`), `SUPABASE_URL`, `SUPABASE_JWT_SECRET`(Secret Manager)은 PR 2, `DB_ROLE_SWITCH`는 PR 3, `KIDS_SUPABASE_ENABLED`, `SUPABASE_DATABASE_URL`(Secret Manager), `APP_CHECK_MODE_KIDS`, `FIREBASE_PROJECT_NUMBER`, `APP_CHECK_APP_IDS`는 PR 4에서 추가. 모두 꺼진 기본값이라 넣지 않아도 지금 동작 그대로다
+- 설정값: `FIREBASE_PROJECT_ID`(`bookok-491905`), `SUPABASE_URL`, `SUPABASE_JWT_SECRET`(Secret Manager)은 PR 2, `DB_ROLE_SWITCH`는 PR 3, `KIDS_SUPABASE_ENABLED`, `SUPABASE_DATABASE_URL`(Secret Manager), `APP_CHECK_MODE_KIDS`, `FIREBASE_PROJECT_NUMBER`, `APP_CHECK_APP_IDS`는 PR 4, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`(Secret Manager), `APPLE_CLIENT_IDS`는 PR 5a에서 추가. 모두 꺼진 기본값이라 넣지 않아도 지금 동작 그대로다
 
 ### DB 역할 전환 켜는 순서
 
@@ -215,6 +215,8 @@ GCP 권한이 필요한 작업이다. 코드 PR과 함께 체크리스트로 진
 | 3 | DB 역할·RLS: `0005`(`kids` 스키마와 `kids.children`, 역할, 권한, RLS), 트랜잭션 헬퍼(`DB_ROLE_SWITCH`, 기본 꺼짐), CI Postgres |
 | 3b | 나머지 키즈 테이블(독서 기록, 목표, 문해력, 커뮤니티, 법정대리인 동의). #52 이관 준비와 함께 Supabase 백업 스키마 기준으로 만든다 |
 | 4 | 키즈 API: Supabase 연결(전환기), `/api/kids/children`, App Check 0단계 |
-| 5 | 탈퇴·복구, 삭제 작업, Apple 해지, `user_rate_limit` |
+| 5a | 탈퇴 요청·복구(`DELETE /api/me`, `POST /api/me/restore`), Apple 토큰 해지 |
+| 5b | 매일 도는 탈퇴 삭제 작업, 외부 계정 삭제(Firebase, 이관 회원의 Supabase) 재시도 목록, 삭제 전용 DB 역할 |
+| 5c | 로그인 회원 기준 호출 제한 `user_rate_limit` |
 
 - 마이그레이션 순서는 `08-shared-db.md` C-4: `0004` 공통 → `0005` `kids`와 역할 → `0006` 성인 기록(#56). `0003`은 추천의 `llm_rerank`(#57)가 먼저 썼다.

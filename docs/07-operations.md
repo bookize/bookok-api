@@ -36,6 +36,9 @@ Cloud Scheduler(매일 04:00 KST) ▶ Cloud Run Job bookok-api-purge(90일 삭�
 | `SUPABASE_DATABASE_URL` | Secret Manager | Supabase Postgres의 Supavisor **세션 모드**(포트 5432) 주소, `postgres` 사용자. `KIDS_SUPABASE_ENABLED`를 켤 때만 필요 |
 | `APP_CHECK_MODE_KIDS` | `off` | `/api/kids/*`의 App Check: `off`·`log`·`enforce`. `enforce`는 키즈 앱 강제 업데이트 뒤(#50) |
 | `FIREBASE_PROJECT_NUMBER` | 프로젝트 번호(숫자) | App Check 토큰의 aud·iss 검증. Firebase 콘솔 프로젝트 설정에서 확인. 비우면 App Check 토큰은 모두 무효 |
+| `APPLE_TEAM_ID`, `APPLE_KEY_ID` | Apple Developer 값 | 탈퇴할 때 Sign in with Apple 토큰 해지용 client secret 서명(#48). 비어 있으면 Apple 회원의 탈퇴는 503 |
+| `APPLE_PRIVATE_KEY` | Secret Manager | Sign in with Apple 키(`.p8`) 내용. 코드·문서에 값을 적지 않는다 |
+| `APPLE_CLIENT_IDS` | `{}` | 앱 종류 → Apple client_id(JSON). 앱은 번들 ID, 웹은 Services ID. 예: `{"kids": "<번들 ID>"}` |
 | `APP_CHECK_APP_IDS` | `{}` | Firebase 앱 ID → `kids`·`adult`·`web` 대응(JSON). 예: `{"1:123:ios:abc": "kids"}` |
 
 `TRUSTED_PROXY_HOPS`가 실제 경로와 다르면 모든 사용자가 같은 IP로 세어지거나(값이 너무 큼) 위조 IP를 믿게 된다(값이 너무 작음). 로드밸런서를 바꾸거나 앞에 프록시(Cloudflare 등)를 더하면 함께 바꾼다.
