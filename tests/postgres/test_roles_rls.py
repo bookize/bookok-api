@@ -1,4 +1,4 @@
-"""DB 역할과 RLS(마이그레이션 0005, app/core/db.py transaction)를 실제 Postgres로 확인한다.
+"""DB 역할과 RLS(마이그레이션 0005·0007, app/core/db.py transaction)를 실제 Postgres로 확인한다.
 
 docs/09-shared-backend.md 3장의 세 겹 중 DB 쪽 두 겹이다.
 - 역할: 성인·공통(api_core)은 kids 스키마를 못 읽는다. 역할을 안 걸면 아무것도 못 한다
@@ -165,6 +165,61 @@ def test_scrap_cannot_reference_other_members_manual_book(members, role):
     assert_denied("INSERT INTO book_scraps (user_id, book_id) VALUES (:a, :bk)", role, a, a=a, bk=b)
     assert app_exec("SELECT count(*) AS n FROM book_scraps", role, b)[0].n == 0
     app_exec("DELETE FROM book_scraps WHERE user_id = :a", role, a, a=a)
+
+
+ISBN_BOOK = "SELECT id FROM books WHERE isbn13 = '9791100000001'"
+INSERT_RECORD = (
+    "INSERT INTO reading_records (user_id, book_id, read_date, rating)"
+    " VALUES (:u, :bk, '2026-12-01', 4.5)"
+)
+
+
+def test_adult_records_are_closed_to_kids_role(members):
+    """성인 독서 기록·목표는 api_core만 쓴다. 키즈 라우터는 읽지 못한다(0007)."""
+    a, _ = members
+    assert_denied("SELECT count(*) FROM reading_records", "api_kids", a)
+    assert_denied("SELECT count(*) FROM reading_goals", "api_kids", a)
+
+
+def test_records_visible_and_writable_only_by_owner(members):
+    a, b = members
+    isbn_book = app_exec(ISBN_BOOK, "api_core", a)[0].id
+    app_exec(INSERT_RECORD, "api_core", a, u=a, bk=isbn_book)
+
+    count = "SELECT count(*) AS n FROM reading_records"
+    assert app_exec(count, "api_core", a)[0].n == 1
+    assert app_exec(count, "api_core", b)[0].n == 0
+    assert app_exec(count, "api_core", None)[0].n == 0  # 회원 id가 없으면 아무것도 안 보인다
+    # 다른 회원 이름으로는 만들 수 없다
+    assert_denied(INSERT_RECORD, "api_core", a, u=b, bk=isbn_book)
+    # 다른 회원의 기록은 고치거나 지울 수 없다(보이지 않아 0행)
+    app_exec("UPDATE reading_records SET rating = 1 WHERE user_id = :a", "api_core", b, a=a)
+    app_exec("DELETE FROM reading_records WHERE user_id = :a", "api_core", b, a=a)
+    assert app_exec("SELECT rating FROM reading_records", "api_core", a)[0].rating == 4.5
+    # 기록을 내 것에서 남의 것으로 넘길 수도 없다
+    assert_denied("UPDATE reading_records SET user_id = :b", "api_core", a, b=b)
+
+
+def test_record_cannot_reference_other_members_manual_book(members):
+    """FK 검사는 RLS를 거치지 않으므로 쓰기 정책이 다른 회원의 직접 입력 도서 참조를 막는다."""
+    a, b = members
+    app_exec(INSERT_RECORD, "api_core", a, u=a, bk=a)  # 내가 만든 직접 입력 도서(id가 회원 id)
+    assert_denied(INSERT_RECORD, "api_core", a, u=a, bk=b)
+    # 기록을 고쳐서 남의 직접 입력 도서로 옮길 수도 없다
+    assert_denied("UPDATE reading_records SET book_id = :b", "api_core", a, b=b)
+
+
+def test_goals_visible_and_writable_only_by_owner(members):
+    a, b = members
+    insert = "INSERT INTO reading_goals (user_id, year, target_count) VALUES (:u, 2026, 30)"
+    app_exec(insert, "api_core", a, u=a)
+
+    count = "SELECT count(*) AS n FROM reading_goals"
+    assert app_exec(count, "api_core", a)[0].n == 1
+    assert app_exec(count, "api_core", b)[0].n == 0
+    assert_denied(insert, "api_core", a, u=b)
+    app_exec("UPDATE reading_goals SET target_count = 5 WHERE user_id = :a", "api_core", b, a=a)
+    assert app_exec("SELECT target_count FROM reading_goals", "api_core", a)[0].target_count == 30
 
 
 def test_app_paths_work_under_core_role(owner_engine):
