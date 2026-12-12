@@ -159,12 +159,12 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 |---|---|
 | 요청 `DELETE /api/me` | **Firebase 토큰만** 받는다. 재인증 확인(토큰 `auth_time`이 5분 이내, 넘으면 401 `reauth_required`), `users.deleted_at` 기록. Apple로 로그인한 적 있는 회원(토큰의 `firebase.identities`에 `apple.com`)은 앱이 탈퇴 직전 다시 받은 `authorizationCode`와 그 앱(`app`)을 함께 보내고, 서버가 앱에 맞는 client_id(`APPLE_CLIENT_IDS`)로 바로 교환·해지한다(리프레시 토큰을 저장하지 않음, `app/integrations/apple/`). code가 없거나 Apple이 거절하면 400, 설정이 비었거나 Apple 장애면 503이고 **둘 다 탈퇴를 기록하지 않는다** |
 | 유예 7일 | `POST /api/me/restore`만 허용하고 다른 API는 403 `account_deleted`. 복구하면 `deleted_at`을 지운다. Apple 회원은 다시 로그인하면 다시 연결된다 |
-| 삭제 작업(매일) | 7일 지난 회원을 **한 명씩 따로 트랜잭션으로** `users` 행 삭제(연쇄 삭제, `08-shared-db.md` 2장) → Firebase 계정 삭제. 실패하면 재시도 목록(`firebase_uid`만)과 알림 |
+| 삭제 작업(매일, `jobs/delete_accounts.py`) | 7일 지난 회원을 **한 명씩 따로 트랜잭션으로** `users` 행 삭제(연쇄 삭제, `08-shared-db.md` 2장). 같은 트랜잭션에서 남은 외부 계정 삭제를 목록(`account_deletion_tasks`, 대상과 계정 id만)에 넣고, 커밋한 뒤 목록 전체를 처리한다(Firebase 계정 삭제, 이관 회원은 Supabase 계정 삭제). 성공하면 목록에서 빼고 실패하면 시도 횟수·오류 종류를 남겨 다음 날 다시 시도한다. 하나라도 실패하면 작업이 종료 코드 1로 끝나 알림이 된다. 목록에 남은 계정의 토큰은 회원을 새로 만들지 않고 403 `account_deleted` |
 | 전환기 Supabase 토큰 | `DELETE /api/me`는 403 `firebase_login_required`. Supabase 토큰에는 `auth_time`이 없어 같은 재인증 기준을 적용할 수 없고, 키즈 앱은 #53까지 기존 `delete-account`를 그대로 쓴다 |
-| 전환기 삭제(#52 전) | Firebase로 탈퇴한 회원의 키즈 데이터가 아직 Supabase에 있으면(#53이 #52보다 먼저 끝난 이관 회원) 삭제 작업이 Supabase Auth Admin API로 `auth.users`도 지운다. 기존 `delete-account`와 같은 경로다 |
+| 전환기 삭제(#52 전) | Firebase로 탈퇴한 회원의 키즈 데이터가 아직 Supabase에 있으면(#53이 #52보다 먼저 끝난 이관 회원) 삭제 작업이 Supabase Auth Admin API로 `auth.users`도 지운다. 기존 `delete-account`가 마지막에 부르는 것과 같은 API다. `SUPABASE_SERVICE_ROLE_KEY`가 없으면 목록에 남기고 실패로 알린다. `delete-account`는 Auth 계정을 지우기 전에 키즈 테이블 행을 직접 지우므로, 외래 키가 연쇄 삭제가 아닌 테이블이 있으면 Admin API가 실패한다(목록에 남아 알림). 켜기 전에 팀 테스트 계정으로 확인한다 |
 
 - Storage 이미지 삭제는 새 이미지 저장소가 정해진 뒤(#50 커뮤니티 이전)로 넘긴다. 기존 Storage 파일은 테스트 데이터라 옮기지 않는다(#52).
-- 삭제 작업은 삭제 전용 DB 역할로 돈다(`08-shared-db.md` 3장).
+- 삭제 작업은 삭제 전용 DB 역할 `api_purge`로 돈다(`users` 조회·삭제와 목록 관리만, 회원 데이터는 읽지 못함. 마이그레이션 `0006`).
 
 ## 7. 로그인 사용자 호출 제한
 
@@ -183,26 +183,27 @@ def user_rate_limit(name: str, max_calls: int, period: float) -> Callable[..., A
 
 GCP 권한이 필요한 작업이다. 코드 PR과 함께 체크리스트로 진행한다.
 
-- Cloud SQL 사용자 분리: 마이그레이션 역할(테이블 주인), 앱 로그인 역할(자기 권한 없이 `api_core`·`api_kids` 멤버), 삭제 작업 역할
-- Secret Manager: `SUPABASE_DATABASE_URL`, Supabase JWT 비밀키(HS256, `SUPABASE_JWT_SECRET`), Firebase 서비스 계정(또는 Cloud Run 서비스 계정에 Firebase 권한), Apple 로그인 키(`.p8`)
-- 설정값: `FIREBASE_PROJECT_ID`(`bookok-491905`), `SUPABASE_URL`, `SUPABASE_JWT_SECRET`(Secret Manager)은 PR 2, `DB_ROLE_SWITCH`는 PR 3, `KIDS_SUPABASE_ENABLED`, `SUPABASE_DATABASE_URL`(Secret Manager), `APP_CHECK_MODE_KIDS`, `FIREBASE_PROJECT_NUMBER`, `APP_CHECK_APP_IDS`는 PR 4, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`(Secret Manager), `APPLE_CLIENT_IDS`는 PR 5a에서 추가. 모두 꺼진 기본값이라 넣지 않아도 지금 동작 그대로다
+- Cloud SQL 사용자 분리: 마이그레이션 역할(테이블 주인), 앱 로그인 역할(자기 권한 없이 `api_core`·`api_kids`·`api_purge` 멤버). 삭제 작업은 같은 로그인으로 트랜잭션마다 `api_purge`를 건다
+- 탈퇴 삭제 작업: Cloud Run 작업 `bookok-api-delete-accounts`(`python -m jobs.delete_accounts`)와 매일 스케줄. 작업의 서비스 계정에 Firebase Authentication Admin(`roles/firebaseauth.admin`) 권한. Firebase 계정 삭제는 메타데이터 서버 토큰으로 Identity Toolkit REST를 부른다
+- Secret Manager: `SUPABASE_DATABASE_URL`, Supabase JWT 비밀키(HS256, `SUPABASE_JWT_SECRET`), Apple 로그인 키(`.p8`), 전환기 Supabase 계정 삭제용 `SUPABASE_SERVICE_ROLE_KEY`(#52까지)
+- 설정값: `FIREBASE_PROJECT_ID`(`bookok-491905`), `SUPABASE_URL`, `SUPABASE_JWT_SECRET`(Secret Manager)은 PR 2, `DB_ROLE_SWITCH`는 PR 3, `KIDS_SUPABASE_ENABLED`, `SUPABASE_DATABASE_URL`(Secret Manager), `APP_CHECK_MODE_KIDS`, `FIREBASE_PROJECT_NUMBER`, `APP_CHECK_APP_IDS`는 PR 4, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`(Secret Manager), `APPLE_CLIENT_IDS`는 PR 5a, `SUPABASE_SERVICE_ROLE_KEY`(Secret Manager)는 PR 5b에서 추가. 모두 꺼진 기본값이라 넣지 않아도 지금 동작 그대로다
 
 ### DB 역할 전환 켜는 순서
 
 배포된 서버에 영향이 없도록 단계마다 되돌릴 수 있게 나눈다. 1은 언제 해도 동작이 바뀌지 않고, 실제로 바뀌는 것은 3뿐이다.
 
-1. **마이그레이션 `0005` 적용**(`bookok-api-migrate`). 역할(`api_core`·`api_kids`, 접속 불가), 권한, RLS가 생긴다. 지금 서버는 테이블 주인으로 접속하고 `DB_ROLE_SWITCH`가 꺼져 있어 그대로 동작한다.
+1. **마이그레이션 `0005`·`0006` 적용**(`bookok-api-migrate`). 역할(`api_core`·`api_kids`·`api_purge`, 접속 불가), 권한, RLS가 생긴다. 지금 서버는 테이블 주인으로 접속하고 `DB_ROLE_SWITCH`가 꺼져 있어 그대로 동작한다.
 2. **앱 로그인 사용자 만들기**. `gcloud sql users create`로 만든 사용자는 `cloudsqlsuperuser` 멤버가 되므로, 테이블 주인 사용자로 SQL을 실행해 만든다.
    ```sql
    CREATE ROLE bookok_app LOGIN NOINHERIT PASSWORD '<Secret Manager에 둘 값>';
-   GRANT api_core, api_kids TO bookok_app;
+   GRANT api_core, api_kids, api_purge TO bookok_app;
    GRANT CONNECT ON DATABASE <DB 이름> TO bookok_app;
    ```
    만들기만 해서는 아무 것도 바뀌지 않는다.
 3. **서비스 전환**(한 번에, 같은 리비전으로):
    - 서비스의 `DATABASE_URL`을 `bookok_app` 접속으로 바꾼다. 마이그레이션 작업(`bookok-api-migrate`)은 계속 주인 접속을 쓰므로 시크릿을 나눈다(예: 서비스용 `DATABASE_URL_APP`, 작업용 기존 `DATABASE_URL`).
    - `DB_ROLE_SWITCH=true`.
-   - 90일 삭제 작업(`bookok-api-purge`)도 같은 두 값을 쓴다(`api_core`에 추천 테이블 UPDATE 권한이 있다).
+   - 90일 삭제 작업(`bookok-api-purge`)과 탈퇴 삭제 작업(`bookok-api-delete-accounts`)도 같은 두 값을 쓴다(90일 삭제는 `api_core`, 탈퇴 삭제는 `api_purge`).
    - 배포 직후 추천 한 번, `/health`, 로그의 권한 오류(SQLSTATE 42501)를 확인한다.
 4. **되돌리기**: 문제가 있으면 이전 리비전으로 트래픽을 돌린다(`07-operations.md`). DB는 1·2에서 더하기만 했으므로 되돌릴 것이 없다.
 
@@ -219,4 +220,4 @@ GCP 권한이 필요한 작업이다. 코드 PR과 함께 체크리스트로 진
 | 5b | 매일 도는 탈퇴 삭제 작업, 외부 계정 삭제(Firebase, 이관 회원의 Supabase) 재시도 목록, 삭제 전용 DB 역할 |
 | 5c | 로그인 회원 기준 호출 제한 `user_rate_limit` |
 
-- 마이그레이션 순서는 `08-shared-db.md` C-4: `0004` 공통 → `0005` `kids`와 역할 → `0006` 성인 기록(#56). `0003`은 추천의 `llm_rerank`(#57)가 먼저 썼다.
+- 마이그레이션 순서: `0004` 공통 → `0005` `kids`와 역할 → `0006` 탈퇴 삭제 목록과 `api_purge`(PR 5b). 성인 기록(#56)은 그때 main의 최신 head 다음 번호를 쓴다. `0003`은 추천의 `llm_rerank`(#57)가 먼저 썼다.

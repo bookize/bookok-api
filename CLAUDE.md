@@ -11,6 +11,7 @@
 - 실행: `uv run uvicorn app.main:app --reload`
 - OpenAPI 재생성: `uv run python -m app.openapi_export` (API 스키마를 바꾸면 필수, 테스트가 확인)
 - 90일 삭제: `uv run python -m jobs.purge` (매일 1회, `DATABASE_URL`의 실제 DB에 적용되니 로컬 실행 주의)
+- 탈퇴 삭제: `uv run python -m jobs.delete_accounts` (매일 1회, 실제 회원·Firebase 계정을 지우니 로컬에서 실행하지 않는다)
 
 ## 구조와 의존 규칙
 

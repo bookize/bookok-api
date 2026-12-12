@@ -14,7 +14,7 @@ from app.core.errors import (
     ReauthRequired,
     UpstreamUnavailable,
 )
-from app.core.users import User
+from app.core.users import DELETION_GRACE, User
 from app.integrations.apple import client as apple
 
 from .models import UserConsent
@@ -27,7 +27,6 @@ from .schemas import (
 )
 
 REAUTH_WINDOW = timedelta(minutes=5)  # 탈퇴는 이 안에 다시 로그인한 토큰만 받는다
-GRACE_PERIOD = timedelta(days=7)  # 탈퇴 요청 뒤 복구할 수 있는 기간
 
 
 def _me(user: User) -> MeResponse:
@@ -108,7 +107,7 @@ async def request_deletion(
         row = await session.get_one(User, user.id)
         row.deleted_at = now
         await session.flush()
-    return DeletionResponse(deleted_at=now, purge_after=now + GRACE_PERIOD)
+    return DeletionResponse(deleted_at=now, purge_after=now + DELETION_GRACE)
 
 
 async def _revoke_apple(req: DeleteMeRequest) -> None:
