@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -27,6 +28,13 @@ MAX_RETRIES = 1
 
 log = logging.getLogger(__name__)
 _JSON_FENCE_RE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL)
+# 이벤트 루프별 AsyncOpenAI 풀 재사용(FastAPI 단일 루프에서는 TLS 연결 재사용).
+# 커넥션 풀이 루프를 강하게 참조하므로 약한 참조로는 해제되지 않는다. 그래서
+# 닫힌 루프의 항목은 다음 호출 때 버리고, 앱 종료 시에는 aclose_clients()로 닫는다.
+_loop_clients: dict[
+    asyncio.AbstractEventLoop,
+    dict[tuple[str, str | None, float, int], AsyncOpenAI],
+] = {}
 
 
 def _resolve_model(explicit: str | None, configured: str | None, fallback: str) -> str:
@@ -35,8 +43,11 @@ def _resolve_model(explicit: str | None, configured: str | None, fallback: str) 
     return resolved or fallback
 
 
-def _build_client(
+def _get_client(
     source: Literal["embedding", "llm"],
+    *,
+    timeout: float = TIMEOUT_SECONDS,
+    max_retries: int = MAX_RETRIES,
     http_client: httpx2.AsyncClient | None = None,
 ) -> AsyncOpenAI:
     api_key = (settings.ai_api_key or "").strip()
@@ -44,13 +55,38 @@ def _build_client(
         raise UpstreamUnavailable(source, "missing_api_key")
 
     base_url = (settings.ai_base_url or "").strip() or None
-    return AsyncOpenAI(
-        api_key=api_key,
-        base_url=base_url,
-        timeout=TIMEOUT_SECONDS,
-        max_retries=MAX_RETRIES,
-        http_client=http_client,
-    )
+    if http_client is not None:
+        return AsyncOpenAI(
+            api_key=api_key,
+            base_url=base_url,
+            timeout=timeout,
+            max_retries=max_retries,
+            http_client=http_client,
+        )
+
+    loop = asyncio.get_running_loop()
+    for stale in [other for other in _loop_clients if other.is_closed()]:
+        # 닫힌 루프에서는 aclose()를 기다릴 수 없으니 참조만 끊는다
+        del _loop_clients[stale]
+    pool = _loop_clients.setdefault(loop, {})
+    key = (api_key, base_url, timeout, max_retries)
+    client = pool.get(key)
+    if client is None:
+        client = AsyncOpenAI(
+            api_key=api_key,
+            base_url=base_url,
+            timeout=timeout,
+            max_retries=max_retries,
+        )
+        pool[key] = client
+    return client
+
+
+async def aclose_clients() -> None:
+    """현재 이벤트 루프에서 캐시한 클라이언트를 닫는다(앱 종료 훅에서 호출)."""
+    pool = _loop_clients.pop(asyncio.get_running_loop(), {})
+    for client in pool.values():
+        await client.close()
 
 
 def _strip_json_fences(raw: str) -> str:
@@ -70,7 +106,7 @@ async def embed(
         return []
 
     resolved_model = _resolve_model(model, settings.embedding_model, DEFAULT_EMBEDDING_MODEL)
-    client = _build_client("embedding", http_client=http_client)
+    client = _get_client("embedding", http_client=http_client)
     try:
         resp = await client.embeddings.create(model=resolved_model, input=texts)
         raw_data = resp.data
@@ -95,9 +131,6 @@ async def embed(
             getattr(exc, "status_code", None),
         )
         raise UpstreamUnavailable("embedding", type(exc).__name__) from None
-    finally:
-        if http_client is None:
-            await client.close()
 
 
 async def chat_json(
@@ -109,6 +142,8 @@ async def chat_json(
     model: str | None = None,
     temperature: float = 0.2,
     max_tokens: int = 600,
+    timeout_seconds: float | None = None,
+    max_retries: int | None = None,
     http_client: httpx2.AsyncClient | None = None,
 ) -> dict[str, Any]:
     """Chat Completions API로 JSON 객체 응답을 받아 dict로 반환한다."""
@@ -128,7 +163,12 @@ async def chat_json(
     else:
         response_format = cast(ResponseFormat, {"type": "json_object"})
 
-    client = _build_client("llm", http_client=http_client)
+    client = _get_client(
+        "llm",
+        timeout=TIMEOUT_SECONDS if timeout_seconds is None else timeout_seconds,
+        max_retries=MAX_RETRIES if max_retries is None else max_retries,
+        http_client=http_client,
+    )
     try:
         resp = await client.chat.completions.create(
             model=resolved_model,
@@ -155,9 +195,6 @@ async def chat_json(
             getattr(exc, "status_code", None),
         )
         raise UpstreamUnavailable("llm", type(exc).__name__) from None
-    finally:
-        if http_client is None:
-            await client.close()
 
     if not isinstance(content, str) or not content.strip():
         log.warning("llm_failed error=invalid_json")

@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 .venv/
 .env
+.vercel
 .pytest_cache/
 .coverage
 coverage.xml
@@ -9,3 +10,6 @@ probe_report.json
 
 # 예스24 실제 응답(소개·목차 등): 약관 확인 전까지 커밋 금지
 app/integrations/yes24/fixtures/
+
+# 평가 실행 산출물(로컬·라이브 실행 결과): 커밋 금지
+tests/eval/results/

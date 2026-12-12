@@ -38,6 +38,21 @@ jobs:
   test:
     needs: [static-check]
     runs-on: ubuntu-latest
+    # DB 역할·RLS 테스트(tests/postgres)용. Cloud SQL과 같은 메이저 버전. 테스트 전용이라 비밀번호는 고정값
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
         with:
@@ -510,14 +525,19 @@ jobs:
           fi
 
           KEYS=$(jq -r '[.results[] | select(.status == "fixed") | "- " + .key] | join("\n")' .fix-context/result.json)
-          git add -A -- . ':!.fix-context'
-          git -c user.name="${BOT_LOGIN}" -c user.email="${BOT_EMAIL}" commit -q -F - <<EOF
+          # .fix-context는 .git/info/exclude로 이미 빠진다. 경로 인자(':!.fix-context')로 다시 적으면
+          # git이 무시된 경로를 지정했다며 종료 코드 1을 내므로 쓰지 않는다
+          if ! git add -A || ! git -c user.name="${BOT_LOGIN}" -c user.email="${BOT_EMAIL}" commit -q -F - <<EOF
           fix: AI 리뷰 지적 자동 수정
 
           ${KEYS}
 
           AI-Fix-Round: 1
           EOF
+          then
+            outcome aborted "수정 내용을 커밋하지 못했습니다. 실행 로그를 확인해 주세요."
+            exit 0
+          fi
 
           # 토큰을 URL·.git/config에 남기지 않고 이 push에만 헤더로 전달한다
           AUTH=$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)

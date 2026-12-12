@@ -14,43 +14,15 @@ key는 메모리에만 두고 저장·로그하지 않는다. 프로세스 단�
 
 import time
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import datetime
 
 from app.core.client_ip import ip_bucket
 from app.core.errors import RateLimited
-from app.core.ratelimit import RateLimiter
+from app.core.ratelimit import KST, DailyCounter, RateLimiter, now_kst, until_midnight
 
 PER_KEY_DAILY = 10
 PER_KEY_PER_MINUTE = 3
 GLOBAL_DAILY = 1_000
-KST = ZoneInfo("Asia/Seoul")
-
-
-def _now_kst() -> datetime:
-    return datetime.now(KST)
-
-
-class DailyCounter:
-    """한국 시간 하루 단위로 key별 횟수를 센다. 날짜가 바뀌면 전부 비운다."""
-
-    def __init__(self, limit: int):
-        self._limit = limit
-        self._day: date | None = None
-        self._counts: dict[str, int] = {}
-
-    def full(self, key: str, today: date) -> bool:
-        self._roll(today)
-        return self._counts.get(key, 0) >= self._limit
-
-    def record(self, key: str, today: date) -> None:
-        self._roll(today)
-        self._counts[key] = self._counts.get(key, 0) + 1
-
-    def _roll(self, today: date) -> None:
-        if self._day != today:
-            self._day = today
-            self._counts.clear()
 
 
 class RecommendQuota:
@@ -60,7 +32,7 @@ class RecommendQuota:
         per_key_daily: int = PER_KEY_DAILY,
         per_key_per_minute: int = PER_KEY_PER_MINUTE,
         global_daily: int = GLOBAL_DAILY,
-        wall: Callable[[], datetime] = _now_kst,
+        wall: Callable[[], datetime] = now_kst,
         clock: Callable[[], float] = time.monotonic,
     ):
         self._wall = wall
@@ -75,9 +47,9 @@ class RecommendQuota:
         keys = [f"ip:{ip_bucket(ip)}"] + ([f"sid:{session_id}"] if session_id else [])
 
         if any(self._daily.full(k, today) for k in keys):
-            raise RateLimited("daily", _until_midnight(now))
+            raise RateLimited("daily", until_midnight(now))
         if self._global.full("all", today):
-            raise RateLimited("global", _until_midnight(now))
+            raise RateLimited("global", until_midnight(now))
         wait = max(self._minute.retry_after(k) for k in keys)
         if wait > 0:
             raise RateLimited("minute", wait)
@@ -86,8 +58,3 @@ class RecommendQuota:
             self._daily.record(k, today)
             self._minute.record(k)
         self._global.record("all", today)
-
-
-def _until_midnight(now: datetime) -> float:
-    tomorrow = datetime.combine(now.date() + timedelta(days=1), datetime.min.time(), tzinfo=KST)
-    return (tomorrow - now).total_seconds()

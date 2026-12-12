@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.schema import CamelModel
 
-Source = Literal["data4library", "yes24", "embedding", "llm"]
+Source = Literal["data4library", "yes24", "embedding", "llm", "firebase", "supabase", "apple"]
 
 _LOC_SOURCES = {"body", "query", "path", "header", "cookie"}
 
@@ -26,6 +26,41 @@ class UpstreamUnavailable(Exception):
     def __init__(self, source: Source, detail: str = ""):
         super().__init__(f"{source}: {detail}" if detail else source)
         self.source = source
+
+
+class Unauthorized(Exception):
+    """로그인 토큰이 없거나 검증에 실패했다. 401 {"error": "unauthorized"}.
+
+    실패 이유는 응답과 로그에 넣지 않는다.
+    """
+
+
+class AppCheckRequired(Exception):
+    """App Check 토큰이 없거나 잘못됐다(enforce 모드만). 401 {"error": "app_check_required"}."""
+
+
+class AppNotAllowed(Exception):
+    """이 경로를 부를 수 없는 앱이다(enforce 모드만). 403 {"error": "app_not_allowed"}."""
+
+
+class AccountDeleted(Exception):
+    """탈퇴를 요청해 유예 중인 회원이다. 403 {"error": "account_deleted"}."""
+
+
+class ReauthRequired(Exception):
+    """최근에 다시 로그인해야 하는 요청(탈퇴)이다. 401 {"error": "reauth_required"}."""
+
+
+class FirebaseLoginRequired(Exception):
+    """Firebase 로그인으로만 할 수 있는 요청이다(전환기 Supabase 토큰). 403."""
+
+
+class InvalidField(Exception):
+    """스키마로 표현할 수 없는 입력 검증 실패. 400 {"error": "invalid_input", "field": ...}."""
+
+    def __init__(self, field: str):
+        super().__init__(field)
+        self.field = field
 
 
 RateLimitReason = Literal["minute", "daily", "global"]
@@ -65,6 +100,38 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(UpstreamUnavailable)
     async def upstream(_: Request, exc: UpstreamUnavailable) -> JSONResponse:
         return JSONResponse(status_code=503, content={"error": "upstream_unavailable"})
+
+    @app.exception_handler(Unauthorized)
+    async def unauthorized(_: Request, exc: Unauthorized) -> JSONResponse:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "unauthorized"},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    @app.exception_handler(AppCheckRequired)
+    async def app_check_required(_: Request, exc: AppCheckRequired) -> JSONResponse:
+        return JSONResponse(status_code=401, content={"error": "app_check_required"})
+
+    @app.exception_handler(AppNotAllowed)
+    async def app_not_allowed(_: Request, exc: AppNotAllowed) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"error": "app_not_allowed"})
+
+    @app.exception_handler(AccountDeleted)
+    async def account_deleted(_: Request, exc: AccountDeleted) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"error": "account_deleted"})
+
+    @app.exception_handler(ReauthRequired)
+    async def reauth_required(_: Request, exc: ReauthRequired) -> JSONResponse:
+        return JSONResponse(status_code=401, content={"error": "reauth_required"})
+
+    @app.exception_handler(FirebaseLoginRequired)
+    async def firebase_login_required(_: Request, exc: FirebaseLoginRequired) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"error": "firebase_login_required"})
+
+    @app.exception_handler(InvalidField)
+    async def invalid_field(_: Request, exc: InvalidField) -> JSONResponse:
+        return JSONResponse(status_code=400, content={"error": "invalid_input", "field": exc.field})
 
     @app.exception_handler(RateLimited)
     async def rate_limited(_: Request, exc: RateLimited) -> JSONResponse:

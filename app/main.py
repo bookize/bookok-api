@@ -1,3 +1,5 @@
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
@@ -7,28 +9,40 @@ from fastapi.openapi.utils import get_openapi
 from app.core.config import settings
 from app.core.errors import register_error_handlers
 from app.core.logging import install_log_filters
+from app.features.account.router import router as account_router
 from app.features.books.router import router as books_router
 from app.features.categories.router import router as categories_router
 from app.features.engagement.router import router as engagement_router
+from app.features.kids.router import router as kids_router
 from app.features.libraries.router import router as libraries_router
 from app.features.recommendations.router import router as recommendations_router
+from app.integrations.llm import aclose_clients
 
 install_log_filters()  # uvicorn access log에 클라이언트 IP와 동네(region 쿼리)를 남기지 않는다
 
-app = FastAPI(title="bookok-api")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
+    yield
+    await aclose_clients()  # 루프별로 캐시한 LLM 클라이언트의 연결을 닫는다
+
+
+app = FastAPI(title="bookok-api", lifespan=lifespan)
 register_error_handlers(app)
 if settings.cors_origins:  # 브라우저가 직접 호출하는 웹 출처(bookok.kr)만 허용한다
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type", "X-Session-Id"],
+        allow_methods=["GET", "POST", "PATCH"],
+        allow_headers=["Content-Type", "X-Session-Id", "Authorization", "X-Firebase-AppCheck"],
         expose_headers=["Retry-After"],
         max_age=600,
     )
 app.include_router(recommendations_router)
 app.include_router(engagement_router)
 app.include_router(libraries_router)
+app.include_router(account_router)
+app.include_router(kids_router)
 app.include_router(categories_router)
 app.include_router(books_router)
 

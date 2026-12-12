@@ -1,6 +1,6 @@
 # bookok-api
 
-독서 추천 서비스 백엔드(FastAPI). 기획·설계는 `docs/`, 계약의 기준은 코드다.
+북콕 공용 백엔드(FastAPI). 웹, 키즈 앱(`bookok-kids`), 성인 앱(`bookok`)이 모두 이 서비스 하나만 호출한다(#45). 기획·설계는 `docs/`, 계약의 기준은 코드다.
 
 ## 명령
 
@@ -11,17 +11,19 @@
 - 실행: `uv run uvicorn app.main:app --reload`
 - OpenAPI 재생성: `uv run python -m app.openapi_export` (API 스키마를 바꾸면 필수, 테스트가 확인)
 - 90일 삭제: `uv run python -m jobs.purge` (매일 1회, `DATABASE_URL`의 실제 DB에 적용되니 로컬 실행 주의)
+- 탈퇴 삭제: `uv run python -m jobs.delete_accounts` (매일 1회, 실제 회원·Firebase 계정을 지우니 로컬에서 실행하지 않는다)
 
 ## 구조와 의존 규칙
 
 - `app/features/<기능>/`: router, schemas, service, 단계 파일, tests를 한 폴더에
 - `app/integrations/<외부 API>/`: 기능끼리 공유하는 외부 API 클라이언트와 `fixtures/`
-- `app/core/`: 설정, 공통 스키마(`CamelModel`), 오류(`UpstreamUnavailable`)
+- `app/core/`: 설정, 공통 스키마(`CamelModel`), 오류(`UpstreamUnavailable`). 여러 기능이 쓰는 인증·회원도 여기에 둔다(`docs/09-shared-backend.md`)
 - 허용 방향은 `features → integrations, core`뿐. 기능끼리 import하지 않는다
+- 경로는 모두 `/api/`로 시작한다. 키즈 데이터는 `/api/kids/*`(`app/features/kids/`)에서만 다룬다
 
 ## 계약
 
-- 추천 단계 함수의 시그니처와 `schemas.py`의 타입은 BE 3명이 합의해서만 바꾼다(`docs/05-roles.md`)
+- 추천 기능(`app/features/recommendations/`)의 단계 함수 시그니처와 `schemas.py`의 타입은 BE 3명이 합의해서만 바꾼다(`docs/05-roles.md`). 이 규칙은 추천 기능에만 적용한다
 - 내부 타입은 snake_case, API 스키마는 `CamelModel`을 상속해 camelCase로 나간다. 라우터는 항상 `response_model`을 쓴다
 - 외부 API 실패는 `UpstreamUnavailable(source)`로 알리고, 대체(대출순 3권 등)는 각 기능의 `service.py`에서만 한다
 - `explain`은 예외를 던지지 않는다(실패하면 템플릿 이유)
@@ -29,6 +31,9 @@
 ## 하지 말 것
 
 - 고민 원문(`concern`)을 로그에 남기지 않는다 (DB 엔진은 `hide_parameters=True` 사용)
+- 회원·자녀 데이터(이름, 생년월일, 독서 기록, 진단 결과)와 회원 id를 로그에 남기지 않는다. 개발·확인에는 테스트 계정만 쓰고 실제 회원 데이터를 조회하지 않는다
+- 성인 기능에서 `kids` 스키마 테이블을 읽거나 쓰지 않는다
+- 키즈 데이터가 Supabase에 있는 동안(#52 전) Supabase의 스키마·RLS·역할·설정을 바꾸지 않는다. 운영 중인 키즈 앱에 영향을 주지 않기 위해서다
 - 예스24 데이터(제목·소개·목차·표지)와 임베딩 벡터를 DB에 저장하지 않는다(약관)
 - 정보나루 `bookImageURL`을 쓰지 않는다(영리·AI 이용 금지)
 - `openapi.json`을 손으로 고치지 않는다

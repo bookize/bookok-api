@@ -1,6 +1,10 @@
 # bookok-api
 
-연령·분야·분량과 고민을 받아 정보나루 인기 대출 도서 중 고민에 맞는 3권을 고르고, 추천 이유·소장 도서관·구매 링크와 함께 돌려주는 백엔드.
+북콕 공용 백엔드. 웹, 키즈 앱, 성인 앱이 이 서비스 하나만 호출한다(#45).
+
+- 1단계(웹 MVP): 연령·분야·분량과 고민을 받아 정보나루 인기 대출 도서 중 고민에 맞는 3권을 고르고, 추천 이유·소장 도서관·구매 링크와 함께 돌려준다
+- 2단계(키즈 데이터 이관): 로그인(Firebase), 통합 회원, 키즈 전용 API(`/api/kids/*`). 설계는 [docs/09-shared-backend.md](docs/09-shared-backend.md)
+- 3단계(일반 앱): 성인 앱의 독서 기록·통계(#56)
 
 - 기획·설계: [docs/](docs/README.md)
 - 개발 규칙과 명령: [CLAUDE.md](CLAUDE.md)
@@ -20,4 +24,6 @@ uv run uvicorn app.main:app --reload
 
 구현됨: 추천(후보 조회, 책 정보·분량 필터, 임베딩 순위, 추천 이유), 소장 도서관 조회, 피드백·클릭 기록, 90일 삭제 작업(`jobs/purge.py`).
 
-아직 없음: 조건 완화 제안(`relaxSuggestions`는 항상 빈 배열), 배포와 삭제 작업의 매일 실행 연결. 담당은 `docs/05-roles.md`.
+아직 없음: 조건 완화 제안(`relaxSuggestions`는 항상 빈 배열). 추천 담당은 `docs/05-roles.md`.
+
+진행 중: 로그인·회원·키즈 API 경계(#48). 단계별 엔드포인트는 [docs/03-api-spec.md](docs/03-api-spec.md).
