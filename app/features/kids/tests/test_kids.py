@@ -1,0 +1,128 @@
+"""키즈 API(/api/kids/children): 기본 꺼짐, 부모 조건, 수정 검증, App Check 모드.
+
+Supabase 대신 메모리 SQLite에 기존 children 테이블 모양을 만든다. Supabase의 역할·RLS 설정은
+tests/postgres/test_kids_supabase.py가 실제 Postgres로 확인한다. 데이터는 가짜 값만 쓴다.
+"""
+
+import asyncio
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import insert
+from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.core import db
+from app.core.config import settings
+from app.features.kids import repository, supabase
+from app.main import app
+from tests.auth_tokens import ADULT_APP_ID, KIDS_APP_ID, app_check_token, supabase_token
+
+pytestmark = pytest.mark.usefixtures("auth_settings", "memory_db")
+client = TestClient(app)
+
+PARENT = uuid4()
+OTHER_PARENT = uuid4()
+
+
+@pytest.fixture
+def kids_db(monkeypatch):
+    engine = db.make_engine(
+        "sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
+    )
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def setup():
+        async with engine.begin() as conn:
+            await conn.run_sync(repository._supabase.create_all)
+            await conn.execute(
+                insert(repository.children),
+                [
+                    {"id": 1, "parent_id": PARENT, "name": "가", "nickname": "a"},
+                    {"id": 2, "parent_id": PARENT, "name": "나", "nickname": "b"},
+                    {"id": 3, "parent_id": OTHER_PARENT, "name": "다", "nickname": "c"},
+                ],
+            )
+
+    asyncio.run(setup())
+    monkeypatch.setattr(supabase, "get_kids_sessionmaker", lambda: maker)
+    monkeypatch.setattr(settings, "kids_supabase_enabled", True)
+    yield maker
+    asyncio.run(engine.dispose())
+
+
+def headers(user: UUID = PARENT, app_id: str | None = None) -> dict[str, str]:
+    h = {"Authorization": f"Bearer {supabase_token(str(user))}"}
+    if app_id:
+        h["X-Firebase-AppCheck"] = app_check_token(app_id)
+    return h
+
+
+def test_disabled_by_default_returns_503_without_connecting(monkeypatch):
+    def fail():
+        raise AssertionError("Supabase에 연결하면 안 된다")
+
+    monkeypatch.setattr(supabase, "get_kids_sessionmaker", fail)
+    assert settings.kids_supabase_enabled is False
+    resp = client.get("/api/kids/children", headers=headers())
+    assert resp.status_code == 503
+    assert resp.json() == {"error": "upstream_unavailable"}
+
+
+def test_requires_login(kids_db):
+    assert client.get("/api/kids/children").status_code == 401
+
+
+def test_lists_only_my_children(kids_db):
+    resp = client.get("/api/kids/children", headers=headers())
+    assert resp.status_code == 200
+    body = resp.json()
+    assert [c["id"] for c in body] == [1, 2]
+    assert set(body[0]) == {"id", "name", "nickname", "birthdate", "gender", "preferredTopics"}
+    assert client.get("/api/kids/children", headers=headers(uuid4())).json() == []
+
+
+def test_update_my_child(kids_db):
+    resp = client.patch("/api/kids/children/1", json={"nickname": "  새별명 "}, headers=headers())
+    assert resp.status_code == 200
+    assert resp.json()["nickname"] == "새별명"
+    assert resp.json()["name"] == "가"  # 보내지 않은 필드는 그대로
+
+
+def test_cannot_update_other_parents_child(kids_db):
+    resp = client.patch("/api/kids/children/3", json={"nickname": "x"}, headers=headers())
+    assert resp.status_code == 404
+    assert resp.json() == {"error": "not_found"}
+    other = client.get("/api/kids/children", headers=headers(OTHER_PARENT)).json()
+    assert other[0]["nickname"] == "c"
+    assert (
+        client.patch(
+            "/api/kids/children/999", json={"nickname": "x"}, headers=headers()
+        ).status_code
+        == 404
+    )
+
+
+@pytest.mark.parametrize("payload", [{}, {"nickname": "   "}, {"name": "가" * 31}])
+def test_update_validation(kids_db, payload):
+    resp = client.patch("/api/kids/children/1", json=payload, headers=headers())
+    assert resp.status_code == 400
+    assert resp.json()["error"] == "invalid_input"
+
+
+def test_app_check_enforce_allows_only_kids_apps(kids_db, monkeypatch):
+    monkeypatch.setattr(settings, "app_check_mode_kids", "enforce")
+    missing = client.get("/api/kids/children", headers=headers())
+    assert missing.status_code == 401
+    assert missing.json() == {"error": "app_check_required"}
+    adult = client.get("/api/kids/children", headers=headers(app_id=ADULT_APP_ID))
+    assert adult.status_code == 403
+    assert adult.json() == {"error": "app_not_allowed"}
+    assert client.get("/api/kids/children", headers=headers(app_id=KIDS_APP_ID)).status_code == 200
+
+
+def test_app_check_log_mode_does_not_block(kids_db, monkeypatch):
+    monkeypatch.setattr(settings, "app_check_mode_kids", "log")
+    assert client.get("/api/kids/children", headers=headers(app_id=ADULT_APP_ID)).status_code == 200
+    assert client.get("/api/kids/children", headers=headers()).status_code == 200

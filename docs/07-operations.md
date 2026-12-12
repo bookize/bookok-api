@@ -32,6 +32,11 @@ Cloud Scheduler(매일 04:00 KST) ▶ Cloud Run Job bookok-api-purge(90일 삭�
 | `SUPABASE_URL` | `https://<키즈 Supabase 프로젝트>.supabase.co` | 전환기 Supabase 토큰의 iss 검증(#48, #53까지) |
 | `DB_ROLE_SWITCH` | `false` | 트랜잭션마다 DB 역할(`api_core`·`api_kids`)과 RLS 회원 id를 건다. 켜는 순서는 `09-shared-backend.md` 8장. 준비 전에 켜면 모든 쿼리가 실패한다 |
 | `SUPABASE_JWT_SECRET` | Secret Manager | 전환기 Supabase 토큰의 HS256 서명 키. 코드·문서에 값을 적지 않는다 |
+| `KIDS_SUPABASE_ENABLED` | `false` | 전환기 `/api/kids/*`가 Supabase에 연결한다(#52까지). 꺼져 있으면 연결하지 않고 503. 켜는 순서는 `09-shared-backend.md` 5장 |
+| `SUPABASE_DATABASE_URL` | Secret Manager | Supabase Postgres의 Supavisor **세션 모드**(포트 5432) 주소, `postgres` 사용자. `KIDS_SUPABASE_ENABLED`를 켤 때만 필요 |
+| `APP_CHECK_MODE_KIDS` | `off` | `/api/kids/*`의 App Check: `off`·`log`·`enforce`. `enforce`는 키즈 앱 강제 업데이트 뒤(#50) |
+| `FIREBASE_PROJECT_NUMBER` | 프로젝트 번호(숫자) | App Check 토큰의 aud·iss 검증. Firebase 콘솔 프로젝트 설정에서 확인. 비우면 App Check 토큰은 모두 무효 |
+| `APP_CHECK_APP_IDS` | `{}` | Firebase 앱 ID → `kids`·`adult`·`web` 대응(JSON). 예: `{"1:123:ios:abc": "kids"}` |
 
 `TRUSTED_PROXY_HOPS`가 실제 경로와 다르면 모든 사용자가 같은 IP로 세어지거나(값이 너무 큼) 위조 IP를 믿게 된다(값이 너무 작음). 로드밸런서를 바꾸거나 앞에 프록시(Cloudflare 등)를 더하면 함께 바꾼다.
 

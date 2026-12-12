@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.schema import CamelModel
 
-Source = Literal["data4library", "yes24", "embedding", "llm", "firebase"]
+Source = Literal["data4library", "yes24", "embedding", "llm", "firebase", "supabase"]
 
 _LOC_SOURCES = {"body", "query", "path", "header", "cookie"}
 
@@ -33,6 +33,14 @@ class Unauthorized(Exception):
 
     실패 이유는 응답과 로그에 넣지 않는다.
     """
+
+
+class AppCheckRequired(Exception):
+    """App Check 토큰이 없거나 잘못됐다(enforce 모드만). 401 {"error": "app_check_required"}."""
+
+
+class AppNotAllowed(Exception):
+    """이 경로를 부를 수 없는 앱이다(enforce 모드만). 403 {"error": "app_not_allowed"}."""
 
 
 class AccountDeleted(Exception):
@@ -84,6 +92,14 @@ def register_error_handlers(app: FastAPI) -> None:
             content={"error": "unauthorized"},
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    @app.exception_handler(AppCheckRequired)
+    async def app_check_required(_: Request, exc: AppCheckRequired) -> JSONResponse:
+        return JSONResponse(status_code=401, content={"error": "app_check_required"})
+
+    @app.exception_handler(AppNotAllowed)
+    async def app_not_allowed(_: Request, exc: AppNotAllowed) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"error": "app_not_allowed"})
 
     @app.exception_handler(AccountDeleted)
     async def account_deleted(_: Request, exc: AccountDeleted) -> JSONResponse:

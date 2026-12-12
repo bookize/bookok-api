@@ -35,29 +35,36 @@ _MAX_AGE = re.compile(r"max-age=(\d+)")
 JwksFetch = Callable[[], Awaitable[tuple[dict[str, Any], float]]]
 
 
-async def _fetch_firebase_jwks() -> tuple[dict[str, Any], float]:
-    """Google 공개 키와 캐시 유효 시간(초, Cache-Control max-age)."""
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(FIREBASE_JWKS_URL)
-            resp.raise_for_status()
-    except httpx.HTTPError as exc:
-        raise UpstreamUnavailable("firebase", "jwks") from exc
-    try:
-        data = resp.json()
-    except ValueError as exc:
-        raise UpstreamUnavailable("firebase", "jwks") from exc
-    if not isinstance(data, dict):
-        raise UpstreamUnavailable("firebase", "jwks")
-    match = _MAX_AGE.search(resp.headers.get("cache-control", ""))
-    return data, float(match.group(1)) if match else 3600.0
+def jwks_fetcher(url: str) -> JwksFetch:
+    """`url`의 공개 키(JWKS)와 캐시 유효 시간(초, Cache-Control max-age)을 받는 함수."""
+
+    async def fetch() -> tuple[dict[str, Any], float]:
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                resp = await client.get(url)
+                resp.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise UpstreamUnavailable("firebase", "jwks") from exc
+        try:
+            data = resp.json()
+        except ValueError as exc:
+            raise UpstreamUnavailable("firebase", "jwks") from exc
+        if not isinstance(data, dict):
+            raise UpstreamUnavailable("firebase", "jwks")
+        match = _MAX_AGE.search(resp.headers.get("cache-control", ""))
+        return data, float(match.group(1)) if match else 3600.0
+
+    return fetch
+
+
+_fetch_firebase_jwks = jwks_fetcher(FIREBASE_JWKS_URL)
 
 
 _RETRY_SECONDS = 60.0  # 다시 받기(성공·실패 모두) 최소 간격
 
 
 class FirebaseKeys:
-    """Firebase 서명 공개 키 캐시.
+    """Firebase 서명 공개 키 캐시(ID 토큰, App Check 토큰).
 
     만료됐거나 모르는 kid면 다시 받되, 시도(실패 포함)는 1분에 한 번만 한다.
     다시 받기에 실패하면 가진 키로 계속 검증하고, 키가 하나도 없을 때만 UpstreamUnavailable.
