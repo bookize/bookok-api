@@ -33,13 +33,13 @@ def _consent(row: UserConsent) -> ConsentResponse:
 
 
 async def get_me(user_id: UUID) -> MeResponse:
-    async with db.transaction() as session:
+    async with db.transaction(user_id=user_id) as session:
         user = await session.get_one(User, user_id)
         return _me(user)
 
 
 async def update_nickname(user_id: UUID, nickname: str) -> MeResponse:
-    async with db.transaction() as session:
+    async with db.transaction(user_id=user_id) as session:
         user = await session.get_one(User, user_id)
         user.nickname = nickname
         await session.flush()
@@ -48,7 +48,7 @@ async def update_nickname(user_id: UUID, nickname: str) -> MeResponse:
 
 async def list_consents(user_id: UUID) -> list[ConsentResponse]:
     """동의 이력 전체(오래된 것부터). 버전이 바뀌어 다시 동의하면 행이 하나 더 생긴다."""
-    async with db.transaction() as session:
+    async with db.transaction(user_id=user_id) as session:
         rows = await session.scalars(
             select(UserConsent)
             .where(UserConsent.user_id == user_id)
@@ -58,7 +58,7 @@ async def list_consents(user_id: UUID) -> list[ConsentResponse]:
 
 
 async def add_consent(user_id: UUID, req: ConsentRequest) -> ConsentResponse:
-    async with db.transaction() as session:
+    async with db.transaction(user_id=user_id) as session:
         row = UserConsent(
             user_id=user_id, consent_type=req.consent_type, version=req.version, app=req.app
         )

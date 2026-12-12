@@ -30,6 +30,7 @@ Cloud Scheduler(매일 04:00 KST) ▶ Cloud Run Job bookok-api-purge(90일 삭�
 | `CORS_ORIGINS` | `["https://bookok.kr"]` | 브라우저가 직접 호출하는 웹 출처 |
 | `FIREBASE_PROJECT_ID` | `bookok-491905` | Firebase ID 토큰의 aud·iss 검증(#48). 비우면 로그인 API가 모두 401 |
 | `SUPABASE_URL` | `https://<키즈 Supabase 프로젝트>.supabase.co` | 전환기 Supabase 토큰의 iss 검증(#48, #53까지) |
+| `DB_ROLE_SWITCH` | `false` | 트랜잭션마다 DB 역할(`api_core`·`api_kids`)과 RLS 회원 id를 건다. 켜는 순서는 `09-shared-backend.md` 8장. 준비 전에 켜면 모든 쿼리가 실패한다 |
 | `SUPABASE_JWT_SECRET` | Secret Manager | 전환기 Supabase 토큰의 HS256 서명 키. 코드·문서에 값을 적지 않는다 |
 
 `TRUSTED_PROXY_HOPS`가 실제 경로와 다르면 모든 사용자가 같은 IP로 세어지거나(값이 너무 큼) 위조 IP를 믿게 된다(값이 너무 작음). 로드밸런서를 바꾸거나 앞에 프록시(Cloudflare 등)를 더하면 함께 바꾼다.

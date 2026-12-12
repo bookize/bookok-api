@@ -110,8 +110,11 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 2. **RLS**: 요청 트랜잭션이 `set_config('app.user_id', <id>, true)`를 건다. 회원 데이터 테이블의 정책이 이 값과 비교한다(`08-shared-db.md` 3장). 비로그인 요청은 값이 비어 회원 데이터 행이 보이지 않는다.
 3. **DB 역할**: 트랜잭션마다 `SET LOCAL ROLE`. 성인·공통 경로는 `api_core`라 `kids` 스키마에 권한이 없다. 앱 로그인 역할은 자기 권한이 없어서 역할을 거는 것을 잊으면 권한 오류로 끝난다.
 
-- 역할과 `app.user_id`는 `app/core/db.py`의 트랜잭션 헬퍼가 건다. 기능 코드는 직접 `SET ROLE`을 쓰지 않는다.
-- 테스트용 sqlite에서는 역할 설정을 건너뛴다. 역할·RLS는 Postgres 테스트(`@pytest.mark.postgres`, CI에 Postgres 16 서비스 추가)로 확인한다.
+- 역할과 `app.user_id`는 트랜잭션 헬퍼 `db.transaction(role="api_core", user_id=None)`가 건다(`app/core/db.py`). 키즈 기능만 `role="api_kids"`를 넘기고, 로그인 회원 데이터를 다루면 `user_id=user.id`를 넘긴다. 기능 코드는 직접 `SET ROLE`을 쓰지 않는다.
+- 이 동작은 설정 `DB_ROLE_SWITCH`(기본 꺼짐)가 켜져 있을 때만 한다. 꺼져 있으면 지금처럼 로그인 사용자 그대로 쿼리한다. 운영 DB에 역할과 권한 없는 로그인 사용자를 준비한 뒤에 켠다(8장).
+- RLS를 건 테이블(마이그레이션 `0005`): `user_consents`, `book_scraps`(직접 입력 도서 소유 검사 포함), `books`(직접 입력 도서는 만든 회원만 보고 만든다), `kids.children`. `users`·`categories`·추천 테이블에는 걸지 않는다.
+- RLS는 테이블 주인에게 적용되지 않는다(FORCE 하지 않음). 그래서 주인 사용자로 접속하는 지금 운영 서버는 `0005`를 적용해도 동작이 같다.
+- 테스트용 SQLite에서는 역할 설정을 건너뛴다. 역할·RLS는 Postgres 테스트(`tests/postgres`, `TEST_DATABASE_URL`이 있을 때만, CI는 Postgres 16 서비스)로 확인한다.
 
 ## 4. 앱 구분
 
@@ -180,7 +183,26 @@ GCP 권한이 필요한 작업이다. 코드 PR과 함께 체크리스트로 진
 
 - Cloud SQL 사용자 분리: 마이그레이션 역할(테이블 주인), 앱 로그인 역할(자기 권한 없이 `api_core`·`api_kids` 멤버), 삭제 작업 역할
 - Secret Manager: `SUPABASE_DATABASE_URL`, Supabase JWT 비밀키(HS256, `SUPABASE_JWT_SECRET`), Firebase 서비스 계정(또는 Cloud Run 서비스 계정에 Firebase 권한), Apple 로그인 키(`.p8`)
-- 설정값: `FIREBASE_PROJECT_ID`(`bookok-491905`), `SUPABASE_URL`, `SUPABASE_JWT_SECRET`(Secret Manager)은 PR 2에서 추가. `KIDS_SUPABASE_ENABLED`, `APP_CHECK_MODE_KIDS`, `APP_CHECK_APP_IDS`는 예정
+- 설정값: `FIREBASE_PROJECT_ID`(`bookok-491905`), `SUPABASE_URL`, `SUPABASE_JWT_SECRET`(Secret Manager)은 PR 2, `DB_ROLE_SWITCH`는 PR 3에서 추가. `KIDS_SUPABASE_ENABLED`, `APP_CHECK_MODE_KIDS`, `APP_CHECK_APP_IDS`는 예정
+
+### DB 역할 전환 켜는 순서
+
+배포된 서버에 영향이 없도록 단계마다 되돌릴 수 있게 나눈다. 1은 언제 해도 동작이 바뀌지 않고, 실제로 바뀌는 것은 3뿐이다.
+
+1. **마이그레이션 `0005` 적용**(`bookok-api-migrate`). 역할(`api_core`·`api_kids`, 접속 불가), 권한, RLS가 생긴다. 지금 서버는 테이블 주인으로 접속하고 `DB_ROLE_SWITCH`가 꺼져 있어 그대로 동작한다.
+2. **앱 로그인 사용자 만들기**. `gcloud sql users create`로 만든 사용자는 `cloudsqlsuperuser` 멤버가 되므로, 테이블 주인 사용자로 SQL을 실행해 만든다.
+   ```sql
+   CREATE ROLE bookok_app LOGIN NOINHERIT PASSWORD '<Secret Manager에 둘 값>';
+   GRANT api_core, api_kids TO bookok_app;
+   GRANT CONNECT ON DATABASE <DB 이름> TO bookok_app;
+   ```
+   만들기만 해서는 아무 것도 바뀌지 않는다.
+3. **서비스 전환**(한 번에, 같은 리비전으로):
+   - 서비스의 `DATABASE_URL`을 `bookok_app` 접속으로 바꾼다. 마이그레이션 작업(`bookok-api-migrate`)은 계속 주인 접속을 쓰므로 시크릿을 나눈다(예: 서비스용 `DATABASE_URL_APP`, 작업용 기존 `DATABASE_URL`).
+   - `DB_ROLE_SWITCH=true`.
+   - 90일 삭제 작업(`bookok-api-purge`)도 같은 두 값을 쓴다(`api_core`에 추천 테이블 UPDATE 권한이 있다).
+   - 배포 직후 추천 한 번, `/health`, 로그의 권한 오류(SQLSTATE 42501)를 확인한다.
+4. **되돌리기**: 문제가 있으면 이전 리비전으로 트래픽을 돌린다(`07-operations.md`). DB는 1·2에서 더하기만 했으므로 되돌릴 것이 없다.
 
 ## 9. 작업 순서 (#48)
 
@@ -188,7 +210,8 @@ GCP 권한이 필요한 작업이다. 코드 PR과 함께 체크리스트로 진
 |---|---|
 | 1 | 문서: 공용 백엔드 정의, 이 문서, 단계별 API 목록(`03-api-spec.md`) |
 | 2 | 인증·회원: 토큰 검증 두 종류, 마이그레이션 `0004`(공통 테이블), `CurrentUser`, `GET`·`PATCH /api/me`, 약관 동의 API |
-| 3 | DB 역할·RLS: `0005`(`kids` 스키마, 역할, 권한, RLS), 트랜잭션 헬퍼, CI Postgres |
+| 3 | DB 역할·RLS: `0005`(`kids` 스키마와 `kids.children`, 역할, 권한, RLS), 트랜잭션 헬퍼(`DB_ROLE_SWITCH`, 기본 꺼짐), CI Postgres |
+| 3b | 나머지 키즈 테이블(독서 기록, 목표, 문해력, 커뮤니티, 법정대리인 동의). #52 이관 준비와 함께 Supabase 백업 스키마 기준으로 만든다 |
 | 4 | 키즈 API: Supabase 연결(전환기), `/api/kids/children`, App Check 0단계 |
 | 5 | 탈퇴·복구, 삭제 작업, Apple 해지, `user_rate_limit` |
 
