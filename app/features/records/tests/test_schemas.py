@@ -277,3 +277,25 @@ def test_malformed_book_id_is_rejected() -> None:
             {"bookId": "not-a-uuid", "readDate": "2026-12-01", "rating": 4}
         )
     assert fields(exc) == {"bookId"}
+
+
+# ---- 옛 앱(Hono) 테스트에서 옮긴 경계 케이스 ----
+
+
+@pytest.mark.parametrize("rating", [4.3, 0.7, 2.9, 1.01])
+def test_rating_not_on_half_steps_is_rejected(rating) -> None:
+    with pytest.raises(ValidationError) as exc:
+        create(rating=rating)
+    assert fields(exc) == {"rating"}
+
+
+@pytest.mark.parametrize("day", ["2024-02-29", "2020-02-29", "2000-02-29"])
+def test_leap_day_is_a_valid_date(day) -> None:
+    assert create(readDate=day).read_date == date.fromisoformat(day)
+
+
+@pytest.mark.parametrize("day", ["2027-02-29", "2026-02-29", "1900-02-29", "2026-04-31"])
+def test_nonexistent_calendar_day_is_rejected(day) -> None:
+    with pytest.raises(ValidationError) as exc:
+        create(readDate=day)
+    assert fields(exc) == {"readDate"}

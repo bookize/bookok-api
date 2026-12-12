@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.dates import today_kst
 from app.core.errors import UpstreamUnavailable
 from app.integrations.yes24 import catalog
 from app.integrations.yes24.catalog import Yes24Book
@@ -441,3 +442,50 @@ def test_record_creation_is_limited_to_30_per_minute_per_member(memory_db, yes24
     assert record(member(), isbn13=ISBN).status_code == 201  # 다른 회원은 영향이 없다
     # 조회는 제한하지 않는다
     assert client.get("/api/reading-records", headers=h).status_code == 200
+
+
+# ---- 옛 앱(Hono) 테스트에서 옮긴 경계 케이스 ----
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("POST", "/api/reading-records"),
+        ("POST", "/api/manual-books"),
+        ("PATCH", "/api/reading-records/6f1c2a3e-8b4d-4e5f-9a7b-1c2d3e4f5a6b"),
+    ],
+)
+def test_malformed_json_body_is_400(memory_db, method, path) -> None:
+    resp = client.request(
+        method, path, content="{", headers={**member(), "Content-Type": "application/json"}
+    )
+    assert (resp.status_code, resp.json()["error"]) == (400, "invalid_input")
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\n"])
+def test_blank_review_clears_the_review(memory_db, yes24, blank) -> None:
+    h = member()
+    rid = record(h, review="처음").json()["id"]
+    resp = client.patch(f"/api/reading-records/{rid}", json={"review": blank}, headers=h)
+    assert resp.status_code == 200
+    assert resp.json()["review"] is None
+    assert client.get(f"/api/reading-records/{rid}", headers=h).json()["review"] is None
+
+
+def test_create_trims_the_review_and_blank_review_is_stored_as_none(memory_db, yes24) -> None:
+    h = member()
+    assert record(h, review="  좋았다  ").json()["review"] == "좋았다"
+    assert record(h, "2026-01-11", review="   ").json()["review"] is None
+
+
+def test_deleting_twice_is_404_the_second_time(memory_db, yes24) -> None:
+    h = member()
+    rid = record(h).json()["id"]
+    url = f"/api/reading-records/{rid}"
+    assert client.delete(url, headers=h).status_code == 204
+    again = client.delete(url, headers=h)
+    assert (again.status_code, again.json()) == (404, {"error": "not_found"})
+
+
+def test_today_in_kst_can_be_recorded(memory_db, yes24) -> None:
+    assert record(member(), today_kst().isoformat()).status_code == 201

@@ -339,3 +339,39 @@ def test_category_filter_prefers_the_records_own_override(library):
 def test_invalid_cursor_is_rejected(library):
     with pytest.raises(InvalidCursor):
         listing(library, cursor="not-a-cursor")
+
+
+# ---- 옛 앱(Hono) 테스트에서 옮긴 경계 케이스 ----
+
+
+def test_next_cursor_is_absent_when_exactly_limit_records_remain(library):
+    """정확히 limit개가 남았으면 다음 페이지가 없다. 하나라도 더 있으면 있다."""
+    assert listing(library, limit=5).next_cursor is None
+    assert len(listing(library, limit=5).items) == 5
+    assert listing(library, limit=4).next_cursor is not None
+
+
+def test_pagination_takes_ceil_of_count_over_limit_pages(library):
+    pages, cursor = 0, None
+    while True:
+        page = listing(library, limit=2, **({"cursor": cursor} if cursor else {}))
+        pages += 1
+        cursor = page.next_cursor
+        if cursor is None or pages >= 10:
+            break
+    assert pages == 3  # 5건을 2건씩: 2 + 2 + 1
+
+
+def test_period_and_category_filters_combine(library):
+    """연·월·카테고리 조합. 정확한 날짜 목록으로 본다(직접 지정한 카테고리가 우선)."""
+
+    def days(**query: Any) -> list[str]:
+        return [r.read_date.isoformat() for r in listing(library, **query).items]
+
+    # library: 3/5 책X(ETC), 3/5 책Y(SCIENCE), 3/20 책X(HISTORY로 직접 지정), 4/1 책Y,
+    # 2025-12-31 책X
+    assert days(year=2026, category="SCIENCE") == ["2026-04-01", "2026-03-05"]
+    assert days(year=2026, month=3, category="ETC") == ["2026-03-05"]  # 3/20은 HISTORY로 빠진다
+    assert days(year=2025, category="ETC") == ["2025-12-31"]
+    assert days(year=2026, month=3, category="HISTORY") == ["2026-03-20"]
+    assert days(year=2025, category="SCIENCE") == []

@@ -154,3 +154,13 @@ def test_stats_never_call_yes24(memory_db, monkeypatch) -> None:
 def test_invalid_period_is_400_with_field(memory_db, params, field) -> None:
     resp = stats(member(), **params)
     assert (resp.status_code, resp.json()) == (400, {"error": "invalid_input", "field": field})
+
+
+def test_empty_member_still_gets_full_bucket_axes_for_year_and_month(memory_db) -> None:
+    """기록이 없어도 연은 12칸, 월은 그 달의 일수만큼 칸이 있다(옛 앱 테스트와 같다)."""
+    h = member()
+    assert len(stats(h, period="year", year=2026).json()["buckets"]) == 12
+    feb_leap = stats(h, period="month", year=2024, month=2).json()["buckets"]
+    assert (len(feb_leap), feb_leap[-1]["key"]) == (29, "29")  # 윤년 2월 29일
+    assert len(stats(h, period="month", year=2026, month=2).json()["buckets"]) == 28
+    assert len(stats(h, period="month", year=2026, month=4).json()["buckets"]) == 30
