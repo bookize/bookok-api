@@ -9,6 +9,7 @@ from fastapi.openapi.utils import get_openapi
 from app.core.config import settings
 from app.core.errors import register_error_handlers
 from app.core.logging import install_log_filters
+from app.features.account.router import router as account_router
 from app.features.engagement.router import router as engagement_router
 from app.features.libraries.router import router as libraries_router
 from app.features.recommendations.router import router as recommendations_router
@@ -29,14 +30,15 @@ if settings.cors_origins:  # 브라우저가 직접 호출하는 웹 출처(book
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type", "X-Session-Id"],
+        allow_methods=["GET", "POST", "PATCH"],
+        allow_headers=["Content-Type", "X-Session-Id", "Authorization"],
         expose_headers=["Retry-After"],
         max_age=600,
     )
 app.include_router(recommendations_router)
 app.include_router(engagement_router)
 app.include_router(libraries_router)
+app.include_router(account_router)
 
 
 # 업타임 체크용. run.app 주소는 /healthz를 Cloud Run 앞단이 가로채므로 /health를 쓴다.

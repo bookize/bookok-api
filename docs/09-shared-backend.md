@@ -40,7 +40,7 @@ sequenceDiagram
 
 | 토큰 | 구분 | 검증 | 회원 찾기 |
 |---|---|---|---|
-| Firebase ID 토큰 | `iss = https://securetoken.google.com/<프로젝트>` | `firebase-admin`(공개 키 캐시). 탈퇴 때 계정 삭제에도 같은 라이브러리를 쓴다 | `users.firebase_uid` |
+| Firebase ID 토큰 | `iss = https://securetoken.google.com/<프로젝트>` | PyJWT, RS256. Google 공개 키(JWKS)를 비동기로 받아 `Cache-Control` 동안 캐시하고, 모르는 `kid`로는 1분에 한 번만 다시 받는다. aud는 프로젝트 ID(`bookok-491905`), `auth_time` 필수. `firebase-admin`은 계정 삭제·App Check에만 쓴다(PR 4·5) | `users.firebase_uid` |
 | Supabase 액세스 토큰(전환기) | `iss = https://<프로젝트>.supabase.co/auth/v1` | PyJWT. 서명 키가 JWKS인지 레거시 HS256 비밀키인지는 프로젝트 설정을 보고 정한다 | `users.id = sub` |
 
 - 서명을 검증하기 전에는 `iss`로 검증기만 고르고, 다른 값은 믿지 않는다.
@@ -179,17 +179,17 @@ def user_rate_limit(name: str, max_calls: int, period: float) -> Callable[..., A
 GCP 권한이 필요한 작업이다. 코드 PR과 함께 체크리스트로 진행한다.
 
 - Cloud SQL 사용자 분리: 마이그레이션 역할(테이블 주인), 앱 로그인 역할(자기 권한 없이 `api_core`·`api_kids` 멤버), 삭제 작업 역할
-- Secret Manager: `SUPABASE_DATABASE_URL`, Supabase JWT 검증 키(HS256이면), Firebase 서비스 계정(또는 Cloud Run 서비스 계정에 Firebase 권한), Apple 로그인 키(`.p8`)
-- 설정값(예정): `FIREBASE_PROJECT_ID`, `SUPABASE_URL`, `KIDS_SUPABASE_ENABLED`, `APP_CHECK_MODE_KIDS`, `APP_CHECK_APP_IDS`
+- Secret Manager: `SUPABASE_DATABASE_URL`, Supabase JWT 비밀키(HS256, `SUPABASE_JWT_SECRET`), Firebase 서비스 계정(또는 Cloud Run 서비스 계정에 Firebase 권한), Apple 로그인 키(`.p8`)
+- 설정값: `FIREBASE_PROJECT_ID`(`bookok-491905`), `SUPABASE_URL`, `SUPABASE_JWT_SECRET`(Secret Manager)은 PR 2에서 추가. `KIDS_SUPABASE_ENABLED`, `APP_CHECK_MODE_KIDS`, `APP_CHECK_APP_IDS`는 예정
 
 ## 9. 작업 순서 (#48)
 
 | PR | 내용 |
 |---|---|
 | 1 | 문서: 공용 백엔드 정의, 이 문서, 단계별 API 목록(`03-api-spec.md`) |
-| 2 | 인증·회원: 토큰 검증 두 종류, 마이그레이션 `0003`(공통 테이블), `CurrentUser`, `GET /api/me`, 약관 동의 API |
-| 3 | DB 역할·RLS: `0004`(`kids` 스키마, 역할, 권한, RLS), 트랜잭션 헬퍼, CI Postgres |
+| 2 | 인증·회원: 토큰 검증 두 종류, 마이그레이션 `0004`(공통 테이블), `CurrentUser`, `GET`·`PATCH /api/me`, 약관 동의 API |
+| 3 | DB 역할·RLS: `0005`(`kids` 스키마, 역할, 권한, RLS), 트랜잭션 헬퍼, CI Postgres |
 | 4 | 키즈 API: Supabase 연결(전환기), `/api/kids/children`, App Check 0단계 |
 | 5 | 탈퇴·복구, 삭제 작업, Apple 해지, `user_rate_limit` |
 
-- 마이그레이션 순서는 `08-shared-db.md` C-4: `0003` 공통 → `0004` `kids`와 역할 → `0005` 성인 기록(#56).
+- 마이그레이션 순서는 `08-shared-db.md` C-4: `0004` 공통 → `0005` `kids`와 역할 → `0006` 성인 기록(#56). `0003`은 추천의 `llm_rerank`(#57)가 먼저 썼다.

@@ -1,0 +1,194 @@
+"""로그인 토큰 검증과 현재 회원 의존성(docs/09-shared-backend.md 2장).
+
+토큰은 두 종류다. 서명을 검증하기 전에는 `iss`로 검증기만 고르고 다른 값은 믿지 않는다.
+- Firebase ID 토큰: RS256, Google 공개 키(JWKS)로 검증. aud는 Firebase 프로젝트 ID
+- Supabase 액세스 토큰(전환기, #53 전): HS256, 프로젝트 JWT 비밀키로 검증. aud는 authenticated
+
+라우터에서는 `user: CurrentUser`로 쓴다. 토큰, 회원 id, 검증 실패 이유는 로그와 응답에 넣지 않는다.
+"""
+
+import re
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Annotated, Any
+from uuid import UUID
+
+import httpx
+import jwt
+from fastapi import Depends
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.core import db
+from app.core.config import settings
+from app.core.errors import AccountDeleted, Unauthorized, UpstreamUnavailable
+from app.core.users import TokenIdentity, find_or_create_user
+
+FIREBASE_JWKS_URL = (
+    "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
+)
+LEEWAY_SECONDS = 30  # 서버 간 시계 차이
+_MAX_AGE = re.compile(r"max-age=(\d+)")
+
+JwksFetch = Callable[[], Awaitable[tuple[dict[str, Any], float]]]
+
+
+async def _fetch_firebase_jwks() -> tuple[dict[str, Any], float]:
+    """Google 공개 키와 캐시 유효 시간(초, Cache-Control max-age)."""
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(FIREBASE_JWKS_URL)
+            resp.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise UpstreamUnavailable("firebase", "jwks") from exc
+    match = _MAX_AGE.search(resp.headers.get("cache-control", ""))
+    return resp.json(), float(match.group(1)) if match else 3600.0
+
+
+class FirebaseKeys:
+    """Firebase 서명 공개 키 캐시.
+
+    만료됐거나 모르는 kid면 다시 받는다. 모르는 kid로는 1분에 한 번만 받는다.
+    """
+
+    def __init__(
+        self, fetch: JwksFetch = _fetch_firebase_jwks, clock: Callable[[], float] = time.monotonic
+    ):
+        self._fetch = fetch
+        self._clock = clock
+        self._keys: dict[str, jwt.PyJWK] = {}
+        self._expires_at = 0.0
+        self._fetched_at = float("-inf")
+
+    async def get(self, kid: str) -> jwt.PyJWK | None:
+        now = self._clock()
+        expired = now >= self._expires_at
+        unknown_retry = kid not in self._keys and now - self._fetched_at >= 60.0
+        if expired or unknown_retry:
+            data, max_age = await self._fetch()
+            self._keys = {
+                k.key_id: k for k in jwt.PyJWKSet.from_dict(data).keys if k.key_id is not None
+            }
+            self._fetched_at = now
+            self._expires_at = now + max_age
+        return self._keys.get(kid)
+
+
+firebase_keys = FirebaseKeys()
+
+_FIREBASE_PROVIDERS = {
+    "google.com": "google",
+    "apple.com": "apple",
+    "password": "email",
+    "oidc.kakao": "kakao",
+}
+
+
+async def verify_token(token: str) -> TokenIdentity:
+    """서명·만료·aud·iss를 검증하고 회원 찾기에 쓸 값을 돌려준다. 실패하면 Unauthorized."""
+    try:
+        issuer = jwt.decode(token, options={"verify_signature": False}).get("iss")
+        header = jwt.get_unverified_header(token)
+    except jwt.PyJWTError as exc:
+        raise Unauthorized from exc
+
+    pid = settings.firebase_project_id
+    if pid and issuer == f"https://securetoken.google.com/{pid}":
+        return await _verify_firebase(token, header, pid)
+    sb_url, sb_secret = settings.supabase_url, settings.supabase_jwt_secret
+    if sb_url and sb_secret and issuer == f"{sb_url.rstrip('/')}/auth/v1":
+        return _verify_supabase(token, sb_secret, issuer)
+    raise Unauthorized
+
+
+async def _verify_firebase(token: str, header: dict[str, Any], project_id: str) -> TokenIdentity:
+    kid = header.get("kid")
+    if header.get("alg") != "RS256" or not isinstance(kid, str):
+        raise Unauthorized
+    key = await firebase_keys.get(kid)
+    if key is None:
+        raise Unauthorized
+    try:
+        claims = jwt.decode(
+            token,
+            key,
+            algorithms=["RS256"],
+            audience=project_id,
+            issuer=f"https://securetoken.google.com/{project_id}",
+            leeway=LEEWAY_SECONDS,
+            options={"require": ["exp", "iat", "sub", "aud", "iss", "auth_time"]},
+        )
+    except jwt.PyJWTError as exc:
+        raise Unauthorized from exc
+    uid = claims["sub"]
+    auth_time = claims["auth_time"]
+    if not isinstance(uid, str) or not 0 < len(uid) <= 128 or not isinstance(auth_time, int):
+        raise Unauthorized
+    if auth_time > time.time() + LEEWAY_SECONDS:
+        raise Unauthorized
+    raw_provider = (claims.get("firebase") or {}).get("sign_in_provider") or "unknown"
+    return TokenIdentity(
+        kind="firebase",
+        subject=uid,
+        provider=_FIREBASE_PROVIDERS.get(raw_provider, raw_provider),
+        auth_time=datetime.fromtimestamp(auth_time, UTC),
+    )
+
+
+def _verify_supabase(token: str, secret: str, issuer: str) -> TokenIdentity:
+    try:
+        claims = jwt.decode(
+            token,
+            secret,
+            algorithms=["HS256"],
+            audience="authenticated",
+            issuer=issuer,
+            leeway=LEEWAY_SECONDS,
+            options={"require": ["exp", "sub", "aud", "iss"]},
+        )
+    except jwt.PyJWTError as exc:
+        raise Unauthorized from exc
+    # anon·service_role 키는 회원 토큰이 아니다
+    if claims.get("role") != "authenticated":
+        raise Unauthorized
+    sub = claims["sub"]
+    try:
+        if not isinstance(sub, str) or str(UUID(sub)) != sub:
+            raise Unauthorized
+    except ValueError as exc:
+        raise Unauthorized from exc
+    provider = (claims.get("app_metadata") or {}).get("provider") or "unknown"
+    return TokenIdentity(kind="supabase", subject=sub, provider=str(provider))
+
+
+@dataclass(frozen=True)
+class AuthUser:
+    id: UUID
+    firebase_uid: str | None  # 전환기 Supabase 회원은 None
+    is_admin: bool
+
+
+_bearer = HTTPBearer(auto_error=False, description="Firebase ID 토큰(전환기에는 Supabase 토큰)")
+
+
+async def get_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> AuthUser:
+    """토큰을 검증하고 회원을 찾는다(없으면 만든다). 탈퇴 유예 중이면 AccountDeleted.
+
+    회원 조회·생성은 기능의 트랜잭션과 따로 짧은 트랜잭션에서 끝낸다(09 문서 2장).
+    """
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise Unauthorized
+    identity = await verify_token(credentials.credentials)
+    async with db.transaction() as session:
+        user = await find_or_create_user(session, identity)
+        auth_user = AuthUser(id=user.id, firebase_uid=user.firebase_uid, is_admin=user.is_admin)
+        deleted = user.deleted_at is not None
+    if deleted:
+        raise AccountDeleted
+    return auth_user
+
+
+CurrentUser = Annotated[AuthUser, Depends(get_current_user)]
