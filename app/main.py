@@ -31,15 +31,26 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
 
 app = FastAPI(title="bookok-api", lifespan=lifespan)
 register_error_handlers(app)
-if settings.cors_origins:  # 브라우저가 직접 호출하는 웹 출처(bookok.kr)만 허용한다
-    app.add_middleware(
+
+# 브라우저는 교차 출처 요청 전에 preflight로 메서드를 확인한다. API가 쓰는 메서드를 모두 허용해야
+# 웹 앱이 호출할 수 있다(tests/test_cors.py가 확인한다). DELETE는 기록 삭제·탈퇴가 쓴다.
+CORS_METHODS = ["GET", "POST", "PATCH", "DELETE"]
+CORS_HEADERS = ["Content-Type", "X-Session-Id", "Authorization", "X-Firebase-AppCheck"]
+
+
+def add_cors(application: FastAPI, origins: list[str]) -> None:
+    application.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.cors_origins,
-        allow_methods=["GET", "POST", "PATCH"],
-        allow_headers=["Content-Type", "X-Session-Id", "Authorization", "X-Firebase-AppCheck"],
+        allow_origins=origins,
+        allow_methods=CORS_METHODS,
+        allow_headers=CORS_HEADERS,
         expose_headers=["Retry-After"],
         max_age=600,
     )
+
+
+if settings.cors_origins:  # 브라우저가 직접 호출하는 웹 출처(bookok.kr 등)만 허용한다
+    add_cors(app, settings.cors_origins)
 app.include_router(recommendations_router)
 app.include_router(engagement_router)
 app.include_router(libraries_router)
