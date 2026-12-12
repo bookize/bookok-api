@@ -22,27 +22,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core import users as _users  # noqa: F401  users 테이블을 metadata에 등록(FK 대상)
 from app.core.db import Base, TextArray
 
-# 성인 앱 0001_init.sql과 같은 15개(코드, 이름). 마이그레이션 0004가 이 값으로 시드한다
-CATEGORIES: tuple[tuple[str, str], ...] = (
-    ("NOVEL", "소설"),
-    ("POEM_ESSAY", "시·에세이"),
-    ("HUMANITIES", "인문"),
-    ("SOCIETY", "사회·정치"),
-    ("ECON_BIZ", "경제·경영"),
-    ("SELF_DEV", "자기계발"),
-    ("SCIENCE", "과학"),
-    ("HISTORY", "역사"),
-    ("ART", "예술·대중문화"),
-    ("IT", "IT·컴퓨터"),
-    ("TRAVEL_HOBBY", "여행·취미·건강"),
-    ("RELIGION", "종교"),
-    ("COMICS", "만화"),
-    ("CHILD_YA", "어린이·청소년"),
-    ("ETC", "기타"),
-)
-
 
 class Category(Base):
+    """표준 카테고리의 DB 사본(외래키용). 코드표의 기준은 app/core/categories.py다."""
+
     __tablename__ = "categories"
 
     code: Mapped[str] = mapped_column(Text, primary_key=True)

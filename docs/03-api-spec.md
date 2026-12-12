@@ -32,10 +32,12 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 | 2 | `/api/kids/literacy/*` | 문해력 진단(지문·문항·채점·어휘 퀴즈) | 예 | 예정 #50 |
 | 2 | `/api/kids/posts`, `/api/kids/comments`, `/api/kids/reports` | 키즈 커뮤니티 | 예 | 예정 #50 |
 | 2 | `/api/kids/chat`, `/api/kids/reading-plan` | 키즈 AI 채팅·독서 플랜 | 예 | 예정 #50 |
-| 3 | `GET /api/categories` | 표준 카테고리 15개 | 아니요 | 예정 #56 |
-| 3 | `/api/books/search`, `GET /api/books/{isbn}`, `/api/books/bestsellers` | 도서 검색·상세·베스트셀러(예스24 프록시, 키즈 앱도 사용) | 아니요 | 예정 #56 |
-| 3 | `/api/reading-records`, `/api/reading-goals` | 성인 독서 기록·연간 목표, 직접 입력 도서 | 예 | 예정 #56 |
-| 3 | `/api/stats/*` | 통계(연·월·전체, 카테고리별, 평점 분포) | 예 | 예정 #56 |
+| 3 | `GET /api/categories` | 표준 카테고리 15개 | 아니요 | 구현됨 #56 |
+| 3 | `/api/books/search`, `GET /api/books/{isbn}`, `/api/books/bestsellers` | 도서 검색·상세·베스트셀러(예스24 프록시, 키즈 앱도 사용) | 아니요 | 구현됨 #56 |
+| 3 | `GET·POST /api/reading-records`, `GET·PATCH·DELETE /api/reading-records/{id}` | 성인 독서 기록. 책은 `isbn13`(검색해서 고른 책) 또는 `bookId`(직접 입력 도서) 중 하나. 목록은 읽은 날짜 최신순 커서 방식(`limit` 기본 30·최대 50). ISBN 도서의 제목·표지는 응답을 만들 때 예스24에서 채우고, 조회에 실패한 책은 `book.title` 등이 `null`(기록은 그대로). 같은 책·같은 날은 409 `duplicate_record`, 예스24에 없는 ISBN은 404 `book_not_found`, 남의 기록은 404 `not_found`. 등록은 회원당 분당 30회 | 예 | 구현됨 #56 |
+| 3 | `POST /api/manual-books` | 직접 입력 도서 등록(제목 필수 1~300자, 저자·카테고리 선택, 쪽수·표지는 받지 않음). 응답의 `id`를 기록 등록의 `bookId`로 쓴다. 만든 회원만 볼 수 있고 탈퇴하면 함께 지워진다. 회원당 분당 30회 | 예 | 구현됨 #56 |
+| 3 | `GET /api/manual-books`, 직접 입력 도서 수정·삭제, `/api/reading-goals` | 내 직접 입력 도서 목록, 도서 수정·삭제, 연간 목표 | 예 | 예정 #56 (현재 앱 화면이 쓰지 않아 나중에 진행) |
+| 3 | `GET /api/stats` | 내 독서 통계. 쿼리 `period`(`all` 기본·`year`·`month`), `year`, `month`. 읽은 책 수, 평균 평점, 기간별 막대(전체=연도, 연=월, 월=일), 카테고리별(기록의 직접 지정 우선)·평점별 분포, 기록이 있는 연도 목록. `period`의 값 없는 `year`·`month`는 생략. 잘못된 기간은 400 `invalid_input`(`field`: `period`·`year`·`month`). 옛 앱의 읽은 쪽수(`totalPages`)는 쪽수를 저장하지 않는 설계라 뺐다. DB만 읽고 예스24를 부르지 않는다 | 예 | 구현됨 #56 |
 | 3 | `/api/librarian/*` | AI 사서 채팅(사용자당 하루 30회) | 예 | 예정 #56 |
 
 - 경로 이름은 구현 이슈에서 확정한다. 키즈 데이터는 `/api/kids/*`에만 두고, 성인 앱 전용 접두어는 두지 않는다.

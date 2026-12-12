@@ -1,0 +1,48 @@
+"""독서 통계(/api/stats). 로그인이 필요하다. 성인 경로라 App Check는 요구하지 않는다.
+
+통계는 DB의 내 기록만 읽는다. 예스24를 부르지 않으므로 외부 장애와 무관하다. 옛 앱의 "읽은 쪽수"는
+쪽수를 저장하지 않는 설계라 응답에서 뺐다(#56 결정).
+"""
+
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Query
+from pydantic import ValidationError
+
+from app.core.auth import CurrentUser
+from app.core.errors import ErrorResponse, InvalidField, InvalidInputError
+
+from . import service
+from .schemas import StatsResponse
+
+router = APIRouter(prefix="/api/stats", tags=["stats"])
+
+_RESPONSES: dict[int | str, dict[str, Any]] = {
+    400: {
+        "model": InvalidInputError,
+        "description": "기간이 올바르지 않음(field: period·year·month)",
+    },
+    401: {"model": ErrorResponse, "description": "로그인 토큰이 없거나 잘못됨"},
+    403: {"model": ErrorResponse, "description": "탈퇴 유예 중(account_deleted)"},
+}
+
+
+@router.get("", response_model=StatsResponse, responses=_RESPONSES, summary="내 독서 통계")
+async def get_stats(
+    user: CurrentUser,
+    period: Annotated[
+        Literal["all", "year", "month"],
+        Query(description="`all` 전체(연도별), `year` 한 해(월별), `month` 한 달(일별)"),
+    ] = "all",
+    year: Annotated[int | None, Query(description="`year`·`month`일 때 필수(1900~2100)")] = None,
+    month: Annotated[int | None, Query(description="`month`일 때 필수(1~12)")] = None,
+) -> StatsResponse:
+    """기간별 읽은 책 수, 평균 평점, 카테고리별·평점별 분포와 기록이 있는 연도 목록."""
+    try:
+        parsed = service.parse_period(period, year, month)
+    except ValidationError as exc:
+        loc = exc.errors()[0]["loc"] if exc.errors() else ()
+        raise InvalidField(
+            next((str(p) for p in reversed(loc) if isinstance(p, str)), "period")
+        ) from None
+    return await service.get_stats(user.id, parsed)
