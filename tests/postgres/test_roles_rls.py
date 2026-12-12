@@ -146,10 +146,9 @@ def test_manual_books_visible_only_to_owner(members):
     a, b = members
     rows = app_exec("SELECT id FROM books WHERE isbn13 IS NULL", "api_core", a)
     assert [r.id for r in rows] == [a]
-    assert (
-        app_exec("SELECT count(*) AS n FROM books WHERE isbn13 IS NOT NULL", "api_core", a)[0].n
-        == 1
-    )
+    # ISBN 도서는 모두에게 보인다. DB를 세션 동안 함께 쓰므로 전체 개수 대신 픽스처의 ISBN으로 본다
+    isbn_books = "SELECT count(*) AS n FROM books WHERE isbn13 = '9791100000001'"
+    assert app_exec(isbn_books, "api_core", a)[0].n == 1
     assert_denied("INSERT INTO books (title, created_by) VALUES ('x', :b)", "api_core", a, b=b)
 
 
