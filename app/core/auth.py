@@ -24,7 +24,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.core import db
 from app.core.config import settings
 from app.core.errors import AccountDeleted, Unauthorized, UpstreamUnavailable
-from app.core.users import TokenIdentity, find_or_create_user
+from app.core.users import AccountDeletionTask, TokenIdentity, find_or_create_user
 
 FIREBASE_JWKS_URL = (
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
@@ -223,6 +223,10 @@ async def get_user_including_deleted(
         raise Unauthorized
     identity = await verify_token(credentials.credentials)
     async with db.transaction() as session:
+        # 삭제 작업이 회원 행을 지웠지만 외부 계정 삭제가 아직 남은 계정이다.
+        # 회원을 새로 만들지 않는다
+        if await session.get(AccountDeletionTask, (identity.kind, identity.subject)) is not None:
+            raise AccountDeleted
         user = await find_or_create_user(session, identity)
         return AuthUser(
             id=user.id,

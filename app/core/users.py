@@ -4,11 +4,11 @@
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Text, Uuid, func, select
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Integer, Text, Uuid, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -16,6 +16,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.db import Base, JsonB
 
 TokenKind = Literal["firebase", "supabase"]
+DeletionTarget = Literal["firebase", "supabase"]
+
+# 탈퇴 요청 뒤 복구할 수 있는 기간. 지나면 삭제 작업(jobs/delete_accounts.py)이 회원 행을 지운다
+DELETION_GRACE = timedelta(days=7)
+# 외부 계정 삭제를 끝낸 뒤 목록에 남겨 두는 기간. Firebase ID 토큰·Supabase 액세스 토큰의 수명
+# (1시간)보다 넉넉히 길어야 한다
+DELETION_TASK_KEEP = timedelta(days=1)
 
 
 class User(Base):
@@ -41,6 +48,47 @@ class User(Base):
     )
     # 탈퇴 요청 시각. 7일 뒤 삭제 작업이 행을 지운다(연쇄 삭제)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AccountDeletionTask(Base):
+    """회원 행을 지운 뒤 남은 외부 계정 삭제(docs/09-shared-backend.md 6장).
+
+    삭제 작업이 회원 행 삭제와 같은 트랜잭션에서 넣는다. 외부 삭제에 실패하면 다음 실행에서 다시
+    시도한다. 성공하면 바로 지우지 않고 `completed_at`만 기록했다가 `DELETION_TASK_KEEP`이 지나면
+    지운다. 외부 계정을 지워도 이미 발급된 토큰은 만료(최대 1시간)까지 유효해서, 그동안 그 토큰으로
+    회원이 새로 생기지 않게 하기 위해서다. 행이 있는 동안 그 계정의 토큰은 403 `account_deleted`.
+    - firebase: subject는 Firebase uid
+    - supabase: subject는 Supabase auth.users.id(이관 회원, #52 전)
+    """
+
+    __tablename__ = "account_deletion_tasks"
+    __table_args__ = (CheckConstraint("target IN ('firebase', 'supabase')", name="target"),)
+
+    target: Mapped[str] = mapped_column(Text, primary_key=True)
+    subject: Mapped[str] = mapped_column(Text, primary_key=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # 오류 종류만(응답 본문·회원 id는 넣지 않는다)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+def deletion_targets(user_id: UUID, firebase_uid: str | None) -> list[tuple[DeletionTarget, str]]:
+    """이 회원을 지울 때 함께 지울 외부 계정.
+
+    - Firebase 계정이 있으면 Firebase
+    - Supabase에도 계정이 있는 회원(firebase_uid가 없거나 Supabase id 그대로인 이관 회원)이면
+      Supabase. 새로 가입한 Firebase 회원은 Supabase에 계정이 없다
+    """
+    targets: list[tuple[DeletionTarget, str]] = []
+    if firebase_uid is not None:
+        targets.append(("firebase", firebase_uid))
+    if firebase_uid is None or canonical_uuid(firebase_uid) == user_id:
+        targets.append(("supabase", str(user_id)))
+    return targets
 
 
 @dataclass(frozen=True)

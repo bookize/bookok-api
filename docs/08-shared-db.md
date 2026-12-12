@@ -285,7 +285,7 @@ erDiagram
   - 외래 키 검사는 RLS를 거치지 않으므로 `books_read` 같은 읽기 정책만으로는 막을 수 없다. 도서를 참조하는 테이블(`reading_records`, `book_scraps`, `kids.read_books`, `kids.reviews`)의 INSERT·UPDATE 정책에 `WITH CHECK (book_id IS NULL OR EXISTS (SELECT 1 FROM books b WHERE b.id = book_id AND (b.created_by IS NULL OR b.created_by = user_id)))`를 건다. `book_id`가 없는 기록(키즈 직접 입력 챌린지)은 통과한다. API도 같은 검사를 해서 위반을 400으로 돌려준다.
 - `books.id`를 참조하는 외래 키(`reading_records`, `book_scraps`, `kids.read_books`, `kids.reviews`)는 `ON DELETE NO ACTION`이다. `RESTRICT`와 달리 검사가 문장 끝에 이뤄져, 탈퇴 삭제 한 번에 회원의 기록과 직접 입력 도서가 함께 지워져도 오류가 나지 않는다. 다른 회원이 참조하는 도서를 지우려 하면(규칙 위반) 삭제가 실패해 기록 유실을 막는다.
 - `literacy_item_responses.assessment_id`는 `ON DELETE SET NULL`이라 문항 정답률 통계는 익명으로 남는다. 추천 테이블에는 회원 식별자가 없어 탈퇴와 관계없다.
-- 탈퇴 요청 시각을 `users.deleted_at`에 쓰고, 그동안 API는 로그인을 막는다. 매일 도는 삭제 작업이 7일 지난 회원을 **한 명씩 따로 트랜잭션으로** 지운 뒤 Firebase 계정 삭제와 Apple 토큰 해지를 한다. 한 회원의 삭제가 실패해도(예: 위 도서 규칙 위반) 다른 회원의 삭제는 진행되고, 실패한 회원은 재시도 목록에 넣고 알림을 보낸다. 외부 호출이 실패하면 `firebase_uid`만 남긴 재시도 목록에 넣는다(#48에서 구현).
+- 탈퇴 요청 시각을 `users.deleted_at`에 쓰고, 그동안 API는 로그인을 막는다. 매일 도는 삭제 작업이 7일 지난 회원을 **한 명씩 따로 트랜잭션으로** 지운 뒤 Firebase 계정을 지운다(Apple 토큰은 탈퇴 요청 때 이미 해지했다). 한 회원의 삭제가 실패해도(예: 위 도서 규칙 위반) 다른 회원의 삭제는 진행되고, 실패한 회원은 다음 날 다시 시도하며 작업이 실패로 끝나 알림이 된다. 외부 계정 삭제는 회원 행 삭제와 같은 트랜잭션에서 목록(`account_deletion_tasks`, 대상과 계정 id만)에 넣고, 성공하면 하루 뒤(이미 발급된 토큰이 만료된 뒤) 뺀다(#48, `jobs/delete_accounts.py`).
 - 자녀 삭제(탈퇴 없이)는 `kids.children` 행 삭제로 끝난다.
 
 ## 3. 키즈 데이터 접근 분리
@@ -315,7 +315,7 @@ erDiagram
 
      키즈 라우터에 이 표에 없는 `public` 작업이 필요해지면 `api_core`로 역할을 바꾸지 말고 이 표를 고친다.
    - Cloud Run이 접속하는 로그인 역할은 두 역할의 멤버지만 **자기 권한은 없다**. 요청 트랜잭션 시작 때 키즈 라우터는 `SET LOCAL ROLE api_kids`, 나머지는 `SET LOCAL ROLE api_core`를 건다. 역할을 거는 것을 잊으면 권한 오류로 끝난다(닫힌 쪽으로 실패).
-   - 마이그레이션 역할과 삭제 작업 역할은 따로 둔다.
+   - 마이그레이션 역할(테이블 주인)은 따로 둔다. 탈퇴 삭제 작업은 같은 로그인으로 `SET LOCAL ROLE api_purge`를 건다(`users` 조회·삭제와 외부 삭제 목록 `account_deletion_tasks` 관리만, 회원 데이터는 읽지 못함). 연관 데이터의 연쇄 삭제는 외래 키가 테이블 주인 권한으로 하므로 `api_purge`에 따로 주지 않는다.
 3. **RLS(B)**: 도서 참조 테이블의 INSERT·UPDATE에는 2장 "탈퇴와 삭제"의 직접 입력 도서 소유 검사(`WITH CHECK`)도 건다. 회원 데이터 테이블(`kids.children`, `kids.read_books`, `kids.reading_goals`, `kids.literacy_assessments`, `reading_records` 등)에 `user_id`(또는 `parent_id`) `= current_setting('app.user_id')` 정책을 건다. 성인 `0001_init.sql`의 `(SELECT current_setting(...))` 방식을 따른다. 지문·문항 같은 콘텐츠 테이블은 회원 데이터가 아니라 RLS 대신 역할 권한으로만 막는다.
 
 ### 앱 구분
