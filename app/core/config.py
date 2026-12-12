@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,6 +26,16 @@ class Settings(BaseSettings):
     # 운영 DB에 역할과 권한 없는 로그인 사용자를 준비한 뒤에만 켠다.
     # 그전에 켜면 모든 쿼리가 실패한다
     db_role_switch: bool = False
+    # 앱 구분(App Check, docs/09-shared-backend.md 4장). 프로젝트 번호는 iss·aud 검증용
+    firebase_project_number: str | None = None
+    # Firebase 앱 ID → 앱 종류. 예: {"1:899...:ios:abc": "kids", "1:899...:web:def": "web"}
+    app_check_app_ids: dict[str, Literal["kids", "adult", "web"]] = {}
+    # /api/kids/*의 App Check: off(검사 안 함), log(검증해 결과만 기록), enforce(키즈 앱·웹만 통과)
+    app_check_mode_kids: Literal["off", "log", "enforce"] = "off"
+    # 전환기(#52 전) 키즈 데이터가 있는 Supabase Postgres. 꺼져 있으면 /api/kids/*는 503이고
+    # Supabase에 연결하지 않는다(운영 중인 키즈 앱에 영향 없음)
+    kids_supabase_enabled: bool = False
+    supabase_database_url: str | None = None  # Supavisor 세션 모드 접속(Secret Manager)
 
 
 settings = Settings()

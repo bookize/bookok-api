@@ -131,7 +131,7 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 
 | 단계 | 언제 | 하는 일 | 키즈 앱 영향 |
 |---|---|---|---|
-| 0. 서버 준비 | #48 | `X-Firebase-AppCheck` 헤더를 `firebase-admin`으로 검증하고, 앱 ID를 키즈·성인·웹에 대응한다(설정값). 모드 `APP_CHECK_MODE_KIDS` = `off`·`log`·`enforce`, 운영 기본값 `off`. 테스트로 세 모드를 확인한다 | 없음 |
+| 0. 서버 준비 | #48 | `X-Firebase-AppCheck` 헤더를 App Check 공개키(JWKS)로 검증하고(PyJWT, `app/core/app_check.py`), 앱 ID를 키즈·성인·웹에 대응한다(`FIREBASE_PROJECT_NUMBER`, `APP_CHECK_APP_IDS`). 모드 `APP_CHECK_MODE_KIDS` = `off`·`log`·`enforce`, 운영 기본값 `off`. 테스트로 세 모드를 확인한다 | 없음 |
 | 1. 앱에 붙이기 | #50, #53 | Firebase 콘솔에 앱 등록, 키즈 앱(App Attest, Play Integrity)과 웹(reCAPTCHA Enterprise)이 `/api/kids/*` 호출에 헤더를 보낸다. 시뮬레이터·로컬은 디버그 토큰 | 새 버전부터 헤더를 보낸다 |
 | 2. 관찰 | 새 버전 배포 후 | `log`: `/api/kids/*` 요청 중 유효한 키즈 토큰 비율만 센다(회원 id는 남기지 않음). 헤더가 없어도 통과 | 없음 |
 | 3. 강제 | 강제 업데이트 기준 버전이 퍼진 뒤 | `enforce`: 키즈 앱·웹 앱 ID만 통과. 성인 앱 ID는 403 `app_not_allowed`, 토큰이 없거나 잘못되면 401 `app_check_required` | 옛 버전은 막힌다(그래서 강제 업데이트 뒤에 켠다) |
@@ -143,12 +143,14 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 
 키즈 데이터는 #52까지 Supabase에 있다. 운영 중인 키즈 앱에 영향을 주지 않는 것이 우선이다.
 
-- **연결**: Supabase Postgres에 두 번째 엔진으로 붙는다. 주소는 Secret Manager(`SUPABASE_DATABASE_URL`). Supavisor 풀러를 거치고 `pool_size=2`, `max_overflow=0`, 짧은 `statement_timeout`으로 앱의 연결 한도를 빼앗지 않는다.
-- **권한**: 트랜잭션마다 `SET LOCAL ROLE authenticated`와 `request.jwt.claims`(`sub`)를 건다. 지금 앱이 쓰는 RLS가 그대로 적용된다. RLS에만 기대지 않고 쿼리에도 회원 조건을 넣는다(3장).
+- **연결**: Supabase Postgres에 두 번째 엔진으로 붙는다. 주소는 Secret Manager(`SUPABASE_DATABASE_URL`). Supavisor 풀러의 **세션 모드**(포트 5432)를 거친다. 트랜잭션 모드(6543)는 `SET LOCAL`과 준비된 문장이 섞여 쓰지 않는다. `pool_size=2`, `max_overflow=0`, `pool_timeout=5`, 트랜잭션마다 `statement_timeout=5s`로 앱의 연결 한도를 빼앗지 않는다(`app/features/kids/supabase.py`).
+- **로그인 계정**: Supabase가 만든 `postgres` 사용자를 쓴다. 이미 `authenticated` 역할의 멤버라 Supabase 쪽에 역할·권한을 새로 만들 필요가 없다.
+- **권한**: 트랜잭션마다 `SET LOCAL ROLE authenticated`와 `request.jwt.claims`(`sub`, `role`)·`request.jwt.claim.sub`를 건다. `auth.uid()`의 옛 정의와 새 정의 모두 회원 id를 읽는다. 지금 앱이 쓰는 RLS가 그대로 적용된다. RLS에만 기대지 않고 쿼리에도 회원 조건을 넣는다(3장).
 - **바꾸지 않는 것**: Supabase의 스키마, RLS, 역할, Edge Functions, 인증 설정.
-- **기본으로 꺼 둔다**: `KIDS_SUPABASE_ENABLED` 기본값 off. 키즈 앱은 #50 전까지 새 API를 부르지 않으므로 앱의 트래픽은 지금 경로 그대로다.
-- **확인**: 실서버 읽기·쓰기 확인은 팀 테스트 계정과 그 계정의 테스트 자녀로만 한다.
-- **#48의 키즈 API**: `GET /api/kids/children`, `PATCH /api/kids/children/{childId}`(이름·별명). 자녀 추가는 법정대리인 동의 흐름이 정해진 뒤(#36, #50).
+- **기본으로 꺼 둔다**: `KIDS_SUPABASE_ENABLED` 기본값 off. 꺼져 있으면 `/api/kids/*`는 Supabase에 연결하지 않고 503 `upstream_unavailable`(`supabase`)을 돌려준다. 키즈 앱은 #50 전까지 새 API를 부르지 않으므로 앱의 트래픽은 지금 경로 그대로다.
+- **확인**: 실서버 읽기·쓰기 확인은 팀 테스트 계정과 그 계정의 테스트 자녀로만 한다. 순서: `SUPABASE_DATABASE_URL` 등록 → `KIDS_SUPABASE_ENABLED=true` → 테스트 계정 토큰으로 `GET /api/kids/children` → 테스트 자녀 별명 `PATCH` 후 키즈 앱에서 바뀐 값 확인 → 되돌린다. 문제가 있으면 `false`로 되돌린다(배포 없이 설정값만).
+- **테스트**: `tests/postgres/test_kids_supabase.py`가 Supabase와 같은 `authenticated` 역할·`auth.uid()`·RLS를 만들어 남의 자녀를 읽거나 바꾸지 못함을 확인한다.
+- **#48의 키즈 API**: `GET /api/kids/children`, `PATCH /api/kids/children/{childId}`(이름·별명, 앞뒤 공백 제거 후 1~30자, 하나 이상). 남의 자녀는 404 `not_found`. 자녀 추가는 법정대리인 동의 흐름이 정해진 뒤(#36, #50).
 - **#52 이후**: 같은 라우터의 연결만 Cloud SQL `kids` 스키마와 `api_kids` 역할로 바꾼다.
 
 ## 6. 탈퇴
@@ -183,7 +185,7 @@ GCP 권한이 필요한 작업이다. 코드 PR과 함께 체크리스트로 진
 
 - Cloud SQL 사용자 분리: 마이그레이션 역할(테이블 주인), 앱 로그인 역할(자기 권한 없이 `api_core`·`api_kids` 멤버), 삭제 작업 역할
 - Secret Manager: `SUPABASE_DATABASE_URL`, Supabase JWT 비밀키(HS256, `SUPABASE_JWT_SECRET`), Firebase 서비스 계정(또는 Cloud Run 서비스 계정에 Firebase 권한), Apple 로그인 키(`.p8`)
-- 설정값: `FIREBASE_PROJECT_ID`(`bookok-491905`), `SUPABASE_URL`, `SUPABASE_JWT_SECRET`(Secret Manager)은 PR 2, `DB_ROLE_SWITCH`는 PR 3에서 추가. `KIDS_SUPABASE_ENABLED`, `APP_CHECK_MODE_KIDS`, `APP_CHECK_APP_IDS`는 예정
+- 설정값: `FIREBASE_PROJECT_ID`(`bookok-491905`), `SUPABASE_URL`, `SUPABASE_JWT_SECRET`(Secret Manager)은 PR 2, `DB_ROLE_SWITCH`는 PR 3, `KIDS_SUPABASE_ENABLED`, `SUPABASE_DATABASE_URL`(Secret Manager), `APP_CHECK_MODE_KIDS`, `FIREBASE_PROJECT_NUMBER`, `APP_CHECK_APP_IDS`는 PR 4에서 추가. 모두 꺼진 기본값이라 넣지 않아도 지금 동작 그대로다
 
 ### DB 역할 전환 켜는 순서
 
