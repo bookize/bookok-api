@@ -119,8 +119,9 @@ def test_category_override() -> None:
     assert fields(exc) == {"categoryOverride"}
 
 
-@pytest.mark.parametrize("isbn", ["123", "97911416913700", "979114169137X", "", None])
+@pytest.mark.parametrize("isbn", ["123", "97911416913700", "979114169137X", ""])
 def test_isbn13_format(isbn) -> None:
+    # isbn13이 null인 경우는 "책 지정" 규칙(아래 test_exactly_one_of_isbn_and_book_id)이 다룬다
     with pytest.raises(ValidationError) as exc:
         create(isbn13=isbn)
     assert fields(exc) == {"isbn13"}
@@ -244,3 +245,35 @@ def test_cursor_round_trip() -> None:
 def test_cursor_rejects_garbage(bad) -> None:
     with pytest.raises(InvalidCursor):
         decode_cursor(bad)
+
+
+# ---- 책 지정(isbn13 또는 bookId 중 하나) ----
+
+BOOK_ID = "6f1c2a3e-8b4d-4e5f-9a7b-1c2d3e4f5a6b"
+
+
+def test_book_is_given_by_isbn_or_book_id() -> None:
+    assert create().book_id is None
+    by_id = CreateRecordRequest.model_validate(
+        {"bookId": BOOK_ID, "readDate": "2026-12-01", "rating": 4}
+    )
+    assert by_id.isbn13 is None
+    assert by_id.book_id == UUID(BOOK_ID)
+
+
+@pytest.mark.parametrize(
+    "book",
+    [{}, {"isbn13": ISBN, "bookId": BOOK_ID}, {"isbn13": None, "bookId": None}],
+    ids=["neither", "both", "both-null"],
+)
+def test_exactly_one_of_isbn_and_book_id(book) -> None:
+    with pytest.raises(ValidationError):
+        CreateRecordRequest.model_validate({"readDate": "2026-12-01", "rating": 4, **book})
+
+
+def test_malformed_book_id_is_rejected() -> None:
+    with pytest.raises(ValidationError) as exc:
+        CreateRecordRequest.model_validate(
+            {"bookId": "not-a-uuid", "readDate": "2026-12-01", "rating": 4}
+        )
+    assert fields(exc) == {"bookId"}

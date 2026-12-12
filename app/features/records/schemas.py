@@ -7,6 +7,7 @@
 
 from datetime import date
 from typing import Annotated, Any
+from uuid import UUID
 
 from pydantic import (
     AfterValidator,
@@ -133,15 +134,26 @@ ManualCategory = Annotated[
 
 
 class CreateRecordRequest(CamelModel):
-    """POST 본문. 책은 ISBN-13으로 지정한다."""
+    """POST 본문. 책은 `isbn13`(검색해서 고른 책) 또는 `bookId`(직접 입력한 책) 중 하나로 지정한다.
 
-    isbn13: Isbn13
+    둘 다 보내거나 둘 다 빠지면 400이다(#56 결정). `bookId`는 직접 입력 도서 등록 응답의 id이고,
+    다른 회원이 만든 직접 입력 도서나 없는 id는 400이다.
+    """
+
+    isbn13: Isbn13 | None = None
+    book_id: UUID | None = Field(default=None, description="직접 입력 도서의 id")
     read_date: ReadDate
     rating: Rating
     review: Review = None
     category_override: CategoryCode | None = Field(
         default=None, description="이 기록의 카테고리를 책 기본값 대신 직접 지정"
     )
+
+    @model_validator(mode="after")
+    def _exactly_one_book(self) -> "CreateRecordRequest":
+        if (self.isbn13 is None) == (self.book_id is None):
+            raise ValueError("isbn13 또는 bookId 중 하나만 보내야 합니다.")
+        return self
 
 
 class CreateManualBookRequest(CamelModel):
