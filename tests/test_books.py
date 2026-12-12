@@ -9,7 +9,8 @@ import pytest
 from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 
-from app.core.books import CATEGORIES, Book, BookScrap, Category
+from app.core.books import Book, BookScrap, Category
+from app.core.categories import CATEGORIES
 from app.core.users import User
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,9 +26,10 @@ def _migration(name: str):
 
 
 def test_migration_seeds_same_categories_as_code():
-    assert _migration("0004_common_tables.py").CATEGORIES == CATEGORIES
-    assert len(CATEGORIES) == 15
-    assert CATEGORIES[-1] == ("ETC", "기타")  # category_code 기본값
+    seeded = _migration("0004_common_tables.py").CATEGORIES
+    assert seeded == tuple((c.code, c.name) for c in CATEGORIES)
+    assert len(seeded) == 15
+    assert seeded[-1] == ("ETC", "기타")  # category_code 기본값
 
 
 def test_book_columns_hold_no_external_book_info():
