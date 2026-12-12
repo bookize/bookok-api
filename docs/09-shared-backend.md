@@ -169,13 +169,15 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 ## 7. 로그인 사용자 호출 제한
 
 ```python
-# app/core/ratelimit.py (예정)
+# app/core/ratelimit.py
 def user_rate_limit(name: str, max_calls: int, period: float) -> Callable[..., Awaitable[None]]
 
 @router.post("/api/librarian/messages", dependencies=[Depends(user_rate_limit("librarian", 30, 86400))])
 ```
 
-- 회원 id 기준으로 센다. 한도를 넘으면 429 `rate_limited`(`reason`은 `daily` 또는 `minute`)와 `Retry-After`.
+- 회원 id 기준으로 센다. 한도를 넘으면 429 `rate_limited`(`reason`은 `daily` 또는 `minute`)와 `Retry-After`. 한도를 넘은 요청은 세지 않는다.
+- `period`가 하루(86400초)면 한국 시간 자정에 초기화하고 `reason`은 `daily`(비로그인 추천과 같은 기준). 그보다 짧으면(1분, 10분) 슬라이딩 윈도우이고 `reason`은 `minute`(잠시 후 다시).
+- 같은 `name`은 한 카운터를 나눠 쓴다. 로그인 확인은 `CurrentUser`와 같은 의존성이라 요청마다 한 번만 한다(탈퇴 유예 중이면 403이 먼저).
 - 값(PM 기준서 §4-4): AI 사서 하루 30회, 문해력 진단 10분에 시작 20회·제출 10회·확인 120회.
 - 지금은 프로세스 메모리에서 센다(인스턴스 1개). 여러 인스턴스에서 함께 세는 것은 #54.
 

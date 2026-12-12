@@ -191,7 +191,7 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 | HTTP | 경우 | 본문 |
 | --- | --- | --- |
 | 400 | 입력 검증 실패 | `{"error": "invalid_input", "field": "kdc"}` |
-| 429 | 요청 제한 초과 | `{"error": "rate_limited"}`, 추천은 `{"error": "rate_limited", "reason": "daily"}` |
+| 429 | 요청 제한 초과(`Retry-After` 헤더) | `{"error": "rate_limited"}`, 추천과 로그인 회원 제한은 `{"error": "rate_limited", "reason": "daily"}`(`daily`·`minute`, 추천은 `global`도) |
 | 503 | 외부 API 장애로 결과를 만들 수 없음 | `{"error": "upstream_unavailable"}` |
 | 404 | 피드백·클릭 대상 추천·도서가 없음, 회원 데이터가 없거나 본인 것이 아님 | `{"error": "not_found"}` |
 | 409 | 같은 책에 피드백을 이미 보냄 | `{"error": "already_submitted"}` |
