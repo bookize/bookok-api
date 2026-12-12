@@ -285,7 +285,7 @@ erDiagram
   - 외래 키 검사는 RLS를 거치지 않으므로 `books_read` 같은 읽기 정책만으로는 막을 수 없다. 도서를 참조하는 테이블(`reading_records`, `book_scraps`, `kids.read_books`, `kids.reviews`)의 INSERT·UPDATE 정책에 `WITH CHECK (book_id IS NULL OR EXISTS (SELECT 1 FROM books b WHERE b.id = book_id AND (b.created_by IS NULL OR b.created_by = user_id)))`를 건다. `book_id`가 없는 기록(키즈 직접 입력 챌린지)은 통과한다. API도 같은 검사를 해서 위반을 400으로 돌려준다.
 - `books.id`를 참조하는 외래 키(`reading_records`, `book_scraps`, `kids.read_books`, `kids.reviews`)는 `ON DELETE NO ACTION`이다. `RESTRICT`와 달리 검사가 문장 끝에 이뤄져, 탈퇴 삭제 한 번에 회원의 기록과 직접 입력 도서가 함께 지워져도 오류가 나지 않는다. 다른 회원이 참조하는 도서를 지우려 하면(규칙 위반) 삭제가 실패해 기록 유실을 막는다.
 - `literacy_item_responses.assessment_id`는 `ON DELETE SET NULL`이라 문항 정답률 통계는 익명으로 남는다. 추천 테이블에는 회원 식별자가 없어 탈퇴와 관계없다.
-- 탈퇴 요청 시각을 `users.deleted_at`에 쓰고, 그동안 API는 로그인을 막는다. 매일 도는 삭제 작업이 7일 지난 회원을 **한 명씩 따로 트랜잭션으로** 지운 뒤 Firebase 계정을 지운다(Apple 토큰은 탈퇴 요청 때 이미 해지했다). 한 회원의 삭제가 실패해도(예: 위 도서 규칙 위반) 다른 회원의 삭제는 진행되고, 실패한 회원은 다음 날 다시 시도하며 작업이 실패로 끝나 알림이 된다. 외부 계정 삭제는 회원 행 삭제와 같은 트랜잭션에서 목록(`account_deletion_tasks`, 대상과 계정 id만)에 넣고 성공하면 뺀다(#48, `jobs/delete_accounts.py`).
+- 탈퇴 요청 시각을 `users.deleted_at`에 쓰고, 그동안 API는 로그인을 막는다. 매일 도는 삭제 작업이 7일 지난 회원을 **한 명씩 따로 트랜잭션으로** 지운 뒤 Firebase 계정을 지운다(Apple 토큰은 탈퇴 요청 때 이미 해지했다). 한 회원의 삭제가 실패해도(예: 위 도서 규칙 위반) 다른 회원의 삭제는 진행되고, 실패한 회원은 다음 날 다시 시도하며 작업이 실패로 끝나 알림이 된다. 외부 계정 삭제는 회원 행 삭제와 같은 트랜잭션에서 목록(`account_deletion_tasks`, 대상과 계정 id만)에 넣고, 성공하면 하루 뒤(이미 발급된 토큰이 만료된 뒤) 뺀다(#48, `jobs/delete_accounts.py`).
 - 자녀 삭제(탈퇴 없이)는 `kids.children` 행 삭제로 끝난다.
 
 ## 3. 키즈 데이터 접근 분리

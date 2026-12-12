@@ -20,6 +20,9 @@ DeletionTarget = Literal["firebase", "supabase"]
 
 # 탈퇴 요청 뒤 복구할 수 있는 기간. 지나면 삭제 작업(jobs/delete_accounts.py)이 회원 행을 지운다
 DELETION_GRACE = timedelta(days=7)
+# 외부 계정 삭제를 끝낸 뒤 목록에 남겨 두는 기간. Firebase ID 토큰·Supabase 액세스 토큰의 수명
+# (1시간)보다 넉넉히 길어야 한다
+DELETION_TASK_KEEP = timedelta(days=1)
 
 
 class User(Base):
@@ -50,9 +53,10 @@ class User(Base):
 class AccountDeletionTask(Base):
     """회원 행을 지운 뒤 남은 외부 계정 삭제(docs/09-shared-backend.md 6장).
 
-    삭제 작업이 회원 행 삭제와 같은 트랜잭션에서 넣고, 외부 삭제에 성공하면 지운다. 실패하면 남아
-    다음 실행에서 다시 시도한다. 행이 남아 있는 동안 그 계정의 토큰은 회원을 새로 만들지 않고
-    403 `account_deleted`를 받는다.
+    삭제 작업이 회원 행 삭제와 같은 트랜잭션에서 넣는다. 외부 삭제에 실패하면 다음 실행에서 다시
+    시도한다. 성공하면 바로 지우지 않고 `completed_at`만 기록했다가 `DELETION_TASK_KEEP`이 지나면
+    지운다. 외부 계정을 지워도 이미 발급된 토큰은 만료(최대 1시간)까지 유효해서, 그동안 그 토큰으로
+    회원이 새로 생기지 않게 하기 위해서다. 행이 있는 동안 그 계정의 토큰은 403 `account_deleted`.
     - firebase: subject는 Firebase uid
     - supabase: subject는 Supabase auth.users.id(이관 회원, #52 전)
     """
@@ -69,6 +73,7 @@ class AccountDeletionTask(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 def deletion_targets(user_id: UUID, firebase_uid: str | None) -> list[tuple[DeletionTarget, str]]:

@@ -135,8 +135,18 @@ def test_full_run_deletes_external_accounts_and_clears_tasks(memory_db, external
     assert result.ok
     assert sorted(external["firebase"]) == sorted([str(migrated), "uidNew"])
     assert external["supabase"] == [str(migrated)]
-    assert tasks(memory_db) == {}
     assert user_ids(memory_db) == set()
+    # 끝낸 삭제도 하루 동안은 남아 이미 발급된 토큰을 막는다
+    assert len(tasks(memory_db)) == 3
+    assert all(t.completed_at is not None for t in tasks(memory_db).values())
+
+    # 하루가 지나면 정리하고, 끝낸 삭제를 다시 부르지 않는다
+    later = run(job.run(NOW + timedelta(days=1, minutes=1)))
+    assert later == job.DeletionResult(
+        members=0, member_failures=0, external=0, external_failures=0
+    )
+    assert tasks(memory_db) == {}
+    assert len(external["firebase"]) == 2
 
 
 def test_failed_external_delete_stays_for_retry(memory_db, external, monkeypatch, caplog):
@@ -153,7 +163,8 @@ def test_failed_external_delete_stays_for_retry(memory_db, external, monkeypatch
     )
     assert not first.ok
     left = tasks(memory_db)
-    assert set(left) == {("firebase", "uidFail")}
+    assert {k for k, t in left.items() if t.completed_at is None} == {("firebase", "uidFail")}
+    assert left["firebase", "uidOk"].completed_at is not None
     assert left["firebase", "uidFail"].attempts == 1
     assert left["firebase", "uidFail"].last_error == "firebase: delete 500"
     # 로그에는 건수와 오류 종류만 남는다
@@ -161,12 +172,14 @@ def test_failed_external_delete_stays_for_retry(memory_db, external, monkeypatch
     assert "uidOk" not in caplog.text
     assert "external_failures=1" in caplog.text
 
-    # 다음 날 다시 시도해 성공하면 목록에서 빠진다
+    # 다음 날 다시 시도해 성공하면 완료로 바뀌고, 그 하루 뒤 목록에서 빠진다
     external["failing"].clear()
     second = run(job.run(NOW + timedelta(days=1)))
     assert second == job.DeletionResult(
         members=0, member_failures=0, external=1, external_failures=0
     )
+    assert all(t.completed_at is not None for t in tasks(memory_db).values())
+    run(job.run(NOW + timedelta(days=2, minutes=1)))
     assert tasks(memory_db) == {}
 
 
@@ -226,6 +239,32 @@ class TestPendingDeletionBlocksLogin:
         sub = str(uuid4())
         self._pending(memory_db, "supabase", sub)
         resp = client.get("/api/me", headers={"Authorization": f"Bearer {supabase_token(sub)}"})
+        assert resp.status_code == 403
+        assert user_ids(memory_db) == set()
+
+    def test_old_token_right_after_external_delete(self, memory_db, external, monkeypatch):
+        """외부 계정을 지운 직후에도 그 전에 받은 토큰(최대 1시간 유효)으로 회원이 생기지 않는다."""
+        monkeypatch.setattr(db, "get_engine", lambda: _SpyEngine())
+        token = firebase_token("uidJustDeleted")
+        assert (
+            client.get("/api/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+        )
+
+        async def mark_deleted():
+            async with memory_db() as session, session.begin():
+                user = await session.scalar(
+                    select(User).where(User.firebase_uid == "uidJustDeleted")
+                )
+                assert user is not None
+                user.deleted_at = NOW - timedelta(days=8)
+
+        run(mark_deleted())
+        result = run(job.run(NOW))
+        assert result.members == 1
+        assert result.external == 1
+        assert external["firebase"] == ["uidJustDeleted"]
+
+        resp = client.get("/api/me", headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 403
         assert user_ids(memory_db) == set()
 

@@ -4,8 +4,10 @@
    회원 행을 지우고(연관 데이터는 외래 키 연쇄 삭제) 남은 외부 계정 삭제를 할 일 목록
    (`account_deletion_tasks`)에 넣는다. 한 회원이 실패해도 다른 회원은 계속 지운다.
 2. 할 일 목록 전체(전날 실패한 것 포함)를 처리한다. Firebase 계정과, 이관 회원이면 Supabase
-   계정을 지운다. 성공하면 목록에서 빼고, 실패하면 시도 횟수와 오류 종류를 남겨 다음 실행에서
-   다시 시도한다. 작업이 중간에 멈춰도 목록이 남아 외부 계정 삭제가 빠지지 않는다.
+   계정을 지운다. 성공하면 완료 시각을 남기고, 실패하면 시도 횟수와 오류 종류를 남겨 다음
+   실행에서 다시 시도한다. 작업이 중간에 멈춰도 목록이 남아 외부 계정 삭제가 빠지지 않는다.
+3. 완료한 지 하루가 지난 행을 지운다. 그전까지는 이미 발급된 토큰(최대 1시간 유효)이 회원을
+   새로 만들지 못하게 인증 의존성이 이 행을 보고 403으로 막는다.
 
 하나라도 실패하면 종료 코드 1로 끝나 Cloud Run 작업 실패로 알린다. 로그에는 건수와 오류 종류만
 남기고 회원 id·uid는 남기지 않는다. DB 역할은 삭제 전용 `api_purge`(`DB_ROLE_SWITCH`가 켜졌을 때).
@@ -20,13 +22,20 @@ import logging
 import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import cast
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import CursorResult, delete, select
 
 from app.core import db
 from app.core.errors import UpstreamUnavailable
-from app.core.users import DELETION_GRACE, AccountDeletionTask, User, deletion_targets
+from app.core.users import (
+    DELETION_GRACE,
+    DELETION_TASK_KEEP,
+    AccountDeletionTask,
+    User,
+    deletion_targets,
+)
 from app.integrations.firebase import accounts as firebase_accounts
 from app.integrations.supabase import admin as supabase_admin
 
@@ -83,8 +92,11 @@ async def _delete_member(user_id: UUID, cutoff: datetime) -> bool:
         if row is None:
             return False
         for target, subject in deletion_targets(user_id, row.firebase_uid):
-            if await session.get(AccountDeletionTask, (target, subject)) is None:
+            task = await session.get(AccountDeletionTask, (target, subject))
+            if task is None:
                 session.add(AccountDeletionTask(target=target, subject=subject))
+            else:
+                task.completed_at = None  # 같은 계정이 다시 생겨 다시 지워야 한다
     return True
 
 
@@ -108,9 +120,9 @@ async def process_tasks(now: datetime) -> tuple[int, int]:
     """외부 계정 삭제 목록을 처리하고 (끝낸 수, 실패 수)를 돌려준다."""
     async with db.transaction(ROLE) as session:
         rows = await session.execute(
-            select(AccountDeletionTask.target, AccountDeletionTask.subject).order_by(
-                AccountDeletionTask.created_at
-            )
+            select(AccountDeletionTask.target, AccountDeletionTask.subject)
+            .where(AccountDeletionTask.completed_at.is_(None))
+            .order_by(AccountDeletionTask.created_at)
         )
         keys = [(target, subject) for target, subject in rows]
     done = failed = 0
@@ -124,13 +136,13 @@ async def process_tasks(now: datetime) -> tuple[int, int]:
             task = await session.get(AccountDeletionTask, (target, subject))
             if task is None:
                 continue
+            task.last_attempt_at = now
             if error is None:
-                await session.delete(task)
+                task.completed_at = now  # 토큰이 만료될 때까지 남겨 둔다(clear_completed_tasks)
                 done += 1
                 continue
             task.attempts += 1
             task.last_error = error
-            task.last_attempt_at = now
             failed += 1
             log.error(
                 "account deletion: %s delete failed attempts=%d error=%s",
@@ -141,12 +153,24 @@ async def process_tasks(now: datetime) -> tuple[int, int]:
     return done, failed
 
 
+async def clear_completed_tasks(now: datetime) -> int:
+    """완료한 지 `DELETION_TASK_KEEP`이 지난 행을 지우고 지운 수를 돌려준다."""
+    async with db.transaction(ROLE) as session:
+        result = await session.execute(
+            delete(AccountDeletionTask).where(
+                AccountDeletionTask.completed_at < now - DELETION_TASK_KEEP
+            )
+        )
+    return cast(CursorResult, result).rowcount
+
+
 async def run(now: datetime | None = None) -> DeletionResult:
     engine = db.get_engine()  # DATABASE_URL이 없으면 여기서 바로 실패한다
     now = now or datetime.now(UTC)
     try:
         members, member_failures = await delete_expired_members(now)
         external, external_failures = await process_tasks(now)
+        await clear_completed_tasks(now)
     finally:
         await engine.dispose()
     result = DeletionResult(members, member_failures, external, external_failures)
