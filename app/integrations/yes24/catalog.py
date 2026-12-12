@@ -16,6 +16,7 @@ from typing import Literal, NoReturn
 import httpx
 from pydantic import BaseModel
 
+from app.core.cache import TTLCache
 from app.core.errors import UpstreamUnavailable
 
 from . import client as _client
@@ -29,6 +30,8 @@ BESTSELLER_PATH = "/category/bestseller"
 NEWPRODUCT_PATH = "/category/newproduct"
 SEARCH_PAGE_SIZE = 10
 MAX_ATTEMPTS = 2
+DETAIL_TTL_SECONDS = 6 * 60 * 60
+DETAIL_CACHE_ENTRIES = 2000
 
 ListKind = Literal["bestseller", "new"]
 
@@ -73,6 +76,27 @@ async def lookup(isbn13: str) -> Yes24Book | None:
     params = {"searchType": "ISBN13", "query": isbn13, "detail": "Y"}
     items = _items(await _get_body(DETAIL_PATH, params))
     return items[0] if items else None
+
+
+# 프로세스 메모리에만 둔다(DB 저장 금지, 약관). 도서 상세와 독서 기록 목록이 함께 쓴다.
+_detail_cache: TTLCache[str, Yes24Book] = TTLCache(DETAIL_TTL_SECONDS, DETAIL_CACHE_ENTRIES)
+
+
+async def lookup_cached(isbn13: str) -> Yes24Book | None:
+    """`lookup`에 6시간 메모리 캐시를 씌운다. 없는 책과 장애는 캐시하지 않는다.
+
+    돌려준 객체는 캐시와 공유하므로 고치지 않는다.
+    """
+    if (hit := _detail_cache.get(isbn13)) is not None:
+        return hit
+    book = await lookup(isbn13)
+    if book is not None:
+        _detail_cache.set(isbn13, book)
+    return book
+
+
+def clear_cache() -> None:
+    _detail_cache.clear()
 
 
 async def list_ranking(kind: ListKind, category_id: str, page_size: int = 10) -> list[Yes24Book]:

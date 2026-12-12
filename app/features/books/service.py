@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.integrations.yes24 import catalog
 from app.integrations.yes24.catalog import Yes24Book
 from app.integrations.yes24.categories import map_category
+from app.integrations.yes24.display import clean_author, display_title
 
 from .schemas import (
     BookDetailItem,
@@ -22,41 +23,23 @@ from .schemas import (
 )
 
 SEARCH_TTL_SECONDS = 10 * 60
-DETAIL_TTL_SECONDS = 6 * 60 * 60
 HOME_TTL_SECONDS = 60 * 60
 HOME_PAGE_SIZE = 10
 
 _search_cache: TTLCache[tuple[str, int], BookSearchResponse] = TTLCache(SEARCH_TTL_SECONDS, 1000)
-_detail_cache: TTLCache[str, BookDetailItem] = TTLCache(DETAIL_TTL_SECONDS, 1000)
 _home_cache: TTLCache[ListKind, BookListResponse] = TTLCache(HOME_TTL_SECONDS, 4)
-
-_ROLE_SUFFIX = re.compile(r"\s+(원저|글그림|글|그림|저|지음|지은이|옮김|역)$")
-_PARENTHESES = re.compile(r"\(.*?\)")
-_UNKNOWN_AUTHOR = "저자 미상"
 
 
 def clear_caches() -> None:
     _search_cache.clear()
-    _detail_cache.clear()
     _home_cache.clear()
+    catalog.clear_cache()  # 도서 상세 캐시는 독서 기록과 함께 쓰므로 catalog가 가진다
 
 
 def isbn10_to_13(isbn10: str) -> str:
     core = "978" + isbn10[:9]
     total = sum(int(d) * (1 if i % 2 == 0 else 3) for i, d in enumerate(core))
     return core + str((10 - total % 10) % 10)
-
-
-def clean_author(author: str) -> str:
-    """'홍길동 지음 / 김철수 옮김' → '홍길동'. 키즈 서비스와 같은 규칙."""
-    if not author:
-        return _UNKNOWN_AUTHOR
-    first = _PARENTHESES.sub("", author.split("/")[0].split(",")[0]).strip()
-    previous = None
-    while previous != first:
-        previous = first
-        first = _ROLE_SUFFIX.sub("", first).strip()
-    return first or author
 
 
 def to_rating(star_score: float | None) -> float | None:
@@ -73,7 +56,7 @@ def _pub_date(value: str) -> str:
 def to_summary(book: Yes24Book) -> BookSummaryItem:
     return BookSummaryItem(
         isbn13=book.isbn13,
-        title=book.title.split(" - ")[0].strip() or book.title or "제목 없음",
+        title=display_title(book.title),
         author=clean_author(book.author),
         publisher=book.publisher,
         cover_url=book.cover,
@@ -111,14 +94,8 @@ async def search(q: str, page: int) -> BookSearchResponse:
 async def get_detail(isbn: str) -> BookDetailItem | None:
     """없는 책이면 None. isbn은 13자리거나 10자리(10자리는 13자리로 바꿔 조회)."""
     isbn13 = isbn10_to_13(isbn) if len(isbn) == 10 else isbn
-    if (hit := _detail_cache.get(isbn13)) is not None:
-        return hit
-    book = await catalog.lookup(isbn13)
-    if book is None:
-        return None
-    detail = to_detail(book)
-    _detail_cache.set(isbn13, detail)
-    return detail
+    book = await catalog.lookup_cached(isbn13)
+    return to_detail(book) if book is not None else None
 
 
 async def get_home(kind: ListKind) -> BookListResponse:
