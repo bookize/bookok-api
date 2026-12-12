@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     # 전환기(#53 전) 키즈 앱의 Supabase 토큰. URL은 https://<프로젝트>.supabase.co
     supabase_url: str | None = None
     supabase_jwt_secret: str | None = None  # HS256 서명 키(Secret Manager)
+    # 트랜잭션마다 DB 역할(api_core·api_kids)과 app.user_id를 건다(docs/09-shared-backend.md 3장).
+    # 운영 DB에 역할과 권한 없는 로그인 사용자를 준비한 뒤에만 켠다.
+    # 그전에 켜면 모든 쿼리가 실패한다
+    db_role_switch: bool = False
 
 
 settings = Settings()

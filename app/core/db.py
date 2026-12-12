@@ -7,9 +7,10 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from functools import lru_cache
-from typing import Any
+from typing import Any, Literal
+from uuid import UUID
 
-from sqlalchemy import JSON, MetaData, Text
+from sqlalchemy import JSON, MetaData, Text, event, text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
@@ -72,7 +73,16 @@ def normalize_database_url(url: str) -> str:
 def make_engine(url: str, **kwargs: Any) -> AsyncEngine:
     """hide_parameters=True인 비동기 엔진. Neon이 유휴 연결을 끊으므로 pool_pre_ping을 켠다."""
     kwargs.setdefault("pool_pre_ping", True)
-    return create_async_engine(url, hide_parameters=True, **kwargs)
+    engine = create_async_engine(url, hide_parameters=True, **kwargs)
+    if engine.dialect.name == "sqlite":
+        # 테스트용 SQLite에는 스키마가 없다. `kids` 스키마 테이블을 만들 수 있게 같은 이름의
+        # 메모리 DB를 붙인다(운영은 Postgres라 해당 없음).
+        event.listen(engine.sync_engine, "connect", _attach_sqlite_schemas)
+    return engine
+
+
+def _attach_sqlite_schemas(dbapi_conn: Any, _: Any) -> None:
+    dbapi_conn.execute("ATTACH DATABASE ':memory:' AS kids")
 
 
 @lru_cache(maxsize=1)
@@ -87,8 +97,29 @@ def get_sessionmaker() -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(get_engine(), expire_on_commit=False)
 
 
+DbRole = Literal["api_core", "api_kids"]
+_ROLES: tuple[DbRole, ...] = ("api_core", "api_kids")
+
+
 @asynccontextmanager
-async def transaction() -> AsyncGenerator[AsyncSession]:
-    """세션 하나를 한 트랜잭션으로 연다. 블록이 끝나면 커밋, 예외가 나면 롤백한다."""
+async def transaction(
+    role: DbRole = "api_core", user_id: UUID | None = None
+) -> AsyncGenerator[AsyncSession]:
+    """세션 하나를 한 트랜잭션으로 연다. 블록이 끝나면 커밋, 예외가 나면 롤백한다.
+
+    `DB_ROLE_SWITCH`가 켜져 있으면(Postgres만) 트랜잭션 시작 때 DB 역할과 RLS용 회원 id를 건다
+    (docs/09-shared-backend.md 3장). 둘 다 `LOCAL`이라 트랜잭션이 끝나면 풀린다.
+    - role: 성인·공통 기능은 api_core, 키즈 기능(/api/kids/*)만 api_kids
+    - user_id: 로그인 회원. RLS 정책이 `app.user_id`와 비교한다. 비로그인이면 None
+    꺼져 있으면 지금처럼 로그인 역할 그대로 쓴다(운영 DB에 역할이 준비되기 전).
+    """
+    if role not in _ROLES:  # SET ROLE은 바인딩 파라미터를 받지 않아 허용 목록으로만 넣는다
+        raise ValueError(f"unknown db role: {role}")
     async with get_sessionmaker()() as session, session.begin():
+        if settings.db_role_switch and session.get_bind().dialect.name == "postgresql":
+            await session.execute(text(f"SET LOCAL ROLE {role}"))
+            if user_id is not None:
+                await session.execute(
+                    text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user_id)}
+                )
         yield session
