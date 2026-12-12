@@ -110,8 +110,11 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 2. **RLS**: 요청 트랜잭션이 `set_config('app.user_id', <id>, true)`를 건다. 회원 데이터 테이블의 정책이 이 값과 비교한다(`08-shared-db.md` 3장). 비로그인 요청은 값이 비어 회원 데이터 행이 보이지 않는다.
 3. **DB 역할**: 트랜잭션마다 `SET LOCAL ROLE`. 성인·공통 경로는 `api_core`라 `kids` 스키마에 권한이 없다. 앱 로그인 역할은 자기 권한이 없어서 역할을 거는 것을 잊으면 권한 오류로 끝난다.
 
-- 역할과 `app.user_id`는 `app/core/db.py`의 트랜잭션 헬퍼가 건다. 기능 코드는 직접 `SET ROLE`을 쓰지 않는다.
-- 테스트용 sqlite에서는 역할 설정을 건너뛴다. 역할·RLS는 Postgres 테스트(`@pytest.mark.postgres`, CI에 Postgres 16 서비스 추가)로 확인한다.
+- 역할과 `app.user_id`는 트랜잭션 헬퍼 `db.transaction(role="api_core", user_id=None)`가 건다(`app/core/db.py`). 키즈 기능만 `role="api_kids"`를 넘기고, 로그인 회원 데이터를 다루면 `user_id=user.id`를 넘긴다. 기능 코드는 직접 `SET ROLE`을 쓰지 않는다.
+- 이 동작은 설정 `DB_ROLE_SWITCH`(기본 꺼짐)가 켜져 있을 때만 한다. 꺼져 있으면 지금처럼 로그인 사용자 그대로 쿼리한다. 운영 DB에 역할과 권한 없는 로그인 사용자를 준비한 뒤에 켠다(8장).
+- RLS를 건 테이블(마이그레이션 `0005`): `user_consents`, `book_scraps`(직접 입력 도서 소유 검사 포함), `books`(직접 입력 도서는 만든 회원만 보고 만든다), `kids.children`. `users`·`categories`·추천 테이블에는 걸지 않는다.
+- RLS는 테이블 주인에게 적용되지 않는다(FORCE 하지 않음). 그래서 주인 사용자로 접속하는 지금 운영 서버는 `0005`를 적용해도 동작이 같다.
+- 테스트용 SQLite에서는 역할 설정을 건너뛴다. 역할·RLS는 Postgres 테스트(`tests/postgres`, `TEST_DATABASE_URL`이 있을 때만, CI는 Postgres 16 서비스)로 확인한다.
 
 ## 4. 앱 구분
 
@@ -128,7 +131,7 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 
 | 단계 | 언제 | 하는 일 | 키즈 앱 영향 |
 |---|---|---|---|
-| 0. 서버 준비 | #48 | `X-Firebase-AppCheck` 헤더를 `firebase-admin`으로 검증하고, 앱 ID를 키즈·성인·웹에 대응한다(설정값). 모드 `APP_CHECK_MODE_KIDS` = `off`·`log`·`enforce`, 운영 기본값 `off`. 테스트로 세 모드를 확인한다 | 없음 |
+| 0. 서버 준비 | #48 | `X-Firebase-AppCheck` 헤더를 App Check 공개키(JWKS)로 검증하고(PyJWT, `app/core/app_check.py`), 앱 ID를 키즈·성인·웹에 대응한다(`FIREBASE_PROJECT_NUMBER`, `APP_CHECK_APP_IDS`). 모드 `APP_CHECK_MODE_KIDS` = `off`·`log`·`enforce`, 운영 기본값 `off`. 테스트로 세 모드를 확인한다 | 없음 |
 | 1. 앱에 붙이기 | #50, #53 | Firebase 콘솔에 앱 등록, 키즈 앱(App Attest, Play Integrity)과 웹(reCAPTCHA Enterprise)이 `/api/kids/*` 호출에 헤더를 보낸다. 시뮬레이터·로컬은 디버그 토큰 | 새 버전부터 헤더를 보낸다 |
 | 2. 관찰 | 새 버전 배포 후 | `log`: `/api/kids/*` 요청 중 유효한 키즈 토큰 비율만 센다(회원 id는 남기지 않음). 헤더가 없어도 통과 | 없음 |
 | 3. 강제 | 강제 업데이트 기준 버전이 퍼진 뒤 | `enforce`: 키즈 앱·웹 앱 ID만 통과. 성인 앱 ID는 403 `app_not_allowed`, 토큰이 없거나 잘못되면 401 `app_check_required` | 옛 버전은 막힌다(그래서 강제 업데이트 뒤에 켠다) |
@@ -140,12 +143,14 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 
 키즈 데이터는 #52까지 Supabase에 있다. 운영 중인 키즈 앱에 영향을 주지 않는 것이 우선이다.
 
-- **연결**: Supabase Postgres에 두 번째 엔진으로 붙는다. 주소는 Secret Manager(`SUPABASE_DATABASE_URL`). Supavisor 풀러를 거치고 `pool_size=2`, `max_overflow=0`, 짧은 `statement_timeout`으로 앱의 연결 한도를 빼앗지 않는다.
-- **권한**: 트랜잭션마다 `SET LOCAL ROLE authenticated`와 `request.jwt.claims`(`sub`)를 건다. 지금 앱이 쓰는 RLS가 그대로 적용된다. RLS에만 기대지 않고 쿼리에도 회원 조건을 넣는다(3장).
+- **연결**: Supabase Postgres에 두 번째 엔진으로 붙는다. 주소는 Secret Manager(`SUPABASE_DATABASE_URL`). Supavisor 풀러의 **세션 모드**(포트 5432)를 거친다. 트랜잭션 모드(6543)는 `SET LOCAL`과 준비된 문장이 섞여 쓰지 않는다. `pool_size=2`, `max_overflow=0`, `pool_timeout=5`, 트랜잭션마다 `statement_timeout=5s`로 앱의 연결 한도를 빼앗지 않는다(`app/features/kids/supabase.py`).
+- **로그인 계정**: Supabase가 만든 `postgres` 사용자를 쓴다. 이미 `authenticated` 역할의 멤버라 Supabase 쪽에 역할·권한을 새로 만들 필요가 없다.
+- **권한**: 트랜잭션마다 `SET LOCAL ROLE authenticated`와 `request.jwt.claims`(`sub`, `role`)·`request.jwt.claim.sub`를 건다. `auth.uid()`의 옛 정의와 새 정의 모두 회원 id를 읽는다. 지금 앱이 쓰는 RLS가 그대로 적용된다. RLS에만 기대지 않고 쿼리에도 회원 조건을 넣는다(3장).
 - **바꾸지 않는 것**: Supabase의 스키마, RLS, 역할, Edge Functions, 인증 설정.
-- **기본으로 꺼 둔다**: `KIDS_SUPABASE_ENABLED` 기본값 off. 키즈 앱은 #50 전까지 새 API를 부르지 않으므로 앱의 트래픽은 지금 경로 그대로다.
-- **확인**: 실서버 읽기·쓰기 확인은 팀 테스트 계정과 그 계정의 테스트 자녀로만 한다.
-- **#48의 키즈 API**: `GET /api/kids/children`, `PATCH /api/kids/children/{childId}`(이름·별명). 자녀 추가는 법정대리인 동의 흐름이 정해진 뒤(#36, #50).
+- **기본으로 꺼 둔다**: `KIDS_SUPABASE_ENABLED` 기본값 off. 꺼져 있으면 `/api/kids/*`는 Supabase에 연결하지 않고 503 `upstream_unavailable`(`supabase`)을 돌려준다. 키즈 앱은 #50 전까지 새 API를 부르지 않으므로 앱의 트래픽은 지금 경로 그대로다.
+- **확인**: 실서버 읽기·쓰기 확인은 팀 테스트 계정과 그 계정의 테스트 자녀로만 한다. 순서: `SUPABASE_DATABASE_URL` 등록 → `KIDS_SUPABASE_ENABLED=true` → 테스트 계정 토큰으로 `GET /api/kids/children` → 테스트 자녀 별명 `PATCH` 후 키즈 앱에서 바뀐 값 확인 → 되돌린다. 문제가 있으면 `false`로 되돌린다(배포 없이 설정값만).
+- **테스트**: `tests/postgres/test_kids_supabase.py`가 Supabase와 같은 `authenticated` 역할·`auth.uid()`·RLS를 만들어 남의 자녀를 읽거나 바꾸지 못함을 확인한다.
+- **#48의 키즈 API**: `GET /api/kids/children`, `PATCH /api/kids/children/{childId}`(이름·별명, 앞뒤 공백 제거 후 1~30자, 하나 이상). 남의 자녀는 404 `not_found`. 자녀 추가는 법정대리인 동의 흐름이 정해진 뒤(#36, #50).
 - **#52 이후**: 같은 라우터의 연결만 Cloud SQL `kids` 스키마와 `api_kids` 역할로 바꾼다.
 
 ## 6. 탈퇴
@@ -180,7 +185,26 @@ GCP 권한이 필요한 작업이다. 코드 PR과 함께 체크리스트로 진
 
 - Cloud SQL 사용자 분리: 마이그레이션 역할(테이블 주인), 앱 로그인 역할(자기 권한 없이 `api_core`·`api_kids` 멤버), 삭제 작업 역할
 - Secret Manager: `SUPABASE_DATABASE_URL`, Supabase JWT 비밀키(HS256, `SUPABASE_JWT_SECRET`), Firebase 서비스 계정(또는 Cloud Run 서비스 계정에 Firebase 권한), Apple 로그인 키(`.p8`)
-- 설정값: `FIREBASE_PROJECT_ID`(`bookok-491905`), `SUPABASE_URL`, `SUPABASE_JWT_SECRET`(Secret Manager)은 PR 2에서 추가. `KIDS_SUPABASE_ENABLED`, `APP_CHECK_MODE_KIDS`, `APP_CHECK_APP_IDS`는 예정
+- 설정값: `FIREBASE_PROJECT_ID`(`bookok-491905`), `SUPABASE_URL`, `SUPABASE_JWT_SECRET`(Secret Manager)은 PR 2, `DB_ROLE_SWITCH`는 PR 3, `KIDS_SUPABASE_ENABLED`, `SUPABASE_DATABASE_URL`(Secret Manager), `APP_CHECK_MODE_KIDS`, `FIREBASE_PROJECT_NUMBER`, `APP_CHECK_APP_IDS`는 PR 4에서 추가. 모두 꺼진 기본값이라 넣지 않아도 지금 동작 그대로다
+
+### DB 역할 전환 켜는 순서
+
+배포된 서버에 영향이 없도록 단계마다 되돌릴 수 있게 나눈다. 1은 언제 해도 동작이 바뀌지 않고, 실제로 바뀌는 것은 3뿐이다.
+
+1. **마이그레이션 `0005` 적용**(`bookok-api-migrate`). 역할(`api_core`·`api_kids`, 접속 불가), 권한, RLS가 생긴다. 지금 서버는 테이블 주인으로 접속하고 `DB_ROLE_SWITCH`가 꺼져 있어 그대로 동작한다.
+2. **앱 로그인 사용자 만들기**. `gcloud sql users create`로 만든 사용자는 `cloudsqlsuperuser` 멤버가 되므로, 테이블 주인 사용자로 SQL을 실행해 만든다.
+   ```sql
+   CREATE ROLE bookok_app LOGIN NOINHERIT PASSWORD '<Secret Manager에 둘 값>';
+   GRANT api_core, api_kids TO bookok_app;
+   GRANT CONNECT ON DATABASE <DB 이름> TO bookok_app;
+   ```
+   만들기만 해서는 아무 것도 바뀌지 않는다.
+3. **서비스 전환**(한 번에, 같은 리비전으로):
+   - 서비스의 `DATABASE_URL`을 `bookok_app` 접속으로 바꾼다. 마이그레이션 작업(`bookok-api-migrate`)은 계속 주인 접속을 쓰므로 시크릿을 나눈다(예: 서비스용 `DATABASE_URL_APP`, 작업용 기존 `DATABASE_URL`).
+   - `DB_ROLE_SWITCH=true`.
+   - 90일 삭제 작업(`bookok-api-purge`)도 같은 두 값을 쓴다(`api_core`에 추천 테이블 UPDATE 권한이 있다).
+   - 배포 직후 추천 한 번, `/health`, 로그의 권한 오류(SQLSTATE 42501)를 확인한다.
+4. **되돌리기**: 문제가 있으면 이전 리비전으로 트래픽을 돌린다(`07-operations.md`). DB는 1·2에서 더하기만 했으므로 되돌릴 것이 없다.
 
 ## 9. 작업 순서 (#48)
 
@@ -188,7 +212,8 @@ GCP 권한이 필요한 작업이다. 코드 PR과 함께 체크리스트로 진
 |---|---|
 | 1 | 문서: 공용 백엔드 정의, 이 문서, 단계별 API 목록(`03-api-spec.md`) |
 | 2 | 인증·회원: 토큰 검증 두 종류, 마이그레이션 `0004`(공통 테이블), `CurrentUser`, `GET`·`PATCH /api/me`, 약관 동의 API |
-| 3 | DB 역할·RLS: `0005`(`kids` 스키마, 역할, 권한, RLS), 트랜잭션 헬퍼, CI Postgres |
+| 3 | DB 역할·RLS: `0005`(`kids` 스키마와 `kids.children`, 역할, 권한, RLS), 트랜잭션 헬퍼(`DB_ROLE_SWITCH`, 기본 꺼짐), CI Postgres |
+| 3b | 나머지 키즈 테이블(독서 기록, 목표, 문해력, 커뮤니티, 법정대리인 동의). #52 이관 준비와 함께 Supabase 백업 스키마 기준으로 만든다 |
 | 4 | 키즈 API: Supabase 연결(전환기), `/api/kids/children`, App Check 0단계 |
 | 5 | 탈퇴·복구, 삭제 작업, Apple 해지, `user_rate_limit` |
 

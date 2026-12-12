@@ -25,7 +25,7 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 | 2 | `GET /api/me/consents`, `POST /api/me/consents` | 약관 동의 이력·동의. `consentType`: `terms`·`privacy`·`age14`·`marketing`·`concern_ai`·`kids_terms`, `app`: `kids`·`adult`·`web`. 동의할 때마다 1행을 쌓는다. 재동의가 필요한지 알리는 값과 동의 철회는 약관 버전 관리를 정한 뒤 | 예 | 구현됨 #48 |
 | 2 | `DELETE /api/me` | 탈퇴 요청(7일 유예, 재인증) | 예 | 예정 #48 |
 | 2 | `POST /api/me/restore` | 유예 중 복구 | 예 | 예정 #48 |
-| 2 | `GET /api/kids/children`, `PATCH /api/kids/children/{childId}` | 자녀 목록·수정 | 예 | 예정 #48 |
+| 2 | `GET /api/kids/children`, `PATCH /api/kids/children/{childId}` | 자녀 목록·수정(`name`·`nickname`, 앞뒤 공백 제거 후 1~30자, 하나 이상). 남의 자녀는 404 `not_found`. 전환기에는 Supabase를 읽고 쓰며 `KIDS_SUPABASE_ENABLED`가 꺼져 있으면 503. App Check 헤더 `X-Firebase-AppCheck`(모드 `APP_CHECK_MODE_KIDS`, 기본 `off`) | 예 | 구현됨 #48 (기본 꺼짐) |
 | 2 | `POST /api/kids/children`, `DELETE /api/kids/children/{childId}` | 자녀 추가(법정대리인 동의)·삭제 | 예 | 예정 #50 |
 | 2 | `/api/kids/read-books`, `/api/kids/reading-goals` | 키즈 독서 기록·목표 | 예 | 예정 #50 |
 | 2 | `/api/kids/scraps`, `/api/kids/reviews` | 찜·서평(`book_scraps` 위치는 `08-shared-db.md` 쟁점 A-3) | 예 | 예정 #50 |
