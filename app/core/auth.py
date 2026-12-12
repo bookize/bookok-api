@@ -24,7 +24,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.core import db
 from app.core.config import settings
 from app.core.errors import AccountDeleted, Unauthorized, UpstreamUnavailable
-from app.core.users import TokenIdentity, find_or_create_user
+from app.core.users import AccountDeletionTask, TokenIdentity, find_or_create_user
 
 FIREBASE_JWKS_URL = (
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
@@ -158,12 +158,18 @@ async def _verify_firebase(token: str, header: dict[str, Any], project_id: str) 
         raise Unauthorized
     if auth_time > time.time() + LEEWAY_SECONDS:
         raise Unauthorized
-    raw_provider = (claims.get("firebase") or {}).get("sign_in_provider") or "unknown"
+    firebase = claims.get("firebase")
+    if not isinstance(firebase, dict):
+        firebase = {}
+    raw_provider = firebase.get("sign_in_provider") or "unknown"
+    identities = firebase.get("identities")
+    linked = identities.keys() if isinstance(identities, dict) else ()
     return TokenIdentity(
         kind="firebase",
         subject=uid,
         provider=_FIREBASE_PROVIDERS.get(raw_provider, raw_provider),
         auth_time=datetime.fromtimestamp(auth_time, UTC),
+        linked_providers=frozenset(_FIREBASE_PROVIDERS.get(p, p) for p in linked),
     )
 
 
@@ -198,28 +204,47 @@ class AuthUser:
     id: UUID
     firebase_uid: str | None  # 전환기 Supabase 회원은 None
     is_admin: bool
+    token: TokenIdentity  # 이번 요청의 토큰(탈퇴의 재인증·Apple 해지 판단에 쓴다)
+    deleted_at: datetime | None = None  # 탈퇴 유예 중이면 요청 시각(복구 API만 받는다)
 
 
 _bearer = HTTPBearer(auto_error=False, description="Firebase ID 토큰(전환기에는 Supabase 토큰)")
 
 
-async def get_current_user(
+async def get_user_including_deleted(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> AuthUser:
-    """토큰을 검증하고 회원을 찾는다(없으면 만든다). 탈퇴 유예 중이면 AccountDeleted.
+    """토큰을 검증하고 회원을 찾는다(없으면 만든다). 탈퇴 유예 중인 회원도 돌려준다.
 
+    복구 API만 쓴다. 다른 API는 `CurrentUser`(유예 중이면 403)를 쓴다.
     회원 조회·생성은 기능의 트랜잭션과 따로 짧은 트랜잭션에서 끝낸다(09 문서 2장).
     """
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise Unauthorized
     identity = await verify_token(credentials.credentials)
     async with db.transaction() as session:
+        # 삭제 작업이 회원 행을 지웠지만 외부 계정 삭제가 아직 남은 계정이다.
+        # 회원을 새로 만들지 않는다
+        if await session.get(AccountDeletionTask, (identity.kind, identity.subject)) is not None:
+            raise AccountDeleted
         user = await find_or_create_user(session, identity)
-        auth_user = AuthUser(id=user.id, firebase_uid=user.firebase_uid, is_admin=user.is_admin)
-        deleted = user.deleted_at is not None
-    if deleted:
+        return AuthUser(
+            id=user.id,
+            firebase_uid=user.firebase_uid,
+            is_admin=user.is_admin,
+            token=identity,
+            deleted_at=user.deleted_at,
+        )
+
+
+async def get_current_user(
+    user: Annotated[AuthUser, Depends(get_user_including_deleted)],
+) -> AuthUser:
+    """로그인한 회원. 탈퇴 유예 중이면 AccountDeleted(403)."""
+    if user.deleted_at is not None:
         raise AccountDeleted
-    return auth_user
+    return user
 
 
 CurrentUser = Annotated[AuthUser, Depends(get_current_user)]
+CurrentUserIncludingDeleted = Annotated[AuthUser, Depends(get_user_including_deleted)]

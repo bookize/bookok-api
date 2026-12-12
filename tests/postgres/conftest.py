@@ -2,7 +2,7 @@
 
 `TEST_DATABASE_URL`(DB를 만들 수 있는 관리자 접속, 예: postgresql://postgres:pw@localhost/postgres)이
 없으면 건너뛴다. 세션마다 임시 DB에 마이그레이션을 끝까지 적용하고, 운영과 같은 모양의 앱 로그인
-역할(자기 권한 없음, api_core·api_kids 멤버)을 만든다. 끝나면 DB와 역할을 지운다.
+역할(자기 권한 없음, api_core·api_kids·api_purge 멤버)을 만든다. 끝나면 DB와 역할을 지운다.
 테스트 데이터는 가짜 uuid만 쓴다.
 """
 
@@ -71,7 +71,7 @@ def pg_urls() -> Iterator[PgUrls]:
         _admin_exec(
             owner_url,
             f"CREATE ROLE {app_role} LOGIN NOINHERIT PASSWORD '{app_password}'",
-            f"GRANT api_core, api_kids TO {app_role}",
+            f"GRANT api_core, api_kids, api_purge TO {app_role}",
             f"GRANT CONNECT ON DATABASE {db_name} TO {app_role}",
         )
     )

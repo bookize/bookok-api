@@ -36,6 +36,16 @@ class Settings(BaseSettings):
     # Supabase에 연결하지 않는다(운영 중인 키즈 앱에 영향 없음)
     kids_supabase_enabled: bool = False
     supabase_database_url: str | None = None  # Supavisor 세션 모드 접속(Secret Manager)
+    # 탈퇴 삭제 작업이 이관 회원의 Supabase 계정을 지울 때만 쓴다(Secret Manager, #52까지).
+    # 비어 있으면 Supabase 계정 삭제는 하지 않고 재시도 목록에 남긴다
+    supabase_service_role_key: str | None = None
+    # 탈퇴할 때 Sign in with Apple 토큰 해지(docs/09-shared-backend.md 6장).
+    # 키(.p8)는 Secret Manager. 비어 있으면 Apple 회원의 탈퇴는 503(해지 없이 탈퇴하지 않는다)
+    apple_team_id: str | None = None
+    apple_key_id: str | None = None
+    apple_private_key: str | None = None
+    # 앱 종류 → Apple client_id. 앱은 번들 ID, 웹은 Services ID. 예: {"kids": "kr.bookok.kids"}
+    apple_client_ids: dict[Literal["kids", "adult", "web"], str] = {}
 
 
 settings = Settings()

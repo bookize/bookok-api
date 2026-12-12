@@ -8,6 +8,7 @@
 클라이언트 ──HTTPS──▶ https://bookok-api-899136641561.asia-northeast3.run.app
                       Cloud Run bookok-api ──▶ Cloud SQL bookok-dev-db
 Cloud Scheduler(매일 04:00 KST) ▶ Cloud Run Job bookok-api-purge(90일 삭제)
+Cloud Scheduler(매일, 준비 후) ▶ Cloud Run Job bookok-api-delete-accounts(탈퇴 삭제, #48)
 ```
 
 `api.bookok.kr`(PM 기준서 2026-12-10의 도메인)은 키즈 앱이 이 API를 호출하기 전(#50)에 연결한다. 서울 리전은 Cloud Run 도메인 매핑을 지원하지 않아 로드밸런서(월 약 $18)가 필요하므로, 그전까지는 웹(#49)도 `run.app` 주소를 직접 호출한다(2026-12-10 결정). 앱에 넣은 주소는 바꾸려면 스토어 배포가 필요하니 앱은 처음부터 `api.bookok.kr`을 쓴다(아래 "api.bookok.kr 연결" 참고).
@@ -17,6 +18,7 @@ Cloud Scheduler(매일 04:00 KST) ▶ Cloud Run Job bookok-api-purge(90일 삭�
 | Cloud Run 서비스 | `bookok-api` | 인스턴스 최소·최대 1(호출 제한이 메모리 기반, #54). ingress 전체 허용(`run.app` 직접 호출) |
 | Cloud Run 작업 | `bookok-api-purge` | 같은 이미지, `python -m jobs.purge` |
 | Cloud Run 작업 | `bookok-api-migrate` | 같은 이미지, `alembic upgrade head` |
+| Cloud Run 작업 | `bookok-api-delete-accounts` | 같은 이미지, `python -m jobs.delete_accounts`(#48, 아직 만들지 않음). 서비스 계정에 `roles/firebaseauth.admin`. 실패가 있으면 종료 코드 1 |
 | Cloud Scheduler | `bookok-api-purge-daily` | `0 4 * * *` Asia/Seoul, 서비스 계정 `purge-scheduler`(작업 실행 권한만) |
 | 이미지 | `asia-northeast3-docker.pkg.dev/bookok-491905/bookok/api:<커밋>-<설명>` | 저장소 루트 `Dockerfile` |
 
@@ -36,6 +38,10 @@ Cloud Scheduler(매일 04:00 KST) ▶ Cloud Run Job bookok-api-purge(90일 삭�
 | `SUPABASE_DATABASE_URL` | Secret Manager | Supabase Postgres의 Supavisor **세션 모드**(포트 5432) 주소, `postgres` 사용자. `KIDS_SUPABASE_ENABLED`를 켤 때만 필요 |
 | `APP_CHECK_MODE_KIDS` | `off` | `/api/kids/*`의 App Check: `off`·`log`·`enforce`. `enforce`는 키즈 앱 강제 업데이트 뒤(#50) |
 | `FIREBASE_PROJECT_NUMBER` | 프로젝트 번호(숫자) | App Check 토큰의 aud·iss 검증. Firebase 콘솔 프로젝트 설정에서 확인. 비우면 App Check 토큰은 모두 무효 |
+| `APPLE_TEAM_ID`, `APPLE_KEY_ID` | Apple Developer 값 | 탈퇴할 때 Sign in with Apple 토큰 해지용 client secret 서명(#48). 비어 있으면 Apple 회원의 탈퇴는 503 |
+| `APPLE_PRIVATE_KEY` | Secret Manager | Sign in with Apple 키(`.p8`) 내용. 코드·문서에 값을 적지 않는다 |
+| `SUPABASE_SERVICE_ROLE_KEY` | Secret Manager | 탈퇴 삭제 작업이 이관 회원의 Supabase 계정을 지울 때만 쓴다(#52까지). 비어 있으면 그 삭제는 목록에 남고 작업이 실패로 끝난다 |
+| `APPLE_CLIENT_IDS` | `{}` | 앱 종류 → Apple client_id(JSON). 앱은 번들 ID, 웹은 Services ID. 예: `{"kids": "<번들 ID>"}` |
 | `APP_CHECK_APP_IDS` | `{}` | Firebase 앱 ID → `kids`·`adult`·`web` 대응(JSON). 예: `{"1:123:ios:abc": "kids"}` |
 
 `TRUSTED_PROXY_HOPS`가 실제 경로와 다르면 모든 사용자가 같은 IP로 세어지거나(값이 너무 큼) 위조 IP를 믿게 된다(값이 너무 작음). 로드밸런서를 바꾸거나 앞에 프록시(Cloudflare 등)를 더하면 함께 바꾼다.
@@ -62,6 +68,7 @@ gcloud run jobs execute bookok-api-migrate --region asia-northeast3 --wait
 - 앱 로그에는 IP와 고민 원문을 남기지 않는다(`app/core/logging.py`, `--no-access-log`)
 - Cloud Run 요청 로그와 로드밸런서 요청 로그에는 사용자 IP가 담기므로 `_Default` 싱크에서 제외한다(제외 필터 `no-client-ip-run-requests`, `no-client-ip-lb-requests`). 요청 수·상태 코드는 Cloud Run 지표로 본다
 - 90일 삭제 결과는 작업 로그에 행 수만 남는다(`purge done concerns=… reasons=…`)
+- 탈퇴 삭제 결과도 건수와 오류 종류만 남는다(`account deletion done members=… external_failures=…`). 회원 id·uid는 남기지 않는다
 
 ## 모니터링
 
