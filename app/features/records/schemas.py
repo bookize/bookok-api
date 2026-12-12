@@ -2,6 +2,7 @@
 
 내부 타입은 snake_case, API 스키마는 CamelModel. 이 파일은 요청(입력) 쪽만 다룬다.
 응답(`RecordItem`)의 책 정보는 예스24 데이터를 DB에 저장하지 않는 설계(#47)가 정해진 뒤에 만든다.
+기록에는 검색해서 고른 책(ISBN)과 직접 입력한 책(`CreateManualBookRequest`)이 쓰인다.
 """
 
 from datetime import date
@@ -17,11 +18,14 @@ from pydantic import (
     model_validator,
 )
 
-from app.core.categories import CATEGORY_CODES
+from app.core.categories import CATEGORY_CODES, DEFAULT_CATEGORY
 from app.core.dates import today_kst
 from app.core.schema import CamelModel
 
 REVIEW_MAX_LENGTH = 2000
+TITLE_MAX_LENGTH = 300  # books.title의 CHECK(app/core/books.py)와 같다
+AUTHOR_MAX_LENGTH = 100
+AUTHORS_MAX_COUNT = 10
 _ISBN13 = r"^\d{13}$"
 _CATEGORY_ENUM: list[JsonValue] = [*sorted(CATEGORY_CODES)]
 
@@ -55,6 +59,21 @@ def _clean_review(value: Any) -> Any:
     return value.strip() or None
 
 
+def _strip(value: Any) -> Any:
+    """문자열이면 앞뒤 공백을 자른다. 문자열이 아니면 그대로 두어 타입 검증이 거부한다."""
+    return value.strip() if isinstance(value, str) else value
+
+
+def _empty_list_as_none(value: Any) -> Any:
+    """저자 없음은 null, 생략, 빈 목록 모두 같다. DB에는 null로 저장한다(빈 배열은 쓰지 않는다)."""
+    return None if value == [] else value
+
+
+def _default_category(value: Any) -> Any:
+    """고르지 않았다(null)면 기타. 생략하면 필드 기본값이 같은 값이다."""
+    return DEFAULT_CATEGORY if value is None else value
+
+
 def _known_category(value: str) -> str:
     if value not in CATEGORY_CODES:
         raise ValueError("알 수 없는 카테고리입니다.")
@@ -86,6 +105,31 @@ CategoryCode = Annotated[
     ),
 ]
 Isbn13 = Annotated[str, Field(pattern=_ISBN13, description="ISBN-13(숫자 13자리)")]
+Title = Annotated[
+    str,
+    BeforeValidator(_strip),
+    Field(
+        min_length=1,
+        max_length=TITLE_MAX_LENGTH,
+        description="제목(앞뒤 공백 제거 후 1~300자)",
+        examples=["우리 동네 그림책"],
+    ),
+]
+Author = Annotated[
+    str,
+    BeforeValidator(_strip),
+    Field(min_length=1, max_length=AUTHOR_MAX_LENGTH, examples=["홍길동"]),
+]
+Authors = Annotated[
+    Annotated[list[Author], Field(max_length=AUTHORS_MAX_COUNT)] | None,
+    BeforeValidator(_empty_list_as_none),
+    Field(description="저자 이름 목록(최대 10명, 이름마다 1~100자). 없으면 생략·null·빈 목록"),
+]
+ManualCategory = Annotated[
+    CategoryCode,
+    BeforeValidator(_default_category),
+    Field(description="표준 카테고리 코드. 고르지 않으면(생략·null) 기타(ETC)"),
+]
 
 
 class CreateRecordRequest(CamelModel):
@@ -98,6 +142,18 @@ class CreateRecordRequest(CamelModel):
     category_override: CategoryCode | None = Field(
         default=None, description="이 기록의 카테고리를 책 기본값 대신 직접 지정"
     )
+
+
+class CreateManualBookRequest(CamelModel):
+    """직접 입력 도서 등록 본문. 검색에 없는 책(ISBN 없는 책)을 회원이 직접 만든다.
+
+    만든 회원만 볼 수 있고 탈퇴하면 함께 지워진다(docs/08-shared-db.md 2장). 쪽수·표지는 받지
+    않는다(보내도 무시한다). 같은 제목·저자로 다시 등록해도 막지 않고 새 도서가 생긴다(#56 결정).
+    """
+
+    title: Title
+    authors: Authors = None
+    category: ManualCategory = DEFAULT_CATEGORY
 
 
 class UpdateRecordRequest(CamelModel):
