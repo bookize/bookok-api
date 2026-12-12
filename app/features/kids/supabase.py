@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from functools import lru_cache
 from uuid import UUID
 
+from sqlalchemy import exc as sa_exc
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -39,6 +40,39 @@ async def kids_transaction(user_id: UUID) -> AsyncGenerator[AsyncSession]:
     """회원 `user_id`로 Supabase에 한 트랜잭션을 연다. RLS의 `auth.uid()`가 이 값이 된다."""
     if not settings.kids_supabase_enabled:
         raise UpstreamUnavailable("supabase", "disabled")
+    try:
+        async with _open(user_id) as session:
+            yield session
+    except Exception as exc:
+        if _is_unavailable(exc):
+            # 메시지(SQL)는 넣지 않고 예외 종류만 남긴다. 파라미터는 hide_parameters로 숨겨진다
+            raise UpstreamUnavailable("supabase", type(exc).__name__) from exc
+        raise
+
+
+_QUERY_CANCELED = "57014"  # statement_timeout으로 취소됨
+
+
+def _is_unavailable(exc: Exception) -> bool:
+    """연결 실패·풀 대기 초과·문장 시간 초과처럼 다시 시도할 수 있는 저장소 장애인지."""
+    if isinstance(
+        exc,
+        (
+            sa_exc.TimeoutError,
+            sa_exc.OperationalError,
+            sa_exc.InterfaceError,
+            OSError,
+            TimeoutError,
+        ),
+    ):
+        return True
+    if isinstance(exc, sa_exc.DBAPIError):
+        return exc.connection_invalidated or getattr(exc.orig, "sqlstate", None) == _QUERY_CANCELED
+    return False
+
+
+@asynccontextmanager
+async def _open(user_id: UUID) -> AsyncGenerator[AsyncSession]:
     async with get_kids_sessionmaker()() as session, session.begin():
         if session.get_bind().dialect.name == "postgresql":
             await session.execute(text("SET LOCAL statement_timeout = '5s'"))

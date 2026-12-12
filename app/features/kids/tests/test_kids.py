@@ -5,16 +5,19 @@ tests/postgres/test_kids_supabase.py가 실제 Postgres로 확인한다. 데이�
 """
 
 import asyncio
+from contextlib import asynccontextmanager
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import exc as sa_exc
 from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.core import db
+from app.core import app_check, auth, db
 from app.core.config import settings
+from app.core.errors import UpstreamUnavailable
 from app.features.kids import repository, supabase
 from app.main import app
 from tests.auth_tokens import ADULT_APP_ID, KIDS_APP_ID, app_check_token, supabase_token
@@ -126,3 +129,43 @@ def test_app_check_log_mode_does_not_block(kids_db, monkeypatch):
     monkeypatch.setattr(settings, "app_check_mode_kids", "log")
     assert client.get("/api/kids/children", headers=headers(app_id=ADULT_APP_ID)).status_code == 200
     assert client.get("/api/kids/children", headers=headers()).status_code == 200
+
+
+def test_app_check_log_mode_passes_without_keys(kids_db, monkeypatch):
+    """log 모드는 App Check 키(JWKS)를 받지 못해도 요청을 막지 않는다. enforce는 503."""
+
+    async def down():
+        raise UpstreamUnavailable("firebase", "jwks")
+
+    monkeypatch.setattr(app_check, "app_check_keys", auth.FirebaseKeys(fetch=down))
+    monkeypatch.setattr(settings, "app_check_mode_kids", "log")
+    assert client.get("/api/kids/children", headers=headers(app_id=KIDS_APP_ID)).status_code == 200
+    monkeypatch.setattr(settings, "app_check_mode_kids", "enforce")
+    assert client.get("/api/kids/children", headers=headers(app_id=KIDS_APP_ID)).status_code == 503
+
+
+class _Canceled(Exception):
+    sqlstate = "57014"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        sa_exc.TimeoutError("pool"),
+        sa_exc.OperationalError("SELECT 1", None, Exception("down")),
+        sa_exc.DBAPIError("SELECT 1", None, _Canceled("canceled")),
+        ConnectionRefusedError(),
+    ],
+)
+def test_store_failures_return_503(kids_db, monkeypatch, error):
+    """풀 대기 초과·연결 실패·statement_timeout 취소는 500이 아니라 503이다."""
+
+    @asynccontextmanager
+    async def broken(_user_id):
+        raise error
+        yield
+
+    monkeypatch.setattr(supabase, "_open", broken)
+    resp = client.get("/api/kids/children", headers=headers())
+    assert resp.status_code == 503
+    assert resp.json() == {"error": "upstream_unavailable"}
