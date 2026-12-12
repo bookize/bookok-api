@@ -506,6 +506,230 @@
           }
         }
       }
+    },
+    "/api/me": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Get Me",
+        "operationId": "get_me_api_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중(account_deleted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Update Me",
+        "operationId": "update_me_api_me_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중(account_deleted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/me/consents": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "List Consents",
+        "operationId": "list_consents_api_me_consents_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConsentResponse"
+                  },
+                  "type": "array",
+                  "title": "Response List Consents Api Me Consents Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중(account_deleted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Add Consent",
+        "operationId": "add_consent_api_me_consents_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중(account_deleted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -535,6 +759,99 @@
           "target"
         ],
         "title": "ClickRequest"
+      },
+      "ConsentRequest": {
+        "properties": {
+          "consentType": {
+            "type": "string",
+            "enum": [
+              "terms",
+              "privacy",
+              "age14",
+              "marketing",
+              "concern_ai",
+              "kids_terms"
+            ],
+            "title": "Consenttype"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Version"
+          },
+          "app": {
+            "type": "string",
+            "enum": [
+              "kids",
+              "adult",
+              "web"
+            ],
+            "title": "App"
+          }
+        },
+        "type": "object",
+        "required": [
+          "consentType",
+          "version",
+          "app"
+        ],
+        "title": "ConsentRequest"
+      },
+      "ConsentResponse": {
+        "properties": {
+          "consentType": {
+            "type": "string",
+            "enum": [
+              "terms",
+              "privacy",
+              "age14",
+              "marketing",
+              "concern_ai",
+              "kids_terms"
+            ],
+            "title": "Consenttype"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "app": {
+            "type": "string",
+            "enum": [
+              "kids",
+              "adult",
+              "web"
+            ],
+            "title": "App"
+          },
+          "agreedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Agreedat"
+          },
+          "withdrawnAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawnat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "consentType",
+          "version",
+          "app",
+          "agreedAt",
+          "withdrawnAt"
+        ],
+        "title": "ConsentResponse"
       },
       "ErrorResponse": {
         "properties": {
@@ -736,6 +1053,43 @@
         ],
         "title": "LibraryItem",
         "description": "책을 소장한 도서관 1곳."
+      },
+      "MeResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nickname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nickname"
+          },
+          "authProvider": {
+            "type": "string",
+            "title": "Authprovider"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nickname",
+          "authProvider",
+          "createdAt"
+        ],
+        "title": "MeResponse"
       },
       "RateLimitedError": {
         "properties": {
@@ -1000,6 +1354,28 @@
         ],
         "title": "RelaxSuggestion",
         "description": "결과가 3권 미만일 때 조건을 넓히자는 제안."
+      },
+      "UpdateMeRequest": {
+        "properties": {
+          "nickname": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Nickname"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nickname"
+        ],
+        "title": "UpdateMeRequest"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "description": "Firebase ID 토큰(전환기에는 Supabase 토큰)",
+        "scheme": "bearer"
       }
     }
   }

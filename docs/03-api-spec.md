@@ -20,9 +20,9 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 | 1 | `POST /api/recommendations` | 추천 | 아니요 | 구현됨 |
 | 1 | `GET /api/books/{isbn}/libraries` | 소장 도서관 | 아니요 | 구현됨 |
 | 1 | `POST /api/feedback`, `POST /api/clicks` | 피드백·클릭 | 아니요 | 구현됨 |
-| 2 | `GET /api/me` | 내 정보(회원 id, 닉네임, 필요한 약관 재동의) | 예 | 예정 #48 |
-| 2 | `PATCH /api/me` | 닉네임, 관심 도서관 수정 | 예 | 예정 #48 |
-| 2 | `GET /api/me/consents`, `POST /api/me/consents` | 약관 동의 이력·동의(계정 공통, 서비스별) | 예 | 예정 #48 |
+| 2 | `GET /api/me` | 내 정보(회원 id, 닉네임, 로그인 제공자, 가입 시각). 처음 호출하면 회원을 만든다 | 예 | 구현됨 #48 |
+| 2 | `PATCH /api/me` | 닉네임 수정(1~20자, 앞뒤 공백 제거). 관심 도서관은 키즈 앱의 형식을 확인한 뒤(#50) | 예 | 구현됨 #48 |
+| 2 | `GET /api/me/consents`, `POST /api/me/consents` | 약관 동의 이력·동의. `consentType`: `terms`·`privacy`·`age14`·`marketing`·`concern_ai`·`kids_terms`, `app`: `kids`·`adult`·`web`. 동의할 때마다 1행을 쌓는다. 재동의가 필요한지 알리는 값과 동의 철회는 약관 버전 관리를 정한 뒤 | 예 | 구현됨 #48 |
 | 2 | `DELETE /api/me` | 탈퇴 요청(7일 유예, 재인증) | 예 | 예정 #48 |
 | 2 | `POST /api/me/restore` | 유예 중 복구 | 예 | 예정 #48 |
 | 2 | `GET /api/kids/children`, `PATCH /api/kids/children/{childId}` | 자녀 목록·수정 | 예 | 예정 #48 |
@@ -195,9 +195,9 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 | 503 | 외부 API 장애로 결과를 만들 수 없음 | `{"error": "upstream_unavailable"}` |
 | 404 | 피드백·클릭 대상 추천·도서가 없음, 회원 데이터가 없거나 본인 것이 아님 | `{"error": "not_found"}` |
 | 409 | 같은 책에 피드백을 이미 보냄 | `{"error": "already_submitted"}` |
-| 401 | 로그인 토큰이 없거나 잘못됨(예정 #48) | `{"error": "unauthorized"}` |
+| 401 | 로그인 토큰이 없거나 잘못됨(`WWW-Authenticate: Bearer`) | `{"error": "unauthorized"}` |
 | 401 | `/api/kids/*`에 App Check 토큰이 없거나 잘못됨, `enforce` 모드만(예정 #48) | `{"error": "app_check_required"}` |
-| 403 | 탈퇴 유예 중인 회원(복구 API만 허용, 예정 #48) | `{"error": "account_deleted"}` |
+| 403 | 탈퇴 유예 중인 회원(복구 API만 허용, 복구 API는 예정 #48) | `{"error": "account_deleted"}` |
 | 401 | 탈퇴 요청의 로그인이 5분보다 오래됨, 다시 로그인 필요(예정 #48) | `{"error": "reauth_required"}` |
 | 403 | 전환기 Supabase 토큰으로 탈퇴 요청(예정 #48) | `{"error": "firebase_login_required"}` |
 | 403 | 키즈 경로를 허용되지 않은 앱이 호출, `enforce` 모드만(예정 #48) | `{"error": "app_not_allowed"}` |

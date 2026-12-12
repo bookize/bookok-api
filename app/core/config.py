@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     trusted_proxy_hops: int = 0
     # 브라우저가 직접 호출하는 웹 출처. 예: ["https://bookok.kr"]
     cors_origins: list[str] = []
+    # 로그인 토큰 검증(docs/09-shared-backend.md 2장). 비우면 그 토큰은 401로 거절한다
+    firebase_project_id: str | None = None
+    # 전환기(#53 전) 키즈 앱의 Supabase 토큰. URL은 https://<프로젝트>.supabase.co
+    supabase_url: str | None = None
+    supabase_jwt_secret: str | None = None  # HS256 서명 키(Secret Manager)
 
 
 settings = Settings()

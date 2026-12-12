@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.schema import CamelModel
 
-Source = Literal["data4library", "yes24", "embedding", "llm"]
+Source = Literal["data4library", "yes24", "embedding", "llm", "firebase"]
 
 _LOC_SOURCES = {"body", "query", "path", "header", "cookie"}
 
@@ -26,6 +26,17 @@ class UpstreamUnavailable(Exception):
     def __init__(self, source: Source, detail: str = ""):
         super().__init__(f"{source}: {detail}" if detail else source)
         self.source = source
+
+
+class Unauthorized(Exception):
+    """로그인 토큰이 없거나 검증에 실패했다. 401 {"error": "unauthorized"}.
+
+    실패 이유는 응답과 로그에 넣지 않는다.
+    """
+
+
+class AccountDeleted(Exception):
+    """탈퇴를 요청해 유예 중인 회원이다. 403 {"error": "account_deleted"}."""
 
 
 RateLimitReason = Literal["minute", "daily", "global"]
@@ -65,6 +76,18 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(UpstreamUnavailable)
     async def upstream(_: Request, exc: UpstreamUnavailable) -> JSONResponse:
         return JSONResponse(status_code=503, content={"error": "upstream_unavailable"})
+
+    @app.exception_handler(Unauthorized)
+    async def unauthorized(_: Request, exc: Unauthorized) -> JSONResponse:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "unauthorized"},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    @app.exception_handler(AccountDeleted)
+    async def account_deleted(_: Request, exc: AccountDeleted) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"error": "account_deleted"})
 
     @app.exception_handler(RateLimited)
     async def rate_limited(_: Request, exc: RateLimited) -> JSONResponse:

@@ -9,7 +9,8 @@ from contextlib import asynccontextmanager
 from functools import lru_cache
 from typing import Any
 
-from sqlalchemy import MetaData
+from sqlalchemy import JSON, MetaData, Text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -31,6 +32,13 @@ NAMING_CONVENTION = {
     "fk": "fk_%(table_name)s_%(column_0_N_name)s_%(referred_table_name)s",
     "pk": "pk_%(table_name)s",
 }
+
+
+# Postgres 전용 타입. 로컬 테스트용 SQLite에는 없어 JSON으로 대신한다.
+# none_as_null: None을 JSON 'null' 문자열이 아니라 SQL NULL로 저장한다.
+# 그래야 `IS NULL` CHECK가 Postgres와 같게 동작한다.
+TextArray = ARRAY(Text).with_variant(JSON(none_as_null=True), "sqlite")
+JsonB = JSONB(none_as_null=True).with_variant(JSON(none_as_null=True), "sqlite")
 
 
 class Base(DeclarativeBase):
