@@ -4,15 +4,23 @@
 ISBN과 카테고리만 저장하고(제목·표지 등은 저장하지 않는다), 없으면 BookNotFound다. 이미 있는
 ISBN은 예스24를 부르지 않으므로 예스24 장애와 관계없이 기록된다. 처음 나오는 ISBN은 장애 때
 UpstreamUnavailable(503)이다. 외부 호출 동안 DB 연결을 붙잡지 않으려고 트랜잭션을 나눈다.
+
+응답에는 `to_items`로 책 정보를 채운다. ISBN 도서의 제목·표지는 DB에 없어서 예스24에서 가져와
+(공유 6시간 메모리 캐시) 채우고, 조회에 실패한 책은 기록은 그대로 두고 책 정보만 비운다(#56 결정).
+직접 입력 도서는 저장된 값을 쓴다. 조회는 DB 트랜잭션이 끝난 뒤에 한다.
 """
 
+import asyncio
+from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
 from app.core import db
-from app.core.errors import InvalidField
+from app.core.errors import InvalidField, UpstreamUnavailable
 from app.integrations.yes24 import catalog
+from app.integrations.yes24.catalog import Yes24Book
 from app.integrations.yes24.categories import map_category
+from app.integrations.yes24.display import UNKNOWN_AUTHOR, clean_author, display_title
 
 from . import repository
 from .cursor import decode_cursor, encode_cursor
@@ -22,8 +30,15 @@ from .schemas import (
     CreateManualBookRequest,
     CreateRecordRequest,
     ListRecordsQuery,
+    ManualBookResponse,
+    RecordBook,
+    RecordItem,
     UpdateRecordRequest,
 )
+
+# 예스24 초당 호출 한도(10)와 맞춘 묶음 크기. 묶음 사이에 장애를 확인해, 장애면 남은 조회를 건너뛴다
+# (건당 최악 약 6초(타임아웃 3초 × 2회)라 건너뛰지 않으면 한 목록이 몇십 초 걸린다)
+_LOOKUP_BATCH = 10
 
 
 @dataclass(frozen=True)
@@ -124,3 +139,93 @@ async def delete_record(user_id: UUID, record_id: UUID) -> None:
         deleted = await repository.delete_record(session, user_id, record_id)
     if not deleted:
         raise RecordNotFound
+
+
+# ---- 응답 만들기 ----
+
+
+def manual_book_response(row: ManualBookRow) -> ManualBookResponse:
+    return ManualBookResponse(
+        id=row.id, title=row.title, authors=row.authors or [], category=row.category_code
+    )
+
+
+async def _fetch(isbn13: str) -> tuple[Yes24Book | None, bool]:
+    """(예스24의 책, 장애 여부). 없는 책은 (None, False), 장애는 (None, True)."""
+    try:
+        return await catalog.lookup_cached(isbn13), False
+    except UpstreamUnavailable:
+        return None, True
+
+
+async def _lookup_books(isbns: Sequence[str]) -> dict[str, Yes24Book]:
+    """ISBN별 예스24 책. 없거나 조회하지 못한 책은 빠진다."""
+    found: dict[str, Yes24Book] = {}
+    for start in range(0, len(isbns), _LOOKUP_BATCH):
+        batch = isbns[start : start + _LOOKUP_BATCH]
+        results = await asyncio.gather(*(_fetch(isbn) for isbn in batch))
+        for isbn, (book, _) in zip(batch, results, strict=True):
+            if book is not None:
+                found[isbn] = book
+        if any(failed for _, failed in results):
+            break  # 예스24 장애: 남은 책은 조회하지 않고 책 정보를 비운다
+    return found
+
+
+def _record_book(row: RecordRow, yes24: Yes24Book | None) -> RecordBook:
+    if row.isbn13 is None:  # 직접 입력 도서: 저장된 값
+        return RecordBook(
+            id=row.book_id,
+            isbn13=None,
+            title=row.title,
+            authors=row.authors or [],
+            publisher=None,
+            cover_url=None,
+            page_count=None,
+            buy_url=None,
+        )
+    if yes24 is None:  # 조회하지 못한 ISBN 도서: ISBN은 남겨 앱이 다시 조회할 수 있게 한다
+        return RecordBook(
+            id=row.book_id,
+            isbn13=row.isbn13,
+            title=None,
+            authors=[],
+            publisher=None,
+            cover_url=None,
+            page_count=None,
+            buy_url=None,
+        )
+    author = clean_author(yes24.author)
+    return RecordBook(
+        id=row.book_id,
+        isbn13=row.isbn13,
+        title=display_title(yes24.title),
+        authors=[] if author == UNKNOWN_AUTHOR else [author],
+        publisher=yes24.publisher or None,
+        cover_url=yes24.cover or None,
+        page_count=yes24.pages,
+        buy_url=yes24.link or None,
+    )
+
+
+async def to_items(rows: Sequence[RecordRow]) -> list[RecordItem]:
+    """기록에 책 정보를 채워 응답 항목으로 만든다. 예스24 조회는 ISBN당 한 번만 한다."""
+    isbns = list(dict.fromkeys(r.isbn13 for r in rows if r.isbn13 is not None))
+    books = await _lookup_books(isbns)
+    return [
+        RecordItem(
+            id=r.id,
+            read_date=r.read_date,
+            rating=r.rating,
+            review=r.review,
+            category=r.category,
+            category_override=r.category_override,
+            created_at=r.created_at,
+            book=_record_book(r, books.get(r.isbn13) if r.isbn13 is not None else None),
+        )
+        for r in rows
+    ]
+
+
+async def to_item(row: RecordRow) -> RecordItem:
+    return (await to_items([row]))[0]

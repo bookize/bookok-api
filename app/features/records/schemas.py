@@ -1,11 +1,12 @@
 """독서 기록 요청 계약과 입력 검증 (성인 앱 Hono의 `packages/shared`의 records·record-api 이전).
 
-내부 타입은 snake_case, API 스키마는 CamelModel. 이 파일은 요청(입력) 쪽만 다룬다.
-응답(`RecordItem`)의 책 정보는 예스24 데이터를 DB에 저장하지 않는 설계(#47)가 정해진 뒤에 만든다.
+내부 타입은 snake_case, API 스키마는 CamelModel. 요청(입력)과 응답이 모두 여기 있다.
 기록에는 검색해서 고른 책(ISBN)과 직접 입력한 책(`CreateManualBookRequest`)이 쓰인다.
+응답의 책 정보(`RecordBook`)는 예스24 데이터를 DB에 저장하지 않는 설계(#47)에 따라 ISBN 도서는
+응답을 만들 때 예스24에서 채우고(service.py), 조회에 실패하면 `title` 등이 null이다.
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -24,6 +25,9 @@ from app.core.dates import today_kst
 from app.core.schema import CamelModel
 
 REVIEW_MAX_LENGTH = 2000
+# 한 번에 받는 기록 수. ISBN 도서마다 예스24를 조회하므로(초당 10회) 최대를 50으로 막는다(#56 결정)
+LIST_DEFAULT_LIMIT = 30
+LIST_MAX_LIMIT = 50
 TITLE_MAX_LENGTH = 300  # books.title의 CHECK(app/core/books.py)와 같다
 AUTHOR_MAX_LENGTH = 100
 AUTHORS_MAX_COUNT = 10
@@ -205,7 +209,7 @@ class ListRecordsQuery(BaseModel):
     year: Annotated[int, Field(ge=1900, le=2100)] | None = None
     month: Annotated[int, Field(ge=1, le=12)] | None = None
     category: CategoryCode | None = None
-    limit: Annotated[int, Field(ge=1, le=100)] = 30
+    limit: Annotated[int, Field(ge=1, le=LIST_MAX_LIMIT)] = LIST_DEFAULT_LIMIT
     cursor: Annotated[str, Field(max_length=100)] | None = None
 
     @model_validator(mode="after")
@@ -213,3 +217,50 @@ class ListRecordsQuery(BaseModel):
         if self.month is not None and self.year is None:
             raise ValueError("월을 지정하려면 연도도 함께 지정해주세요.")
         return self
+
+
+# ---- 응답 ----
+
+
+class RecordBook(CamelModel):
+    """기록에 딸린 책. ISBN 도서는 예스24에서 채우고, 직접 입력 도서는 저장된 값이다."""
+
+    id: UUID = Field(description="북콕 도서 id(직접 입력 도서의 `bookId`와 같다)")
+    isbn13: str | None = Field(description="ISBN 도서의 ISBN-13. 직접 입력 도서는 null")
+    title: str | None = Field(
+        description="제목. 예스24 조회에 실패한 ISBN 도서는 null(ISBN으로 나중에 다시 조회)"
+    )
+    authors: list[str] = Field(description="저자. 모르거나 조회에 실패하면 빈 목록")
+    publisher: str | None = Field(description="출판사(예스24). 직접 입력 도서는 null")
+    cover_url: str | None = Field(description="표지(예스24). 직접 입력 도서는 null")
+    page_count: int | None = Field(description="쪽수(예스24). 모르거나 직접 입력 도서는 null")
+    buy_url: str | None = Field(
+        description="예스24 상품 상세 링크(출처 표기용). 직접 입력 도서는 null"
+    )
+
+
+class RecordItem(CamelModel):
+    id: UUID
+    read_date: date = Field(description="읽은 날짜(KST) YYYY-MM-DD", examples=["2026-12-01"])
+    rating: float = Field(description="평점 0.5~5.0, 0.5 단위")
+    review: str | None
+    category: CategoryCode = Field(
+        description="이 기록의 카테고리. `categoryOverride`가 있으면 그 값, 없으면 책의 카테고리"
+    )
+    category_override: CategoryCode | None = Field(description="직접 지정한 카테고리")
+    created_at: datetime
+    book: RecordBook
+
+
+class RecordListResponse(CamelModel):
+    items: list[RecordItem]
+    next_cursor: str | None = Field(description="다음 페이지 커서. 마지막 페이지면 null")
+
+
+class ManualBookResponse(CamelModel):
+    """직접 입력 도서 등록 응답. `id`를 기록 등록의 `bookId`로 쓴다."""
+
+    id: UUID
+    title: str
+    authors: list[str]
+    category: CategoryCode

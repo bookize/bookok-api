@@ -206,7 +206,7 @@ def test_list_query_month_requires_year() -> None:
         {"year": 2026, "month": 0},
         {"year": 2026, "month": 13},
         {"limit": 0},
-        {"limit": 101},
+        {"limit": 51},
         {"category": "NOPE"},
         {"cursor": "x" * 101},
     ],
