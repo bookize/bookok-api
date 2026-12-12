@@ -1,0 +1,180 @@
+"""성인 독서 기록(/api/reading-records)과 직접 입력 도서 등록(/api/manual-books).
+
+로그인이 필요하다(CurrentUser). 성인 경로라 App Check는 요구하지 않는다(docs/09-shared-backend.md
+4장). 회원 id와 기록 내용은 로그에 남기지 않는다.
+
+아직 만들지 않은 것(현재 앱 화면이 쓰지 않아 나중에 진행): 내 직접 입력 도서 목록(`GET
+/api/manual-books`), 직접 입력 도서 수정·삭제, 독서 목표(`/api/reading-goals`).
+"""
+
+from typing import Annotated, Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, Response
+from fastapi.responses import JSONResponse
+
+from app.core.auth import CurrentUser
+from app.core.errors import (
+    ErrorResponse,
+    InvalidField,
+    InvalidInputError,
+    RateLimitedError,
+)
+from app.core.ratelimit import user_rate_limit
+
+from . import service
+from .cursor import InvalidCursor
+from .errors import BookNotFound, DuplicateRecord, RecordNotFound
+from .schemas import (
+    CreateManualBookRequest,
+    CreateRecordRequest,
+    ListRecordsQuery,
+    ManualBookResponse,
+    RecordItem,
+    RecordListResponse,
+    UpdateRecordRequest,
+)
+
+router = APIRouter(prefix="/api", tags=["reading-records"])
+
+# 기록 등록은 새 ISBN이면 예스24를 부르므로 회원당 분당 30회로 막는다(옛 앱과 같다).
+# 직접 입력 도서 등록도 같은 한도를 따로 센다. 메모리 기반이라 인스턴스 하나 기준이다(#54)
+_RECORD_CREATE_LIMIT = Depends(user_rate_limit("reading_records_create", 30, 60))
+_MANUAL_BOOK_CREATE_LIMIT = Depends(user_rate_limit("manual_books_create", 30, 60))
+
+_AUTH: dict[int | str, dict[str, Any]] = {
+    401: {"model": ErrorResponse, "description": "로그인 토큰이 없거나 잘못됨"},
+    403: {"model": ErrorResponse, "description": "탈퇴 유예 중(account_deleted)"},
+}
+_INPUT: dict[int | str, dict[str, Any]] = {
+    400: {"model": InvalidInputError, "description": "입력 검증 실패"},
+}
+_LIMITED: dict[int | str, dict[str, Any]] = {
+    429: {"model": RateLimitedError, "description": "요청 제한(회원당 분당 30회)"},
+}
+_UPSTREAM: dict[int | str, dict[str, Any]] = {
+    503: {
+        "model": ErrorResponse,
+        "description": "예스24를 쓸 수 없음(책 정보를 채우지 못한 책은 null)",
+    },
+}
+_RECORD_NOT_FOUND: dict[int | str, dict[str, Any]] = {
+    404: {"model": ErrorResponse, "description": "기록이 없거나 내 기록이 아님(not_found)"},
+}
+_DUPLICATE: dict[int | str, dict[str, Any]] = {
+    409: {
+        "model": ErrorResponse,
+        "description": "같은 책을 같은 날짜에 이미 기록함(duplicate_record)",
+    },
+}
+
+
+def _error(status: int, code: str) -> JSONResponse:
+    return JSONResponse(status_code=status, content={"error": code})
+
+
+@router.get(
+    "/reading-records",
+    response_model=RecordListResponse,
+    responses={**_AUTH, **_INPUT, **_UPSTREAM},
+    summary="내 독서 기록 목록",
+)
+async def list_records(
+    query: Annotated[ListRecordsQuery, Query()], user: CurrentUser
+) -> RecordListResponse:
+    """읽은 날짜 최신순. `nextCursor`를 `cursor`로 보내 다음 페이지를 받는다."""
+    try:
+        page = await service.list_records(user.id, query)
+    except InvalidCursor:
+        raise InvalidField("cursor") from None
+    return RecordListResponse(
+        items=await service.to_items(page.items), next_cursor=page.next_cursor
+    )
+
+
+@router.post(
+    "/reading-records",
+    status_code=201,
+    response_model=RecordItem,
+    dependencies=[_RECORD_CREATE_LIMIT],
+    responses={
+        **_AUTH,
+        **_INPUT,
+        **_LIMITED,
+        **_DUPLICATE,
+        **_UPSTREAM,
+        404: {"model": ErrorResponse, "description": "예스24에 없는 ISBN(book_not_found)"},
+    },
+    summary="독서 기록 등록",
+)
+async def create_record(req: CreateRecordRequest, user: CurrentUser) -> RecordItem | JSONResponse:
+    """책은 `isbn13`(검색해서 고른 책) 또는 `bookId`(직접 입력한 책) 중 하나로 지정한다."""
+    try:
+        row = await service.create_record(user.id, req)
+    except BookNotFound:
+        return _error(404, "book_not_found")
+    except DuplicateRecord:
+        return _error(409, "duplicate_record")
+    return await service.to_item(row)
+
+
+@router.get(
+    "/reading-records/{record_id}",
+    response_model=RecordItem,
+    responses={**_AUTH, **_INPUT, **_RECORD_NOT_FOUND, **_UPSTREAM},
+    summary="독서 기록 하나",
+)
+async def get_record(record_id: UUID, user: CurrentUser) -> RecordItem | JSONResponse:
+    try:
+        row = await service.get_record(user.id, record_id)
+    except RecordNotFound:
+        return _error(404, "not_found")
+    return await service.to_item(row)
+
+
+@router.patch(
+    "/reading-records/{record_id}",
+    response_model=RecordItem,
+    responses={**_AUTH, **_INPUT, **_RECORD_NOT_FOUND, **_DUPLICATE, **_UPSTREAM},
+    summary="독서 기록 수정",
+)
+async def update_record(
+    record_id: UUID, req: UpdateRecordRequest, user: CurrentUser
+) -> RecordItem | JSONResponse:
+    """보낸 필드만 바꾼다. 후기·카테고리 직접 지정은 null로 지울 수 있다."""
+    try:
+        row = await service.update_record(user.id, record_id, req)
+    except RecordNotFound:
+        return _error(404, "not_found")
+    except DuplicateRecord:
+        return _error(409, "duplicate_record")
+    return await service.to_item(row)
+
+
+@router.delete(
+    "/reading-records/{record_id}",
+    status_code=204,
+    response_class=Response,
+    responses={**_AUTH, **_INPUT, **_RECORD_NOT_FOUND},
+    summary="독서 기록 삭제",
+)
+async def delete_record(record_id: UUID, user: CurrentUser) -> Response:
+    try:
+        await service.delete_record(user.id, record_id)
+    except RecordNotFound:
+        return _error(404, "not_found")
+    return Response(status_code=204)
+
+
+@router.post(
+    "/manual-books",
+    status_code=201,
+    response_model=ManualBookResponse,
+    dependencies=[_MANUAL_BOOK_CREATE_LIMIT],
+    responses={**_AUTH, **_INPUT, **_LIMITED},
+    summary="직접 입력 도서 등록",
+)
+async def create_manual_book(req: CreateManualBookRequest, user: CurrentUser) -> ManualBookResponse:
+    """검색에 없는 책을 직접 만든다. 만든 회원만 볼 수 있고, 응답의 `id`를 기록 등록의
+    `bookId`로 쓴다."""
+    return service.manual_book_response(await service.create_manual_book(user.id, req))

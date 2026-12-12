@@ -16,6 +16,7 @@ from app.features.engagement.router import router as engagement_router
 from app.features.kids.router import router as kids_router
 from app.features.libraries.router import router as libraries_router
 from app.features.recommendations.router import router as recommendations_router
+from app.features.records.router import router as records_router
 from app.integrations.llm import aclose_clients
 
 install_log_filters()  # uvicorn access log에 클라이언트 IP와 동네(region 쿼리)를 남기지 않는다
@@ -45,6 +46,7 @@ app.include_router(account_router)
 app.include_router(kids_router)
 app.include_router(categories_router)
 app.include_router(books_router)
+app.include_router(records_router)
 
 
 # 업타임 체크용. run.app 주소는 /healthz를 Cloud Run 앞단이 가로채므로 /health를 쓴다.
