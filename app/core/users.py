@@ -51,6 +51,8 @@ class TokenIdentity:
     subject: str  # Firebase uid 또는 Supabase sub(auth.users.id)
     provider: str  # google, apple, kakao, email 등
     auth_time: datetime | None = None  # 마지막 로그인 시각(Firebase만, 탈퇴 재인증용)
+    # 이 Firebase 계정에 연결된 로그인 방법 전부(google, apple 등). 탈퇴 때 Apple 해지 여부를 정한다
+    linked_providers: frozenset[str] = frozenset()
 
 
 def canonical_uuid(value: str) -> UUID | None:

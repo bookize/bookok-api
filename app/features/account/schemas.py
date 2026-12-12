@@ -36,3 +36,22 @@ class ConsentResponse(CamelModel):
     app: AppName
     agreed_at: datetime
     withdrawn_at: datetime | None
+
+
+class DeleteMeRequest(CamelModel):
+    """탈퇴 요청. Apple로 로그인한 적 있는 회원만 두 값을 보낸다.
+
+    앱이 탈퇴 직전에 Apple 로그인을 다시 받아 얻은 authorization code(5분 안에 1번만 쓸 수 있다)와,
+    그 code를 받은 앱. 서버가 앱에 맞는 client_id로 토큰을 바꿔 바로 해지한다.
+    """
+
+    app: AppName | None = None
+    apple_authorization_code: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4096)]
+        | None
+    ) = None
+
+
+class DeletionResponse(CamelModel):
+    deleted_at: datetime  # 탈퇴 요청 시각
+    purge_after: datetime  # 이 시각 뒤 삭제 작업이 회원 데이터를 지운다. 그전에는 복구할 수 있다

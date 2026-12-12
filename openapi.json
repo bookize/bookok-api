@@ -552,6 +552,88 @@
           }
         ]
       },
+      "delete": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Delete Me",
+        "description": "탈퇴 요청. 7일 동안은 `POST /api/me/restore`로 되돌릴 수 있다.",
+        "operationId": "delete_me_api_me_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DeleteMeRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 토큰이 없거나 잘못됨(unauthorized), 로그인한 지 5분이 지남(reauth_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "이미 탈퇴 유예 중(account_deleted), 전환기 Supabase 토큰(firebase_login_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Apple 토큰 해지 실패(탈퇴하지 않음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
       "patch": {
         "tags": [
           "account"
@@ -719,6 +801,43 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/me/restore": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Restore Me",
+        "description": "탈퇴 유예 중 복구. 탈퇴 유예 중에도 부를 수 있는 유일한 API다.",
+        "operationId": "restore_me_api_me_restore_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1124,6 +1243,62 @@
           "withdrawnAt"
         ],
         "title": "ConsentResponse"
+      },
+      "DeleteMeRequest": {
+        "properties": {
+          "app": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "kids",
+                  "adult",
+                  "web"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App"
+          },
+          "appleAuthorizationCode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4096,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appleauthorizationcode"
+          }
+        },
+        "type": "object",
+        "title": "DeleteMeRequest",
+        "description": "탈퇴 요청. Apple로 로그인한 적 있는 회원만 두 값을 보낸다.\n\n앱이 탈퇴 직전에 Apple 로그인을 다시 받아 얻은 authorization code(5분 안에 1번만 쓸 수 있다)와,\n그 code를 받은 앱. 서버가 앱에 맞는 client_id로 토큰을 바꿔 바로 해지한다."
+      },
+      "DeletionResponse": {
+        "properties": {
+          "deletedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deletedat"
+          },
+          "purgeAfter": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Purgeafter"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deletedAt",
+          "purgeAfter"
+        ],
+        "title": "DeletionResponse"
       },
       "ErrorResponse": {
         "properties": {
