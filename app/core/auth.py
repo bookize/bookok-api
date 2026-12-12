@@ -7,6 +7,7 @@
 라우터에서는 `user: CurrentUser`로 쓴다. 토큰, 회원 id, 검증 실패 이유는 로그와 응답에 넣지 않는다.
 """
 
+import asyncio
 import re
 import time
 from collections.abc import Awaitable, Callable
@@ -42,14 +43,24 @@ async def _fetch_firebase_jwks() -> tuple[dict[str, Any], float]:
             resp.raise_for_status()
     except httpx.HTTPError as exc:
         raise UpstreamUnavailable("firebase", "jwks") from exc
+    try:
+        data = resp.json()
+    except ValueError as exc:
+        raise UpstreamUnavailable("firebase", "jwks") from exc
+    if not isinstance(data, dict):
+        raise UpstreamUnavailable("firebase", "jwks")
     match = _MAX_AGE.search(resp.headers.get("cache-control", ""))
-    return resp.json(), float(match.group(1)) if match else 3600.0
+    return data, float(match.group(1)) if match else 3600.0
+
+
+_RETRY_SECONDS = 60.0  # 다시 받기(성공·실패 모두) 최소 간격
 
 
 class FirebaseKeys:
     """Firebase 서명 공개 키 캐시.
 
-    만료됐거나 모르는 kid면 다시 받는다. 모르는 kid로는 1분에 한 번만 받는다.
+    만료됐거나 모르는 kid면 다시 받되, 시도(실패 포함)는 1분에 한 번만 한다.
+    다시 받기에 실패하면 가진 키로 계속 검증하고, 키가 하나도 없을 때만 UpstreamUnavailable.
     """
 
     def __init__(
@@ -60,19 +71,32 @@ class FirebaseKeys:
         self._keys: dict[str, jwt.PyJWK] = {}
         self._expires_at = 0.0
         self._fetched_at = float("-inf")
+        self._lock = asyncio.Lock()
+
+    def _should_fetch(self, kid: str, now: float) -> bool:
+        if now - self._fetched_at < _RETRY_SECONDS:
+            return False
+        return now >= self._expires_at or kid not in self._keys
 
     async def get(self, kid: str) -> jwt.PyJWK | None:
-        now = self._clock()
-        expired = now >= self._expires_at
-        unknown_retry = kid not in self._keys and now - self._fetched_at >= 60.0
-        if expired or unknown_retry:
-            data, max_age = await self._fetch()
-            self._keys = {
-                k.key_id: k for k in jwt.PyJWKSet.from_dict(data).keys if k.key_id is not None
-            }
-            self._fetched_at = now
-            self._expires_at = now + max_age
+        if self._should_fetch(kid, self._clock()):
+            async with self._lock:
+                now = self._clock()
+                if self._should_fetch(kid, now):
+                    await self._refresh(now)
+        if not self._keys:
+            raise UpstreamUnavailable("firebase", "jwks")
         return self._keys.get(kid)
+
+    async def _refresh(self, now: float) -> None:
+        self._fetched_at = now  # 실패해도 기록해서 장애 중 요청마다 다시 받지 않는다
+        try:
+            data, max_age = await self._fetch()
+            keys = {k.key_id: k for k in jwt.PyJWKSet.from_dict(data).keys if k.key_id is not None}
+        except (UpstreamUnavailable, jwt.PyJWKSetError):
+            return  # 가진 키(stale)로 계속 검증한다
+        self._keys = keys
+        self._expires_at = now + max_age
 
 
 firebase_keys = FirebaseKeys()

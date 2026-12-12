@@ -9,7 +9,7 @@ import pytest
 
 from app.core import auth
 from app.core.config import settings
-from app.core.errors import Unauthorized
+from app.core.errors import Unauthorized, UpstreamUnavailable
 from tests.auth_tokens import (
     JWKS,
     PROJECT_ID,
@@ -155,3 +155,50 @@ def test_firebase_keys_cached_and_refetched_on_expiry_or_unknown_kid():
     now[0] = 200.0
     asyncio.run(get("test-kid"))
     assert calls == 3
+
+
+def test_firebase_keys_keep_stale_keys_and_back_off_when_refetch_fails():
+    calls = 0
+    fail = False
+    now = [0.0]
+
+    async def fetch():
+        nonlocal calls
+        calls += 1
+        if fail:
+            raise UpstreamUnavailable("firebase", "jwks")
+        return JWKS, 100.0
+
+    keys = auth.FirebaseKeys(fetch=fetch, clock=lambda: now[0])
+
+    async def get(kid):
+        return await keys.get(kid)
+
+    assert asyncio.run(get("test-kid")) is not None
+    # 만료 후 다시 받기에 실패해도 가진 키로 통과한다
+    fail = True
+    now[0] = 200.0
+    assert asyncio.run(get("test-kid")) is not None
+    assert calls == 2
+    # 실패 직후에는 만료·모르는 kid여도 1분 동안 다시 받지 않는다
+    assert asyncio.run(get("test-kid")) is not None
+    assert asyncio.run(get("random-kid")) is None
+    assert calls == 2
+    now[0] = 261.0
+    assert asyncio.run(get("test-kid")) is not None
+    assert calls == 3
+
+
+def test_firebase_keys_without_cache_raise_upstream_unavailable():
+    calls = 0
+
+    async def fetch():
+        nonlocal calls
+        calls += 1
+        return {"keys": "not-a-list"}, 100.0
+
+    keys = auth.FirebaseKeys(fetch=fetch, clock=lambda: 0.0)
+    for _ in range(2):
+        with pytest.raises(UpstreamUnavailable):
+            asyncio.run(keys.get("test-kid"))
+    assert calls == 1
