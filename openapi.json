@@ -1913,6 +1913,118 @@
           }
         ]
       }
+    },
+    "/api/stats": {
+      "get": {
+        "tags": [
+          "stats"
+        ],
+        "summary": "내 독서 통계",
+        "description": "기간별 읽은 책 수, 평균 평점, 카테고리별·평점별 분포와 기록이 있는 연도 목록.",
+        "operationId": "get_stats_api_stats_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "year",
+                "month"
+              ],
+              "type": "string",
+              "description": "`all` 전체(연도별), `year` 한 해(월별), `month` 한 달(일별)",
+              "default": "all",
+              "title": "Period"
+            },
+            "description": "`all` 전체(연도별), `year` 한 해(월별), `month` 한 달(일별)"
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`year`·`month`일 때 필수(1900~2100)",
+              "title": "Year"
+            },
+            "description": "`year`·`month`일 때 필수(1900~2100)"
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`month`일 때 필수(1~12)",
+              "title": "Month"
+            },
+            "description": "`month`일 때 필수(1~12)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "기간이 올바르지 않음(field: period·year·month)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중(account_deleted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2191,6 +2303,25 @@
         ],
         "title": "BookSummaryItem"
       },
+      "Bucket": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "year: `01`~`12`(월), month: `01`~일수(일), all: 연도 `2026`"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "count"
+        ],
+        "title": "Bucket"
+      },
       "CategoriesResponse": {
         "properties": {
           "items": {
@@ -2233,6 +2364,31 @@
           "name"
         ],
         "title": "CategoryItem"
+      },
+      "CategoryStat": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "description": "표준 카테고리 코드"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "ratio": {
+            "type": "number",
+            "title": "Ratio",
+            "description": "전체 대비 비율(0~1)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "count",
+          "ratio"
+        ],
+        "title": "CategoryStat"
       },
       "ChildResponse": {
         "properties": {
@@ -2939,6 +3095,33 @@
         ],
         "title": "MeResponse"
       },
+      "PeriodInfo": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": [
+              "all",
+              "year",
+              "month"
+            ],
+            "title": "Period"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "month": {
+            "type": "integer",
+            "title": "Month"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period"
+        ],
+        "title": "PeriodInfo",
+        "description": "요청한 기간. 값이 없는 `year`·`month`는 null이 아니라 생략한다(옛 앱 응답과 같다)."
+      },
       "RateLimitedError": {
         "properties": {
           "error": {
@@ -2968,6 +3151,25 @@
         ],
         "title": "RateLimitedError",
         "description": "429. `reason`이 있으면 웹이 안내 문구를 고른다.\n\n- minute: 1분 한도. 잠시 후 다시\n- daily: 사용자(IP·세션) 하루 한도. 내일 다시\n- global: 서비스 전체 하루 한도(비상 차단). 내일 다시"
+      },
+      "RatingStat": {
+        "properties": {
+          "rating": {
+            "type": "number",
+            "title": "Rating",
+            "description": "0.5~5.0, 0.5 단위"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rating",
+          "count"
+        ],
+        "title": "RatingStat"
       },
       "RecommendItem": {
         "properties": {
@@ -3440,6 +3642,71 @@
         ],
         "title": "RelaxSuggestion",
         "description": "결과가 3권 미만일 때 조건을 넓히자는 제안."
+      },
+      "StatsResponse": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/PeriodInfo"
+          },
+          "totalCount": {
+            "type": "integer",
+            "title": "Totalcount"
+          },
+          "avgRating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avgrating",
+            "description": "소수 1자리(반올림). 기록이 없으면 null"
+          },
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/Bucket"
+            },
+            "type": "array",
+            "title": "Buckets"
+          },
+          "byCategory": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryStat"
+            },
+            "type": "array",
+            "title": "Bycategory",
+            "description": "count 내림차순, 동률은 표준 카테고리 순서"
+          },
+          "ratingDistribution": {
+            "items": {
+              "$ref": "#/components/schemas/RatingStat"
+            },
+            "type": "array",
+            "title": "Ratingdistribution",
+            "description": "0.5~5.0 10칸 전부(0건 포함)"
+          },
+          "availableYears": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Availableyears",
+            "description": "기록이 있는 연도(내림차순). 기간과 무관"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "totalCount",
+          "avgRating",
+          "buckets",
+          "byCategory",
+          "ratingDistribution",
+          "availableYears"
+        ],
+        "title": "StatsResponse"
       },
       "UpdateChildRequest": {
         "properties": {

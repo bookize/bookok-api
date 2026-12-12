@@ -5,14 +5,12 @@ from datetime import date
 import pytest
 from pydantic import ValidationError
 
-from app.features.stats.schemas import AllPeriod, MonthPeriod, StatRecord, YearPeriod
+from app.features.stats.schemas import AllPeriod, MonthPeriod, PeriodInfo, StatRecord, YearPeriod
 from app.features.stats.service import compute_stats, parse_period
 
 
-def rec(read_date: str, rating: float, category: str = "NOVEL", pages: int | None = 200):
-    return StatRecord(
-        read_date=date.fromisoformat(read_date), rating=rating, category=category, page_count=pages
-    )
+def rec(read_date: str, rating: float, category: str = "NOVEL"):
+    return StatRecord(read_date=date.fromisoformat(read_date), rating=rating, category=category)
 
 
 # Hono 테스트의 기록 7건(다른 사용자 기록은 호출 쪽이 거르므로 넣지 않는다)
@@ -20,7 +18,7 @@ RECORDS = [
     rec("2026-01-15", 4),
     rec("2026-01-20", 3.5, "SCIENCE"),
     rec("2026-03-31", 5, "HISTORY"),  # 사용자 지정 카테고리가 이미 반영돼 들어온다
-    rec("2026-02-28", 0.5, pages=None),
+    rec("2026-02-28", 0.5),
     rec("2025-12-31", 3),
     rec("2024-07-01", 4),
     rec("2024-02-29", 4),
@@ -36,7 +34,6 @@ def test_year_period() -> None:
     assert (s.period.period, s.period.year, s.period.month) == ("year", 2026, None)
     assert s.total_count == 4  # 2025-12-31은 경계 밖
     assert s.avg_rating == 3.3  # (4+3.5+5+0.5)/4 = 3.25 → 반올림
-    assert s.total_pages == 600  # 쪽수 모르는 책은 0
     assert [b.key for b in s.buckets] == [f"{m:02d}" for m in range(1, 13)]
     assert counts(s) == {"01": 2, "02": 1, "03": 1}
     # count 내림차순, 동률은 표준 카테고리 순서(SCIENCE가 HISTORY보다 앞)
@@ -80,7 +77,6 @@ def test_all_period_fills_empty_years_ascending() -> None:
     assert s.total_count == 7
     assert [(b.key, b.count) for b in s.buckets] == [("2024", 2), ("2025", 1), ("2026", 4)]
     assert s.avg_rating == 3.4  # 24/7 = 3.43
-    assert s.total_pages == 1200
     assert abs(sum(c.ratio for c in s.by_category) - 1) < 1e-9
 
 
@@ -96,7 +92,7 @@ def test_all_period_gap_year_is_zero() -> None:
 
 def test_no_records() -> None:
     s = compute_stats([], AllPeriod())
-    assert (s.total_count, s.avg_rating, s.total_pages) == (0, None, 0)
+    assert (s.total_count, s.avg_rating) == (0, None)
     assert s.buckets == []
     assert s.by_category == []
     assert len(s.rating_distribution) == 10
@@ -162,3 +158,26 @@ def test_parse_period_accepts_query_strings() -> None:
 def test_parse_period_rejects_invalid(period, year, month) -> None:
     with pytest.raises(ValidationError):
         parse_period(period, year, month)
+
+
+def test_period_echo_omits_missing_year_and_month() -> None:
+    """값이 없는 year·month는 null이 아니라 생략한다(옛 앱 응답과 같다)."""
+
+    def echo(period) -> dict:
+        return compute_stats([], period).period.model_dump(by_alias=True)
+
+    assert echo(AllPeriod()) == {"period": "all"}
+    assert echo(YearPeriod(year=2026)) == {"period": "year", "year": 2026}
+    assert echo(MonthPeriod(year=2026, month=3)) == {"period": "month", "year": 2026, "month": 3}
+
+
+def test_stats_response_has_no_total_pages() -> None:
+    """읽은 쪽수는 쪽수를 저장하지 않는 설계라 응답에 없다(#56 결정)."""
+    assert "totalPages" not in compute_stats([], AllPeriod()).model_dump(by_alias=True)
+
+
+def test_period_openapi_schema_says_year_and_month_are_optional_integers() -> None:
+    schema = PeriodInfo.model_json_schema(by_alias=True)
+    assert schema["required"] == ["period"]
+    assert schema["properties"]["year"]["type"] == "integer"
+    assert schema["properties"]["month"]["type"] == "integer"

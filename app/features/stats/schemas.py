@@ -4,9 +4,9 @@
 """
 
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.schema import CamelModel
 
@@ -20,7 +20,6 @@ class StatRecord(BaseModel):
     read_date: date  # KST 달력 날짜
     rating: float  # 0.5~5.0, 0.5 단위
     category: str
-    page_count: int | None = None  # 모르면 None. 합계에서 0으로 센다
 
 
 class AllPeriod(BaseModel):
@@ -42,10 +41,20 @@ StatsPeriod = Annotated[AllPeriod | YearPeriod | MonthPeriod, Field(discriminato
 
 
 # ---- API 스키마 ----
+def _omitted_not_null(schema: dict[str, Any]) -> None:
+    """year·month는 null이 아니라 생략되므로 OpenAPI에도 `integer`(선택)로 적는다."""
+    for name in ("year", "month"):
+        schema["properties"][name] = {"type": "integer", "title": name.title()}
+
+
 class PeriodInfo(CamelModel):
+    """요청한 기간. 값이 없는 `year`·`month`는 null이 아니라 생략한다(옛 앱 응답과 같다)."""
+
+    model_config = ConfigDict(json_schema_extra=_omitted_not_null)
+
     period: Literal["all", "year", "month"]
-    year: int | None = None
-    month: int | None = None
+    year: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    month: int | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class Bucket(CamelModel):
@@ -68,7 +77,6 @@ class StatsResponse(CamelModel):
     period: PeriodInfo
     total_count: int
     avg_rating: float | None = Field(description="소수 1자리(반올림). 기록이 없으면 null")
-    total_pages: int = Field(description="쪽수를 아는 책만 합산")
     buckets: list[Bucket]
     by_category: list[CategoryStat] = Field(description="count 내림차순, 동률은 표준 카테고리 순서")
     rating_distribution: list[RatingStat] = Field(description="0.5~5.0 10칸 전부(0건 포함)")
