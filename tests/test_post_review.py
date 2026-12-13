@@ -195,3 +195,24 @@ def test_normalize_key() -> None:
     auto = post_review.normalize_key("", "p", "t")
     assert auto.startswith("auto-")
     assert auto == post_review.normalize_key(None, "p", "t")
+
+
+def test_summary_includes_cross_verification_stats_when_present(tmp_path: Path) -> None:
+    (tmp_path / "verify_stats.json").write_text(
+        json.dumps({"candidates": 3, "kept": 1, "dropped_fp": 2}), encoding="utf-8"
+    )
+    assert _run(tmp_path, {"comments": [_comment(key="kept-one")]}) == 0
+    summary = (tmp_path / "summary_comment.md").read_text(encoding="utf-8")
+    assert "- 교차 검증: 후보 3건 중 1건 통과 (오탐 2건 제외)" in summary
+
+
+def test_all_candidates_dropped_as_false_positives_approves(tmp_path: Path) -> None:
+    (tmp_path / "verify_stats.json").write_text(
+        json.dumps({"candidates": 2, "kept": 0, "dropped_fp": 2}), encoding="utf-8"
+    )
+    assert _run(tmp_path, {"comments": []}) == 0
+    summary = (tmp_path / "summary_comment.md").read_text(encoding="utf-8")
+    assert "판정: **Approve**" in summary
+    assert "- 교차 검증: 후보 2건 중 0건 통과 (오탐 2건 제외)" in summary
+    assert (tmp_path / "open_threads").read_text(encoding="utf-8") == "0"
+    assert _payload(tmp_path)["comments"] == []

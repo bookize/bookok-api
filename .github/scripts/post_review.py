@@ -126,6 +126,12 @@ def main(argv: list[str]) -> int:
     prior = json.loads(prior_path.read_text(encoding="utf-8")) if prior_path.exists() else []
     scope_path = ctx / "review_scope.json"
     scope = json.loads(scope_path.read_text(encoding="utf-8")) if scope_path.exists() else {}
+    verify_stats_path = ctx / "verify_stats.json"
+    verify_stats = (
+        json.loads(verify_stats_path.read_text(encoding="utf-8"))
+        if verify_stats_path.exists()
+        else {}
+    )
     valid = parse_valid_right_lines(
         (ctx / "pr_diff.patch").read_bytes().decode("utf-8", errors="replace")
     )
@@ -210,6 +216,14 @@ def main(argv: list[str]) -> int:
     ]
     if remaining:
         status.append(f"- 아직 해결되지 않은 이전 스레드: {remaining}건")
+    verify_candidates = int(verify_stats.get("candidates") or 0)
+    if verify_candidates > 0:
+        verify_kept = int(verify_stats.get("kept") or 0)
+        verify_dropped = int(verify_stats.get("dropped_fp") or 0)
+        status.append(
+            f"- 교차 검증: 후보 {verify_candidates}건 중 {verify_kept}건 통과 "
+            f"(오탐 {verify_dropped}건 제외)"
+        )
     if skipped_dup:
         status.append(f"- 이전 리뷰와 같은 지적 {skipped_dup}건은 다시 달지 않았습니다.")
     summary = [
