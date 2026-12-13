@@ -18,8 +18,8 @@ down_revision: str | None = "0003"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-# app/core/books.py CATEGORIES와 같은 값(성인 앱 0001_init.sql). 마이그레이션은 앱 코드를 import하지
-# 않고 그 시점의 값을 고정한다(테스트가 두 값이 같은지 확인한다).
+# app/core/categories.py CATEGORIES와 같은 값(성인 앱 0001_init.sql). 마이그레이션은 앱 코드를
+# import하지 않고 그 시점의 값을 고정한다(테스트가 두 값이 같은지 확인한다).
 CATEGORIES = (
     ("NOVEL", "소설"),
     ("POEM_ESSAY", "시·에세이"),

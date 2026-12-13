@@ -61,7 +61,7 @@ def assert_denied(sql: str, role: db.DbRole, **params: Any) -> None:
 
 
 def seed_member(engine: AsyncEngine, *, deleted_days_ago: float | None) -> UUID:
-    """회원 한 명과 약관 동의, 자녀, 직접 입력 도서, 찜(직접 입력·ISBN 도서)."""
+    """회원 한 명과 약관 동의, 자녀, 직접 입력 도서, 찜·독서 기록(두 종류 도서), 연간 목표."""
     user_id = uuid4()
     deleted_at = None if deleted_days_ago is None else NOW - timedelta(days=deleted_days_ago)
     owner(
@@ -92,6 +92,19 @@ def seed_member(engine: AsyncEngine, *, deleted_days_ago: float | None) -> UUID:
         id=user_id,
         isbn=ISBN,
     )
+    owner(
+        engine,
+        "INSERT INTO reading_records (user_id, book_id, read_date, rating) VALUES"
+        " (:id, :id, '2026-12-01', 4.5),"
+        " (:id, (SELECT id FROM books WHERE isbn13 = :isbn), '2026-12-01', 4)",
+        id=user_id,
+        isbn=ISBN,
+    )
+    owner(
+        engine,
+        "INSERT INTO reading_goals (user_id, year, target_count) VALUES (:id, 2026, 30)",
+        id=user_id,
+    )
     return user_id
 
 
@@ -101,6 +114,8 @@ MEMBER_ROWS = {
     "children": "SELECT count(*) FROM kids.children WHERE parent_id = :id",
     "own books": "SELECT count(*) FROM books WHERE created_by = :id",
     "scraps": "SELECT count(*) FROM book_scraps WHERE user_id = :id",
+    "records": "SELECT count(*) FROM reading_records WHERE user_id = :id",
+    "goals": "SELECT count(*) FROM reading_goals WHERE user_id = :id",
 }
 
 
@@ -123,6 +138,8 @@ def test_purge_role_deletes_member_and_cascades(owner_engine):
             "children": 1,
             "own books": 1,
             "scraps": 2,
+            "records": 2,
+            "goals": 1,
         }
     # 공유 도서 마스터(ISBN 도서)는 남는다
     assert count(owner_engine, "SELECT count(*) FROM books WHERE isbn13 = :isbn", isbn=ISBN) == 1
@@ -139,6 +156,8 @@ def test_purge_role_cannot_read_member_data(owner_engine):
         "SELECT count(*) FROM user_consents",
         "SELECT count(*) FROM kids.children",
         "SELECT count(*) FROM book_scraps",
+        "SELECT count(*) FROM reading_records",
+        "SELECT count(*) FROM reading_goals",
         "SELECT count(*) FROM recommendation_request",
     ):
         assert_denied(sql, "api_purge")

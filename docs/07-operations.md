@@ -29,7 +29,7 @@ Cloud Scheduler(매일, 준비 후) ▶ Cloud Run Job bookok-api-delete-accounts
 | 이름 | 운영 값 | 뜻 |
 |---|---|---|
 | `TRUSTED_PROXY_HOPS` | `1` | `X-Forwarded-For`에서 믿을 프록시 수. `run.app` 직접은 1(Cloud Run 앞단이 사용자 IP를 맨 오른쪽에 붙인다). 로드밸런서 경유는 2(`<사용자>, <로드밸런서>`) |
-| `CORS_ORIGINS` | `["https://bookok.kr"]` | 브라우저가 직접 호출하는 웹 출처 |
+| `CORS_ORIGINS` | `["https://bookok.kr"]` | 브라우저가 직접 호출하는 웹 출처. 성인 앱(Next.js 웹 + Capacitor WebView)이 `bookok-api`를 직접 부르게 되면(#56) 옛 Hono의 기본값인 `https://app.bookok.kr`, `capacitor://localhost`(iOS), `https://localhost`(Android)도 필요하다. WebView도 브라우저처럼 CORS를 적용한다. 허용 메서드는 `GET`·`POST`·`PATCH`·`DELETE` |
 | `FIREBASE_PROJECT_ID` | `bookok-491905` | Firebase ID 토큰의 aud·iss 검증(#48). 비우면 로그인 API가 모두 401 |
 | `SUPABASE_URL` | `https://<키즈 Supabase 프로젝트>.supabase.co` | 전환기 Supabase 토큰의 iss 검증(#48, #53까지) |
 | `DB_ROLE_SWITCH` | `false` | 트랜잭션마다 DB 역할(`api_core`·`api_kids`)과 RLS 회원 id를 건다. 켜는 순서는 `09-shared-backend.md` 8장. 준비 전에 켜면 모든 쿼리가 실패한다 |
