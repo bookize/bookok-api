@@ -13,6 +13,7 @@ from app.features.account.router import router as account_router
 from app.features.books.router import router as books_router
 from app.features.categories.router import router as categories_router
 from app.features.engagement.router import router as engagement_router
+from app.features.goals.router import router as goals_router
 from app.features.kids.router import router as kids_router
 from app.features.libraries.router import router as libraries_router
 from app.features.recommendations.router import router as recommendations_router
@@ -33,8 +34,9 @@ app = FastAPI(title="bookok-api", lifespan=lifespan)
 register_error_handlers(app)
 
 # 브라우저는 교차 출처 요청 전에 preflight로 메서드를 확인한다. API가 쓰는 메서드를 모두 허용해야
-# 웹 앱이 호출할 수 있다(tests/test_cors.py가 확인한다). DELETE는 기록 삭제·탈퇴가 쓴다.
-CORS_METHODS = ["GET", "POST", "PATCH", "DELETE"]
+# 웹 앱이 호출할 수 있다(tests/test_cors.py가 확인한다). DELETE는 기록 삭제·탈퇴가, PUT은 연간 독서
+# 목표 정하기가 쓴다.
+CORS_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"]
 CORS_HEADERS = ["Content-Type", "X-Session-Id", "Authorization", "X-Firebase-AppCheck"]
 
 
@@ -60,6 +62,7 @@ app.include_router(categories_router)
 app.include_router(books_router)
 app.include_router(records_router)
 app.include_router(stats_router)
+app.include_router(goals_router)
 
 
 # 업타임 체크용. run.app 주소는 /healthz를 Cloud Run 앞단이 가로채므로 /health를 쓴다.

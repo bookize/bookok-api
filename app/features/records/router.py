@@ -4,7 +4,7 @@
 4장). 회원 id와 기록 내용은 로그에 남기지 않는다.
 
 아직 만들지 않은 것(현재 앱 화면이 쓰지 않아 나중에 진행): 내 직접 입력 도서 목록(`GET
-/api/manual-books`), 직접 입력 도서 수정·삭제, 독서 목표(`/api/reading-goals`).
+/api/manual-books`), 직접 입력 도서 수정·삭제. 독서 목표는 `app/features/goals/`에 있다.
 """
 
 from typing import Annotated, Any
