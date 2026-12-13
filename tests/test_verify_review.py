@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 
 _spec = importlib.util.spec_from_file_location(
     "verify_review", Path(__file__).parents[1] / ".github/scripts/verify_review.py"
@@ -123,3 +124,39 @@ def test_apply_enforces_threshold_verdict_coercion_and_missing_fallback(
         "dropped_fp": 2,
     }
     assert "::warning::" in capsys.readouterr().err
+
+
+def test_ci_workflow_short_circuits_label_events_on_already_reviewed_sha() -> None:
+    ci = yaml.safe_load(
+        (Path(__file__).parents[1] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    )
+    steps = {s["name"]: s for s in ci["jobs"]["ai-review"]["steps"] if "name" in s}
+
+    status_run = steps["Post or update temporary reviewing comment"]["run"]
+    assert "ALREADY_REVIEWED=true" in status_run
+    assert "PREV_SHA" in status_run
+
+    for step_name in (
+        "Run Claude Code review (parallel explore)",
+        "Prepare verification targets",
+        "Run Claude Code cross-verification",
+        "Build review payloads",
+        "Post review threads",
+        "Update summary comment on success",
+        "Update summary comment on failure",
+    ):
+        assert "env.ALREADY_REVIEWED != 'true'" in str(steps[step_name].get("if", "")), step_name
+
+    expose_run = steps["Expose review result"]["run"]
+    assert "ALREADY_REVIEWED" in expose_run
+    assert "prior_threads.json" in expose_run
+
+
+def test_ci_workflow_cross_verification_prompt_includes_scope_and_truncation_notes() -> None:
+    ci = yaml.safe_load(
+        (Path(__file__).parents[1] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    )
+    steps = {s["name"]: s for s in ci["jobs"]["ai-review"]["steps"] if "name" in s}
+    verify_prompt = steps["Run Claude Code cross-verification"]["with"]["prompt"]
+    assert "${{ steps.ctx.outputs.scope_note }}" in verify_prompt
+    assert "${{ steps.ctx.outputs.truncated_note }}" in verify_prompt
