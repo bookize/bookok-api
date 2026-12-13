@@ -1,0 +1,45 @@
+{
+  "type": "object",
+  "properties": {
+    "decisions": {
+      "type": "array",
+      "description": "verify_targets.json의 각 후보 지적에 대한 오탐 교차 검증 판정 목록",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "verify_targets.json에 적힌 후보 지적의 key"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "keep",
+              "drop"
+            ],
+            "description": "실제 코드·CLAUDE.md 대조 결과 머지 전에 다뤄야 할 진짜 문제이면 keep, 오탐·과잉 지적이거나 사소하면 drop"
+          },
+          "confidence": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "지적이 실제 문제라는 확신도(0~100). 80 이상이면서 verdict가 keep인 항목만 최종 리뷰 스레드로 채택된다"
+          },
+          "reason": {
+            "type": "string",
+            "description": "실제 코드·호출부·테스트·CLAUDE.md 확인을 바탕으로 keep 또는 drop으로 판단한 한국어 근거 (1~3문장)"
+          }
+        },
+        "required": [
+          "key",
+          "verdict",
+          "confidence",
+          "reason"
+        ]
+      }
+    }
+  },
+  "required": [
+    "decisions"
+  ]
+}
