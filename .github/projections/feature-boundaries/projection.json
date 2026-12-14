@@ -1,0 +1,29 @@
+{
+  "id": "feature-boundaries",
+  "title": "Feature Architecture & Boundaries",
+  "extractor": {
+    "sources": [
+      ".github/projections/feature-boundaries/extract.py"
+    ],
+    "access": "files",
+    "command": [
+      "python3",
+      ".github/projections/feature-boundaries/extract.py"
+    ]
+  },
+  "execution": {
+    "scope": [
+      "app",
+      "jobs"
+    ],
+    "determinism": "pure"
+  },
+  "relevance": [
+    "app/**/*.py",
+    "jobs/**/*.py"
+  ],
+  "renderer": "graph",
+  "tokens": {
+    "estimator": "1"
+  }
+}
