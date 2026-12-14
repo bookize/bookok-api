@@ -62,7 +62,7 @@ gcloud sql instances create bookok-prod-db --project=$P --region=asia-northeast3
 
 ```zsh
 P=bookok-491905
-CONN=$P:asia-northeast3:bookok-prod-db
+CONN=${P}:asia-northeast3:bookok-prod-db   # zsh에서 $P:a…는 :a 수식어(절대경로)로 읽혀 주소가 깨진다
 # postgres(관리자)와 bookok_app 비밀번호를 만들어 바로 Secret Manager에 넣는다. 화면에 나오지 않는다
 PW=$(openssl rand -hex 24)
 gcloud sql users set-password postgres -i bookok-prod-db --project=$P --password="$PW"
@@ -153,11 +153,12 @@ ORDER BY 1, 2;
 
 ```zsh
 P=bookok-491905; R=asia-northeast3
-NEW=$P:$R:bookok-prod-db
-gcloud run services update bookok-api --project=$P --region=$R \
+NEW=${P}:${R}:bookok-prod-db
+# IMG: 0010까지 든 main 이미지(07-operations.md "배포"로 미리 빌드). 비어 있으면 실행하지 않는다
+gcloud run services update bookok-api --project=$P --region=$R --image=$IMG \
   --set-cloudsql-instances=$NEW --update-secrets=DATABASE_URL=DATABASE_URL_PROD:latest
 for J in bookok-api-purge bookok-api-migrate; do
-  gcloud run jobs update $J --project=$P --region=$R \
+  gcloud run jobs update $J --project=$P --region=$R --image=$IMG \
     --set-cloudsql-instances=$NEW --update-secrets=DATABASE_URL=DATABASE_URL_PROD:latest
 done
 gcloud run jobs execute bookok-api-migrate --project=$P --region=$R --wait   # 0008 → 0010
@@ -171,7 +172,7 @@ gcloud run jobs execute bookok-api-migrate --project=$P --region=$R --wait   # 0
 
 ```zsh
 P=bookok-491905; R=asia-northeast3
-OLD=$P:$R:bookok-dev-db
+OLD=${P}:${R}:bookok-dev-db
 gcloud run services update bookok-api --project=$P --region=$R \
   --set-cloudsql-instances=$OLD --update-secrets=DATABASE_URL=DATABASE_URL:latest
 gcloud run services update-traffic bookok-api --project=$P --region=$R --to-latest
