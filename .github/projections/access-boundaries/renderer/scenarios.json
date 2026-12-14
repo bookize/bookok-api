@@ -1,0 +1,193 @@
+{
+  "format": "projections.scenarios",
+  "version": 0,
+  "renderer": "access-boundaries",
+  "scenarios": [
+    {
+      "id": "empty",
+      "title": "Empty",
+      "description": "Revision with no FastAPI routers yet",
+      "extraction": {
+        "protocolVersion": 0,
+        "schema": "graph/v0",
+        "entities": [],
+        "relationships": []
+      }
+    },
+    {
+      "id": "shared-backend-snapshot",
+      "title": "Shared backend boundaries",
+      "description": "Snapshot across kids, account, adult, and public endpoints",
+      "extraction": {
+        "protocolVersion": 0,
+        "schema": "graph/v0",
+        "entities": [
+          {
+            "id": "route:GET /api/kids/children",
+            "kind": "route",
+            "label": "GET /api/kids/children",
+            "data": {
+              "method": "GET",
+              "path": "/api/kids/children",
+              "feature": "kids",
+              "boundary": "kids",
+              "auth": "CurrentUser",
+              "appCheck": "kids, web",
+              "rateLimit": "none",
+              "dbRole": "supabase:authenticated (transitional)",
+              "upstreams": ["supabase"]
+            }
+          },
+          {
+            "id": "route:DELETE /api/me",
+            "kind": "route",
+            "label": "DELETE /api/me",
+            "data": {
+              "method": "DELETE",
+              "path": "/api/me",
+              "feature": "account",
+              "boundary": "account",
+              "auth": "CurrentUser",
+              "appCheck": "none",
+              "rateLimit": "none",
+              "dbRole": "api_core + RLS",
+              "upstreams": ["apple"]
+            }
+          },
+          {
+            "id": "route:POST /api/reading-records",
+            "kind": "route",
+            "label": "POST /api/reading-records",
+            "data": {
+              "method": "POST",
+              "path": "/api/reading-records",
+              "feature": "records",
+              "boundary": "adult",
+              "auth": "CurrentUser",
+              "appCheck": "none",
+              "rateLimit": "user (30/min)",
+              "dbRole": "api_core + RLS",
+              "upstreams": ["yes24"]
+            }
+          },
+          {
+            "id": "route:POST /api/recommendations",
+            "kind": "route",
+            "label": "POST /api/recommendations",
+            "data": {
+              "method": "POST",
+              "path": "/api/recommendations",
+              "feature": "recommendations",
+              "boundary": "public",
+              "auth": "public",
+              "appCheck": "none",
+              "rateLimit": "quota (ip + session)",
+              "dbRole": "api_core",
+              "upstreams": ["data4library", "llm", "yes24"]
+            }
+          }
+        ],
+        "relationships": []
+      }
+    },
+    {
+      "id": "add-kids-and-rate-limit",
+      "title": "Add kids boundary and tighten rate limits",
+      "description": "Adds /api/kids/children with App Check and migrates kids DB role to api_kids + RLS",
+      "before": {
+        "protocolVersion": 0,
+        "schema": "graph/v0",
+        "entities": [
+          {
+            "id": "route:GET /api/me",
+            "kind": "route",
+            "label": "GET /api/me",
+            "data": {
+              "method": "GET",
+              "path": "/api/me",
+              "feature": "account",
+              "boundary": "account",
+              "auth": "CurrentUser",
+              "appCheck": "none",
+              "rateLimit": "none",
+              "dbRole": "api_core + RLS",
+              "upstreams": []
+            }
+          },
+          {
+            "id": "route:POST /api/reading-records",
+            "kind": "route",
+            "label": "POST /api/reading-records",
+            "data": {
+              "method": "POST",
+              "path": "/api/reading-records",
+              "feature": "records",
+              "boundary": "adult",
+              "auth": "CurrentUser",
+              "appCheck": "none",
+              "rateLimit": "none",
+              "dbRole": "api_core + RLS",
+              "upstreams": ["yes24"]
+            }
+          }
+        ],
+        "relationships": []
+      },
+      "after": {
+        "protocolVersion": 0,
+        "schema": "graph/v0",
+        "entities": [
+          {
+            "id": "route:GET /api/kids/children",
+            "kind": "route",
+            "label": "GET /api/kids/children",
+            "data": {
+              "method": "GET",
+              "path": "/api/kids/children",
+              "feature": "kids",
+              "boundary": "kids",
+              "auth": "CurrentUser",
+              "appCheck": "kids, web",
+              "rateLimit": "none",
+              "dbRole": "api_kids + RLS",
+              "upstreams": []
+            }
+          },
+          {
+            "id": "route:GET /api/me",
+            "kind": "route",
+            "label": "GET /api/me",
+            "data": {
+              "method": "GET",
+              "path": "/api/me",
+              "feature": "account",
+              "boundary": "account",
+              "auth": "CurrentUser",
+              "appCheck": "none",
+              "rateLimit": "none",
+              "dbRole": "api_core + RLS",
+              "upstreams": ["apple"]
+            }
+          },
+          {
+            "id": "route:POST /api/reading-records",
+            "kind": "route",
+            "label": "POST /api/reading-records",
+            "data": {
+              "method": "POST",
+              "path": "/api/reading-records",
+              "feature": "records",
+              "boundary": "adult",
+              "auth": "CurrentUser",
+              "appCheck": "none",
+              "rateLimit": "user (30/min)",
+              "dbRole": "api_core + RLS",
+              "upstreams": ["yes24"]
+            }
+          }
+        ],
+        "relationships": []
+      }
+    }
+  ]
+}

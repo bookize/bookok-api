@@ -13,3 +13,6 @@ app/integrations/yes24/fixtures/
 
 # 평가 실행 산출물(로컬·라이브 실행 결과): 커밋 금지
 tests/eval/results/
+
+# Projections 로컬 뷰어 북마크(개인용)
+.projections-bookmarks.json

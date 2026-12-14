@@ -1,0 +1,30 @@
+{
+  "id": "sqlalchemy-schema",
+  "title": "Database Schema & RLS",
+  "extractor": {
+    "sources": [
+      ".github/projections/sqlalchemy-schema/extract.py"
+    ],
+    "access": "files",
+    "command": [
+      "python3",
+      ".github/projections/sqlalchemy-schema/extract.py"
+    ]
+  },
+  "execution": {
+    "scope": [
+      "app",
+      "migrations"
+    ],
+    "determinism": "pure"
+  },
+  "relevance": [
+    "app/core/*.py",
+    "app/features/**/models.py",
+    "migrations/versions/*.py"
+  ],
+  "renderer": "database",
+  "tokens": {
+    "estimator": "1"
+  }
+}

@@ -1,0 +1,152 @@
+format: projections.rule-tests
+version: 0
+
+cases:
+  - name: compliant feature-slice imports pass all boundary rules
+    rules:
+      - no-cross-feature-imports
+      - core-never-imports-features
+      - integrations-never-import-features
+      - no-circular-module-imports
+    extraction:
+      protocolVersion: 0
+      schema: architecture/v0
+      entities:
+        - id: feature:records
+          kind: feature
+          label: records
+          data: {name: records, layer: features, path: app/features/records}
+        - id: feature:kids
+          kind: feature
+          label: kids
+          data: {name: kids, layer: features, path: app/features/kids}
+        - id: core:db
+          kind: core-module
+          label: core.db
+          data: {name: db, layer: core, path: app/core/db.py}
+        - id: integration:yes24
+          kind: integration
+          label: yes24
+          data: {name: yes24, layer: integrations, path: app/integrations/yes24}
+      relationships:
+        - id: imports:feature:records->core:db
+          kind: imports
+          from: feature:records
+          to: core:db
+        - id: imports:feature:records->integration:yes24
+          kind: imports
+          from: feature:records
+          to: integration:yes24
+        - id: imports:feature:kids->core:db
+          kind: imports
+          from: feature:kids
+          to: core:db
+    expect:
+      no-cross-feature-imports: {outcome: pass}
+      core-never-imports-features: {outcome: pass}
+      integrations-never-import-features: {outcome: pass}
+      no-circular-module-imports: {outcome: pass}
+
+  - name: cross-feature import violates no-cross-feature-imports
+    rules: [no-cross-feature-imports]
+    extraction:
+      protocolVersion: 0
+      schema: architecture/v0
+      entities:
+        - id: feature:records
+          kind: feature
+          label: records
+          data: {name: records, layer: features, path: app/features/records}
+        - id: feature:kids
+          kind: feature
+          label: kids
+          data: {name: kids, layer: features, path: app/features/kids}
+      relationships:
+        - id: imports:feature:records->feature:kids
+          kind: imports
+          from: feature:records
+          to: feature:kids
+    expect:
+      no-cross-feature-imports:
+        outcome: violation
+        violations:
+          - {from: feature:records, to: feature:kids}
+
+  - name: upward core-to-feature import violates core-never-imports-features
+    rules: [core-never-imports-features]
+    extraction:
+      protocolVersion: 0
+      schema: architecture/v0
+      entities:
+        - id: core:auth
+          kind: core-module
+          label: core.auth
+          data: {name: auth, layer: core, path: app/core/auth.py}
+        - id: feature:account
+          kind: feature
+          label: account
+          data: {name: account, layer: features, path: app/features/account}
+      relationships:
+        - id: imports:core:auth->feature:account
+          kind: imports
+          from: core:auth
+          to: feature:account
+    expect:
+      core-never-imports-features:
+        outcome: violation
+        violations:
+          - {from: core:auth, to: feature:account}
+
+  - name: integration importing a feature violates integrations-never-import-features
+    rules: [integrations-never-import-features]
+    extraction:
+      protocolVersion: 0
+      schema: architecture/v0
+      entities:
+        - id: integration:yes24
+          kind: integration
+          label: yes24
+          data: {name: yes24, layer: integrations, path: app/integrations/yes24}
+        - id: feature:books
+          kind: feature
+          label: books
+          data: {name: books, layer: features, path: app/features/books}
+      relationships:
+        - id: imports:integration:yes24->feature:books
+          kind: imports
+          from: integration:yes24
+          to: feature:books
+    expect:
+      integrations-never-import-features:
+        outcome: violation
+        violations:
+          - {from: integration:yes24, to: feature:books}
+
+  - name: circular import violates no-circular-module-imports
+    rules: [no-circular-module-imports]
+    extraction:
+      protocolVersion: 0
+      schema: architecture/v0
+      entities:
+        - id: core:auth
+          kind: core-module
+          label: core.auth
+          data: {name: auth, layer: core, path: app/core/auth.py}
+        - id: core:users
+          kind: core-module
+          label: core.users
+          data: {name: users, layer: core, path: app/core/users.py}
+      relationships:
+        - id: imports:core:auth->core:users
+          kind: imports
+          from: core:auth
+          to: core:users
+        - id: imports:core:users->core:auth
+          kind: imports
+          from: core:users
+          to: core:auth
+    expect:
+      no-circular-module-imports:
+        outcome: violation
+        violations:
+          - members: [core:auth, core:users]

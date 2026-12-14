@@ -1,0 +1,29 @@
+name: Projections
+
+# PR·main 커밋의 projection을 뽑아 artifact로 올린다(정적검사와 무관). PR 코멘트는 projections-comment.yml이 단다.
+# 커스텀 extract.py·렌더러가 저장소 코드라 trust가 필요하다. 그래서 이 워크플로는 시크릿을 쓰지 않고
+# 읽기 권한만 가지며, pull_request_target으로 바꾸지 않는다(docs/guides/security.md).
+# Projections Action은 pull_request와 push만 받는다(merge_group 등은 실패).
+on:
+  pull_request:
+  push:
+    branches: [main] # PR 비교의 기준(base) artifact
+
+permissions:
+  contents: read
+
+concurrency:
+  group: projections-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  projections:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false # extractor가 토큰을 보지 못하게
+      # 1.0 전이라 깨지는 변경이 잦다. projections-comment.yml과 같은 커밋(v0.6.0)으로 고정한다
+      - uses: githubnext/projections@c0d19fff983fc14f23d59643c0fb99c5ca608dd9 # v0.6.0
+        with:
+          trust: true
