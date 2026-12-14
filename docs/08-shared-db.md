@@ -273,7 +273,8 @@ uv run python -m jobs.migrate_kids --source postgresql://.../복원한_DB --appl
 - 모든 쓰기는 한 트랜잭션이다. 기본은 시험 실행이라 건수를 출력하고 되돌린다. `--apply`가 있을 때만 커밋한다. 건수가 계획과 다르거나 DB 오류가 나면 아무것도 쓰지 않고 종료 코드 1로 끝난다.
 - **가드**: 대상 `kids.children`에 행이 있으면 아무것도 쓰지 않고 멈춘다. 두 번 실행하지 않는다. 다시 해야 하면 대상을 새로 만든다.
 - 출력은 표 이름과 건수(옮길 건수, 들어간 건수)와 버림·건너뜀 건수뿐이다. 회원 값과 id는 출력하지 않는다. DB 오류도 메시지(값이 들어 있을 수 있음) 대신 오류 종류만 낸다.
-- 대상에 같은 ISBN13 도서(성인 앱이 만든 것)가 있으면 그 도서를 쓴다. 같은 id의 `users` 행(전환기 공용 API가 만든 것)이 있으면 덮어쓰지 않고 건너뛴다(`users_existing`). 탈퇴 회원의 행은 지운다(`users_withdrawn_deleted`).
+- 대상에 같은 ISBN13 도서(성인 앱이 만든 것)가 있으면 그 도서를 쓴다. 같은 id의 `users` 행(전환기 공용 API가 만든 것)이 있으면 그 행에 합친다(`users_existing`, `09-shared-backend.md` 2장): 닉네임·`favorite_libraries`는 이관 값으로, 관리자 권한은 둘 중 하나라도 있으면 유지, 가입 시각은 더 이른 쪽, `firebase_uid`는 이미 있으면 그대로. 이관 대상이 아닌 회원의 전환기 행은 지운다: 탈퇴 상태(`users_withdrawn_deleted`), `auth.users`에 없고 `firebase_uid`가 없는 행(`users_missing_deleted`).
+- 기록·목표·진단의 `user_id`가 자녀의 부모와 다르면 멈춘다(대상 RLS 규칙을 주인 접속이 거치지 않으므로).
 - 탈퇴 회원의 자녀·기록·찜·진단은 옮기지 않는다. 옮기지 않은 진단을 가리키는 문항 응답은 `assessment_id`를 비워 익명 통계로 옮긴다(`ON DELETE SET NULL`과 같다).
 - 결정(2026-12-14):
   - 프로필(`profiles`) 없는 회원도 옮긴다(닉네임 null). 원본 기준 3명이다.

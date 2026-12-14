@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
@@ -294,12 +294,81 @@ def test_existing_isbn_book_and_existing_user_are_reused_not_duplicated(dbs):
             {"id": U1},
         )
         report = await migrate(source, target)
-        assert report.notes["users_existing"] == 1
         assert report.counts["users"] == (2, 1)
         assert (
             await scalar(target, "SELECT count(*) FROM books WHERE isbn13 = :i", i=ISBN_BOOK) == 1
         )
-        assert await scalar(target, "SELECT nickname FROM users WHERE id = :id", id=U1) == "기존"
+        book_id = await scalar(target, "SELECT id FROM books WHERE isbn13 = :i", i=ISBN_BOOK)
+        assert (
+            await scalar(
+                target, "SELECT count(*) FROM kids.read_books WHERE book_id = :b", b=book_id
+            )
+            == 1
+        )
+
+    in_rolled_back_target(dbs, body)
+
+
+def test_existing_transition_user_row_is_merged_with_migrated_profile(dbs):
+    """docs/09 2장: 전환기 행은 이관 값으로 갱신한다(firebase_uid·관리자 권한은 유지)."""
+
+    async def body(source, target):
+        await target.execute(
+            text(
+                "INSERT INTO users (id, auth_provider, nickname, firebase_uid, is_admin)"
+                " VALUES (:id, 'google', '기존', 'fb-uid', true)"
+            ),
+            {"id": U1},
+        )
+        report = await migrate(source, target)
+        assert report.notes["users_existing"] == 1
+        row = (
+            await target.execute(
+                text(
+                    "SELECT nickname, firebase_uid, is_admin, created_at FROM users WHERE id = :id"
+                ),
+                {"id": U1},
+            )
+        ).one()
+        assert row.nickname == SEED_NICKNAME
+        assert row.firebase_uid == "fb-uid"
+        assert row.is_admin is True
+        assert row.created_at == T1
+
+    in_rolled_back_target(dbs, body)
+
+
+def test_transition_row_of_member_gone_from_supabase_is_deleted(dbs):
+    """docs/09 2장: Supabase auth.users에 없는 회원의 전환기 행(firebase_uid 없음)은 지운다."""
+    gone, firebase_member = uuid4(), uuid4()
+
+    async def body(source, target):
+        await target.execute(
+            text(
+                "INSERT INTO users (id, auth_provider, firebase_uid) VALUES"
+                " (:gone, 'google', NULL), (:fb, 'google', 'adult-uid')"
+            ),
+            {"gone": gone, "fb": firebase_member},
+        )
+        report = await migrate(source, target)
+        assert report.notes["users_missing_deleted"] == 1
+        assert await scalar(target, "SELECT count(*) FROM users WHERE id = :id", id=gone) == 0
+        assert (
+            await scalar(target, "SELECT count(*) FROM users WHERE id = :id", id=firebase_member)
+            == 1
+        )
+
+    in_rolled_back_target(dbs, body)
+
+
+def test_record_whose_member_is_not_the_childs_parent_stops_the_migration(dbs):
+    async def body(source, target):
+        await source.execute(
+            text("INSERT INTO public.read_books (user_id, child_id) VALUES (:u2, 10)"),
+            {"u2": U2},
+        )
+        with pytest.raises(MigrationError, match="자녀 주인과 다른 기록 1건"):
+            await migrate(source, target)
 
     in_rolled_back_target(dbs, body)
 

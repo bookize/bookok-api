@@ -191,33 +191,62 @@ async def _read_users(source: AsyncConnection) -> list[SourceUser]:
     return users
 
 
+# 전환기에 공용 API가 만든 행(docs/09 2장)은 이관 값으로 갱신한다. firebase_uid는 이미 있으면 두고,
+# 관리자 권한은 잃지 않으며, 가입 시각은 더 이른 쪽(원래 키즈 가입)을 쓴다.
+USERS_UPSERT = """
+WITH ins AS (
+  INSERT INTO users (id, created_at, firebase_uid, nickname, auth_provider, is_admin,
+                     favorite_libraries, deleted_at)
+  SELECT id, created_at, firebase_uid, nickname, auth_provider, is_admin, favorite_libraries,
+         deleted_at
+  FROM jsonb_populate_recordset(NULL::users, CAST(:rows AS jsonb))
+  ON CONFLICT (id) DO UPDATE SET
+    nickname = coalesce(EXCLUDED.nickname, users.nickname),
+    is_admin = users.is_admin OR EXCLUDED.is_admin,
+    favorite_libraries = EXCLUDED.favorite_libraries,
+    created_at = least(users.created_at, EXCLUDED.created_at),
+    firebase_uid = coalesce(users.firebase_uid, EXCLUDED.firebase_uid)
+  RETURNING (xmax = 0) AS fresh
+)
+SELECT count(*) FILTER (WHERE fresh), count(*) FILTER (WHERE NOT fresh) FROM ins
+"""
+
+
 async def _migrate_users(source: AsyncConnection, target: AsyncConnection, report: Report):
-    plan = plan_users(await _read_users(source))
+    source_users = await _read_users(source)
+    plan = plan_users(source_users)
     report.notes["nicknames_truncated"] = plan.truncated_nicknames
     report.notes["users_withdrawn"] = len(plan.withdrawn_ids)
 
+    # 이관 대상이 아닌 회원(docs/09 2장)의 전환기 행을 지운다: 탈퇴 상태이거나, auth.users에 없는데
+    # firebase_uid가 없는 행(Supabase 토큰으로만 만들어짐. Firebase 회원은 firebase_uid가 있다)
     report.notes["users_withdrawn_deleted"] = await _scalar(
         target,
         "WITH d AS (DELETE FROM users WHERE id = ANY(:ids) RETURNING 1) SELECT count(*) FROM d",
         ids=list(plan.withdrawn_ids),
+    )
+    report.notes["users_missing_deleted"] = await _scalar(
+        target,
+        "WITH d AS (DELETE FROM users WHERE firebase_uid IS NULL AND NOT (id = ANY(:ids))"
+        " RETURNING 1) SELECT count(*) FROM d",
+        ids=[u.id for u in source_users],
     )
 
     ids = [u["id"] for u in plan.users]
     existing = await _scalar(target, "SELECT count(*) FROM users WHERE id = ANY(:ids)", ids=ids)
     report.notes["users_existing"] = existing
     before = await _count(target, "users")
-    inserted = await _insert(
-        target,
-        "users",
-        plan.users,
-        list(plan.users[0]) if plan.users else [],
-        conflict="ON CONFLICT (id) DO NOTHING",
-    )
+    inserted, updated = 0, 0
+    if plan.users:
+        inserted, updated = (
+            await target.execute(text(USERS_UPSERT), {"rows": _dumps(plan.users)})
+        ).one()
     delta = await _count(target, "users") - before
     report.counts["users"] = (len(plan.users), inserted)
-    if inserted != len(plan.users) - existing or delta != inserted:
+    if inserted != len(plan.users) - existing or updated != existing or delta != inserted:
         raise MigrationError(
-            f"users 건수 불일치: 예상 {len(plan.users) - existing}, 넣음 {inserted}"
+            f"users 건수 불일치: 예상 새 행 {len(plan.users) - existing}, 넣음 {inserted},"
+            f" 갱신 {updated}"
         )
 
     consent_cols = ["user_id", "consent_type", "version", "app", "agreed_at"]
@@ -257,10 +286,16 @@ async def migrate(source: AsyncConnection, target: AsyncConnection) -> Report:
         for r in await _rows(source, f"SELECT {_col_list(child_cols)} FROM public.children")  # noqa: S608
         if r["parent_id"] and UUID(r["parent_id"]) in migrated
     ]
-    child_ids = {r["id"] for r in children}
+
+    child_parent = {r["id"]: r["parent_id"] for r in children}
 
     def owned(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        return [r for r in rows if UUID(r["user_id"]) in migrated and r["child_id"] in child_ids]
+        # 대상 RLS는 user_id가 자녀의 부모여야 한다. 주인 접속은 RLS를 거치지 않으니 여기서 막는다
+        kept = [r for r in rows if r["child_id"] in child_parent]
+        mismatched = sum(1 for r in kept if r["user_id"] != child_parent[r["child_id"]])
+        if mismatched:
+            raise MigrationError(f"자녀 주인과 다른 기록 {mismatched}건")
+        return kept
 
     rb_cols = await _shared_columns(source, target, "public.read_books", "kids.read_books")
     read_books_all = await _rows(source, f"SELECT {_col_list(rb_cols)} FROM public.read_books")  # noqa: S608
