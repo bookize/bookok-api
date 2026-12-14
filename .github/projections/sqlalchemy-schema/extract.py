@@ -223,6 +223,32 @@ def parse_column_fk(arg: ast.AST) -> dict[str, Any] | None:
     }
 
 
+def tables_from_module(tree: ast.Module) -> list[tuple[str, bool]]:
+    """Names in a module-level `TABLES`, each with whether its tuple ends in None (no RLS)."""
+    for stmt in tree.body:
+        if (
+            isinstance(stmt, ast.Assign)
+            and len(stmt.targets) == 1
+            and isinstance(stmt.targets[0], ast.Name)
+            and stmt.targets[0].id == "TABLES"
+            and isinstance(stmt.value, (ast.Tuple, ast.List))
+        ):
+            tables: list[tuple[str, bool]] = []
+            for elt in stmt.value.elts:
+                if (name := const_str(elt)) is not None:
+                    tables.append((name, False))
+                elif (
+                    isinstance(elt, (ast.Tuple, ast.List))
+                    and elt.elts
+                    and (name := const_str(elt.elts[0])) is not None
+                ):
+                    last = elt.elts[-1]
+                    without_rls = isinstance(last, ast.Constant) and last.value is None
+                    tables.append((name, without_rls))
+            return tables
+    return []
+
+
 def extract_migrations_security(
     root: Path, migration_files: list[str]
 ) -> tuple[set[str], dict[str, set[str]], dict[str, set[str]]]:
@@ -304,8 +330,10 @@ def extract_migrations_security(
         if upgrade_fn is None:
             continue
 
-        # Expand simple `for table in TABLES:` loops that run ALTER TABLE / CREATE POLICY / GRANT
-        tables_var = module_tuples.get("TABLES")
+        # Expand `for table in TABLES:` loops that run ALTER TABLE / CREATE POLICY / GRANT.
+        # TABLES may hold plain names (0007) or tuples whose first item is the name (0009). A tuple
+        # ending in None marks a table the loop leaves without RLS (`if check is None: continue`).
+        loop_tables = tables_from_module(tree)
         for node in ast.walk(upgrade_fn):
             if isinstance(node, ast.Call):
                 if (
@@ -334,10 +362,14 @@ def extract_migrations_security(
                             else:
                                 parts_txt.append("EXPR")
                         tmpl = "".join(parts_txt)
-                        if has_table_var and isinstance(tables_var, (tuple, list)):
-                            for tname in tables_var:
-                                if isinstance(tname, str):
-                                    scan_sql(tmpl.replace("{table}", tname))
+                        if has_table_var and loop_tables:
+                            rls_only = bool(
+                                re.search(r"ROW\s+LEVEL\s+SECURITY|CREATE\s+POLICY", tmpl, re.I)
+                            )
+                            for tname, without_rls in loop_tables:
+                                if rls_only and without_rls:
+                                    continue
+                                scan_sql(tmpl.replace("{table}", tname))
                         else:
                             scan_sql(tmpl)
 

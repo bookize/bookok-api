@@ -28,13 +28,20 @@ rules:
       reach: direct
 
   - id: kids-tables-enable-rls
-    description: Every table in the kids schema must have PostgreSQL Row Level Security enabled in migrations.
+    description: >-
+      Every kids table that api_kids can reach must have PostgreSQL Row Level Security enabled in migrations,
+      except content and anonymous-statistics tables that migration 0009 leaves without RLS on purpose
+      (docs/08-shared-db.md 3장). A table with no api_kids grant (0010 community, closed until #50) passes until
+      its grants are added.
     enforcement: required
     must:
       select: kids-tables
-      expression: item.data.?rlsEnabled.orValue(false) == true
+      expression: >-
+        item.data.?rlsEnabled.orValue(false)
+        || !('api_kids' in item.data.?roles.orValue([]))
+        || item.data.name in ['literacy_passages', 'literacy_questions', 'literacy_item_responses', 'literacy_word_answers']
       message: >-
-        prose.code(item.label) + ' is in the kids schema without ENABLE ROW LEVEL SECURITY in migrations'
+        prose.code(item.label) + ' is reachable by api_kids without ENABLE ROW LEVEL SECURITY in migrations'
 
   - id: no-yes24-content-or-embedding-columns
     description: Never persist Yes24 copyrighted content (cover_url, toc, description, buy_url) or embedding vectors in the DB (CLAUDE.md).
