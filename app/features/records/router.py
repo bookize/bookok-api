@@ -1,10 +1,7 @@
-"""성인 독서 기록(/api/reading-records)과 직접 입력 도서 등록(/api/manual-books).
+"""성인 독서 기록(/api/reading-records)과 직접 입력 도서(/api/manual-books).
 
 로그인이 필요하다(CurrentUser). 성인 경로라 App Check는 요구하지 않는다(docs/09-shared-backend.md
 4장). 회원 id와 기록 내용은 로그에 남기지 않는다.
-
-아직 만들지 않은 것(현재 앱 화면이 쓰지 않아 나중에 진행): 내 직접 입력 도서 목록(`GET
-/api/manual-books`), 직접 입력 도서 수정·삭제. 독서 목표는 `app/features/goals/`에 있다.
 """
 
 from typing import Annotated, Any
@@ -24,14 +21,16 @@ from app.core.ratelimit import user_rate_limit
 
 from . import service
 from .cursor import InvalidCursor
-from .errors import BookNotFound, DuplicateRecord, RecordNotFound
+from .errors import BookInUse, BookNotFound, DuplicateRecord, ManualBookNotFound, RecordNotFound
 from .schemas import (
     CreateManualBookRequest,
     CreateRecordRequest,
     ListRecordsQuery,
+    ManualBookListResponse,
     ManualBookResponse,
     RecordItem,
     RecordListResponse,
+    UpdateManualBookRequest,
     UpdateRecordRequest,
 )
 
@@ -60,6 +59,12 @@ _UPSTREAM: dict[int | str, dict[str, Any]] = {
 }
 _RECORD_NOT_FOUND: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorResponse, "description": "기록이 없거나 내 기록이 아님(not_found)"},
+}
+_MANUAL_BOOK_NOT_FOUND: dict[int | str, dict[str, Any]] = {
+    404: {
+        "model": ErrorResponse,
+        "description": "직접 입력 도서가 없거나 내 도서가 아님. ISBN 도서도 같다(not_found)",
+    },
 }
 _DUPLICATE: dict[int | str, dict[str, Any]] = {
     409: {
@@ -178,3 +183,58 @@ async def create_manual_book(req: CreateManualBookRequest, user: CurrentUser) ->
     """검색에 없는 책을 직접 만든다. 만든 회원만 볼 수 있고, 응답의 `id`를 기록 등록의
     `bookId`로 쓴다."""
     return service.manual_book_response(await service.create_manual_book(user.id, req))
+
+
+@router.get(
+    "/manual-books",
+    response_model=ManualBookListResponse,
+    responses=_AUTH,
+    summary="내 직접 입력 도서 목록",
+)
+async def list_manual_books(user: CurrentUser) -> ManualBookListResponse:
+    """내가 만든 직접 입력 도서를 최신순으로(최대 100권, 페이지 없음)."""
+    rows = await service.list_manual_books(user.id)
+    return ManualBookListResponse(items=[service.manual_book_response(r) for r in rows])
+
+
+@router.patch(
+    "/manual-books/{book_id}",
+    response_model=ManualBookResponse,
+    responses={**_AUTH, **_INPUT, **_MANUAL_BOOK_NOT_FOUND},
+    summary="직접 입력 도서 수정",
+)
+async def update_manual_book(
+    book_id: UUID, req: UpdateManualBookRequest, user: CurrentUser
+) -> ManualBookResponse | JSONResponse:
+    """보낸 필드(`title`·`authors`·`category`)만 바꾼다. 저자는 null이나 빈 목록으로 지운다.
+    이미 기록에 쓰인 도서도 고칠 수 있고 기록 목록에 바로 반영된다."""
+    try:
+        row = await service.update_manual_book(user.id, book_id, req)
+    except ManualBookNotFound:
+        return _error(404, "not_found")
+    return service.manual_book_response(row)
+
+
+@router.delete(
+    "/manual-books/{book_id}",
+    status_code=204,
+    response_class=Response,
+    responses={
+        **_AUTH,
+        **_INPUT,
+        **_MANUAL_BOOK_NOT_FOUND,
+        409: {
+            "model": ErrorResponse,
+            "description": "기록이나 찜이 쓰고 있어 지울 수 없음(book_in_use). 그 기록부터 지운다",
+        },
+    },
+    summary="직접 입력 도서 삭제",
+)
+async def delete_manual_book(book_id: UUID, user: CurrentUser) -> Response:
+    try:
+        await service.delete_manual_book(user.id, book_id)
+    except ManualBookNotFound:
+        return _error(404, "not_found")
+    except BookInUse:
+        return _error(409, "book_in_use")
+    return Response(status_code=204)

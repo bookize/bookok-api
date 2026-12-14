@@ -1,4 +1,4 @@
-"""독서 기록 생성·조회·수정·삭제와 직접 입력 도서 등록.
+"""독서 기록 생성·조회·수정·삭제와 직접 입력 도서 등록·목록·수정·삭제.
 
 기록할 책의 ISBN이 `books`에 없을 때만 예스24에 확인한다(#56 결정). 책이 있으면 카테고리를 정해
 ISBN과 카테고리만 저장하고(제목·표지 등은 저장하지 않는다), 없으면 BookNotFound다. 이미 있는
@@ -24,15 +24,17 @@ from app.integrations.yes24.display import UNKNOWN_AUTHOR, clean_author, display
 
 from . import repository
 from .cursor import decode_cursor, encode_cursor
-from .errors import BookNotFound, RecordNotFound
+from .errors import BookNotFound, ManualBookNotFound, RecordNotFound
 from .repository import ManualBookRow, RecordRow
 from .schemas import (
+    MANUAL_BOOK_LIST_MAX,
     CreateManualBookRequest,
     CreateRecordRequest,
     ListRecordsQuery,
     ManualBookResponse,
     RecordBook,
     RecordItem,
+    UpdateManualBookRequest,
     UpdateRecordRequest,
 )
 
@@ -52,6 +54,31 @@ async def create_manual_book(user_id: UUID, req: CreateManualBookRequest) -> Man
         return await repository.add_manual_book(
             session, user_id, req.title, req.authors, req.category
         )
+
+
+async def list_manual_books(user_id: UUID) -> list[ManualBookRow]:
+    async with db.transaction("api_core", user_id) as session:
+        return await repository.list_manual_books(session, user_id, MANUAL_BOOK_LIST_MAX)
+
+
+async def update_manual_book(
+    user_id: UUID, book_id: UUID, req: UpdateManualBookRequest
+) -> ManualBookRow:
+    async with db.transaction("api_core", user_id) as session:
+        if not await repository.update_manual_book(session, user_id, book_id, req.changes()):
+            raise ManualBookNotFound
+        row = await repository.get_manual_book(session, user_id, book_id)
+    if row is None:  # 고친 직후 다른 요청이 지웠다
+        raise ManualBookNotFound
+    return row
+
+
+async def delete_manual_book(user_id: UUID, book_id: UUID) -> None:
+    """기록이나 찜이 쓰는 도서는 지우지 않는다(BookInUse). 기록과 함께 지우면 되돌릴 수 없다."""
+    async with db.transaction("api_core", user_id) as session:
+        deleted = await repository.delete_manual_book(session, user_id, book_id)
+    if not deleted:
+        raise ManualBookNotFound
 
 
 async def _category_for_new_isbn(isbn13: str) -> str:
