@@ -319,7 +319,7 @@ erDiagram
      키즈 라우터에 이 표에 없는 `public` 작업이 필요해지면 `api_core`로 역할을 바꾸지 말고 이 표를 고친다.
    - Cloud Run이 접속하는 로그인 역할은 두 역할의 멤버지만 **자기 권한은 없다**. 요청 트랜잭션 시작 때 키즈 라우터는 `SET LOCAL ROLE api_kids`, 나머지는 `SET LOCAL ROLE api_core`를 건다. 역할을 거는 것을 잊으면 권한 오류로 끝난다(닫힌 쪽으로 실패).
    - 마이그레이션 역할(테이블 주인)은 따로 둔다. 탈퇴 삭제 작업은 같은 로그인으로 `SET LOCAL ROLE api_purge`를 건다(`users` 조회·삭제와 외부 삭제 목록 `account_deletion_tasks` 관리만, 회원 데이터는 읽지 못함). 연관 데이터의 연쇄 삭제는 외래 키가 테이블 주인 권한으로 하므로 `api_purge`에 따로 주지 않는다.
-3. **RLS(B)**: 도서 참조 테이블의 INSERT·UPDATE에는 2장 "탈퇴와 삭제"의 직접 입력 도서 소유 검사(`WITH CHECK`)도 건다. 회원 데이터 테이블(`kids.children`, `kids.read_books`, `kids.reading_goals`, `kids.literacy_assessments`, `reading_records` 등)에 `user_id`(또는 `parent_id`) `= current_setting('app.user_id')` 정책을 건다. 성인 `0001_init.sql`의 `(SELECT current_setting(...))` 방식을 따른다. 지문·문항 같은 콘텐츠 테이블은 회원 데이터가 아니라 RLS 대신 역할 권한으로만 막는다.
+3. **RLS(B)**: 도서 참조 테이블의 INSERT·UPDATE에는 2장 "탈퇴와 삭제"의 직접 입력 도서 소유 검사(`WITH CHECK`)도 건다. 회원 데이터 테이블(`kids.children`, `kids.read_books`, `kids.reading_goals`, `kids.literacy_assessments`, `reading_records` 등)에 `user_id`(또는 `parent_id`) `= current_setting('app.user_id')` 정책을 건다. 성인 `0001_init.sql`의 `(SELECT current_setting(...))` 방식을 따른다. 자녀를 참조하는 키즈 테이블(`read_books`, `reading_goals`, `literacy_assessments`, `guardian_consents`)의 INSERT·UPDATE에는 자녀 소유 검사(`child_id IS NULL OR` 그 자녀의 `parent_id = user_id`)도 건다. 외래 키 검사가 RLS를 거치지 않아 `kids.children`의 RLS만으로는 다른 회원의 자녀 id를 넣는 것을 막지 못한다(`0009`). 지문·문항 같은 콘텐츠 테이블은 회원 데이터가 아니라 RLS 대신 역할 권한으로만 막는다.
 
 ### 앱 구분
 
@@ -362,7 +362,7 @@ erDiagram
 1. **App Check 도입 시점**: → 단계적으로 도입한다. #48에서 서버 검증을 넣고(기본 꺼 둠), 키즈 앱이 App Check를 붙이고(#50, #53) 강제 업데이트 기준 버전이 퍼진 뒤 `/api/kids/*`에 강제한다([`09-shared-backend.md`](09-shared-backend.md) 4장).
 2. **추천 테이블 위치**: `public`에 그대로 둔다(옮길 이유가 없다). 테이블 이름도 바꾸지 않는다.
 3. **폐기 테이블에 기대는 기능**: `get_admin_analytics`(관리자 통계)는 `app_sessions`·`service_usage_logs`를 읽는다. 폐기 후 관리자 통계를 GA4로 대체할지 정한다.
-4. **Alembic 순서**: `0004` 공통(`categories`, `users`, `user_consents`, `books`, `book_scraps`, #48 PR 2), `0005` `kids` 스키마와 역할(`kids.children`과 RLS까지, #48 PR 3), 이후 나머지 키즈 테이블과 성인 기록은 머지 순서대로 번호를 잇는다. `0006`은 탈퇴 삭제, `0007`은 성인 기록(`reading_records`, `reading_goals`, #56), `0008`은 직접 입력 도서 수정·삭제 권한과 RLS 정책(#72)이다. `0003`은 추천의 `llm_rerank`(#57). 키즈 Supabase 마이그레이션과 성인 `0001_init.sql`은 참고만 하고 그대로 옮기지 않는다.
+4. **Alembic 순서**: `0004` 공통(`categories`, `users`, `user_consents`, `books`, `book_scraps`, #48 PR 2), `0005` `kids` 스키마와 역할(`kids.children`과 RLS까지, #48 PR 3), 이후 나머지 키즈 테이블과 성인 기록은 머지 순서대로 번호를 잇는다. `0006`은 탈퇴 삭제, `0007`은 성인 기록(`reading_records`, `reading_goals`, #56), `0008`은 직접 입력 도서 수정·삭제 권한과 RLS 정책(#72)이다. `0009`는 나머지 키즈 테이블(독서 기록·목표, 문해력 5개, 법정대리인 동의)과 `api_kids` 권한·RLS, `0010`은 커뮤니티 4개 테이블의 구조만이다(권한·RLS는 커뮤니티 API를 옮길 때, #52). `0003`은 추천의 `llm_rerank`(#57). 키즈 Supabase 마이그레이션과 성인 `0001_init.sql`은 참고만 하고 그대로 옮기지 않는다.
 
 ## 참고
 

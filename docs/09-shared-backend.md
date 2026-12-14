@@ -112,7 +112,7 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 
 - 역할과 `app.user_id`는 트랜잭션 헬퍼 `db.transaction(role="api_core", user_id=None)`가 건다(`app/core/db.py`). 키즈 기능만 `role="api_kids"`를 넘기고, 로그인 회원 데이터를 다루면 `user_id=user.id`를 넘긴다. 기능 코드는 직접 `SET ROLE`을 쓰지 않는다.
 - 이 동작은 설정 `DB_ROLE_SWITCH`(기본 꺼짐)가 켜져 있을 때만 한다. 꺼져 있으면 지금처럼 로그인 사용자 그대로 쿼리한다. 운영 DB에 역할과 권한 없는 로그인 사용자를 준비한 뒤에 켠다(8장).
-- RLS를 건 테이블(마이그레이션 `0005`): `user_consents`, `book_scraps`(직접 입력 도서 소유 검사 포함), `books`(직접 입력 도서는 만든 회원만 보고 만든다), `kids.children`. `users`·`categories`·추천 테이블에는 걸지 않는다.
+- RLS를 건 테이블(마이그레이션 `0005`): `user_consents`, `book_scraps`(직접 입력 도서 소유 검사 포함), `books`(직접 입력 도서는 만든 회원만 보고 만든다), `kids.children`. 이후 `0007`이 성인 기록 2개, `0009`가 `kids.read_books`·`kids.reading_goals`·`kids.literacy_assessments`·`kids.guardian_consents`(자녀·직접 입력 도서 소유 검사 포함)에 건다. `users`·`categories`·추천 테이블에는 걸지 않는다.
 - RLS는 테이블 주인에게 적용되지 않는다(FORCE 하지 않음). 그래서 주인 사용자로 접속하는 지금 운영 서버는 `0005`를 적용해도 동작이 같다.
 - 테스트용 SQLite에서는 역할 설정을 건너뛴다. 역할·RLS는 Postgres 테스트(`tests/postgres`, `TEST_DATABASE_URL`이 있을 때만, CI는 Postgres 16 서비스)로 확인한다.
 
@@ -216,7 +216,7 @@ GCP 권한이 필요한 작업이다. 코드 PR과 함께 체크리스트로 진
 | 1 | 문서: 공용 백엔드 정의, 이 문서, 단계별 API 목록(`03-api-spec.md`) |
 | 2 | 인증·회원: 토큰 검증 두 종류, 마이그레이션 `0004`(공통 테이블), `CurrentUser`, `GET`·`PATCH /api/me`, 약관 동의 API |
 | 3 | DB 역할·RLS: `0005`(`kids` 스키마와 `kids.children`, 역할, 권한, RLS), 트랜잭션 헬퍼(`DB_ROLE_SWITCH`, 기본 꺼짐), CI Postgres |
-| 3b | 나머지 키즈 테이블(독서 기록, 목표, 문해력, 커뮤니티, 법정대리인 동의). #52 이관 준비와 함께 Supabase 백업 스키마 기준으로 만든다 |
+| 3b | 나머지 키즈 테이블(독서 기록, 목표, 문해력, 커뮤니티, 법정대리인 동의). #52 이관 준비와 함께 Supabase 백업 스키마 기준으로 만든다. `0009`(권한·RLS 포함), `0010`(커뮤니티 구조만) |
 | 4 | 키즈 API: Supabase 연결(전환기), `/api/kids/children`, App Check 0단계 |
 | 5a | 탈퇴 요청·복구(`DELETE /api/me`, `POST /api/me/restore`), Apple 토큰 해지 |
 | 5b | 매일 도는 탈퇴 삭제 작업, 외부 계정 삭제(Firebase, 이관 회원의 Supabase) 재시도 목록, 삭제 전용 DB 역할 |
