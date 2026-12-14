@@ -110,6 +110,8 @@ unset PW
 
 실제 전환과 같은 4·5단계를 한 번 해 보고 걸린 시간과 건수를 적는다. 끝나면 새 인스턴스의 `bookok` DB를 지우고(`DROP DATABASE bookok;`와 `CREATE DATABASE bookok;`를 한 줄씩 따로 실행) 실제 전환 때 다시 가져온다. 리허설은 4단계(가져오기와 행 수 비교)까지만 하고 서비스·작업 설정은 바꾸지 않는다. 0009·0010 적용은 실제 전환 때 한다. 가져오기 전에 덤프의 권한 대상 역할을 확인한다: `gcloud storage cat $F | grep -E '^(GRANT|REVOKE|ALTER .* OWNER TO|ALTER DEFAULT PRIVILEGES)' | grep -oE '(TO|FROM) [A-Za-z_"]+' | sort | uniq -c`. `bookok_app`·`api_*` 밖의 역할이 나오면 새 인스턴스에 먼저 만든다.
 
+리허설 덤프에는 회원 데이터가 들어 있으니 행 수 비교가 끝나면 바로 지운다(`gcloud storage rm $F`). 실제 전환 때는 새로 내보낸다.
+
 ## 4. 전환: 내보내기·가져오기
 
 이용이 적은 시간에 한다. 이 단계부터 5단계 끝까지 옛 DB에 들어온 쓰기는 새 DB에 없다(결정 2).
@@ -154,11 +156,25 @@ gcloud run jobs execute bookok-api-migrate --project=$P --region=$R --wait   # 0
 2. 마이그레이션 작업이 끝나면 `alembic_version`이 `0010`, `kids` 스키마 테이블이 13개인지 본다(0009·0010은 빈 테이블만 더한다)
 3. 탈퇴 삭제 작업(`bookok-api-delete-accounts`)을 그 사이 만들었으면 같은 두 값을 바꾼다
 
-**되돌리기**: 서비스는 이전 리비전으로 트래픽을 돌린다(`gcloud run services update-traffic bookok-api --region=asia-northeast3 --to-revisions=<이전 리비전>=100`). 작업은 위 명령을 `bookok-dev-db`와 `DATABASE_URL:latest`로 다시 실행한다. 되돌리면 전환 뒤 새 DB에 들어온 쓰기는 옛 DB에 없다.
+**되돌리기**: 서비스 템플릿 자체를 옛 DB로 되돌린다. `update-traffic`으로 이전 리비전에 트래픽만 돌리면 템플릿은 새 DB를 가리킨 채 남아 다음 배포가 다시 새 DB로 간다.
+
+```zsh
+P=bookok-491905; R=asia-northeast3
+OLD=$P:$R:bookok-dev-db
+gcloud run services update bookok-api --project=$P --region=$R \
+  --set-cloudsql-instances=$OLD --update-secrets=DATABASE_URL=DATABASE_URL:latest
+gcloud run services update-traffic bookok-api --project=$P --region=$R --to-latest
+for J in bookok-api-purge bookok-api-migrate; do
+  gcloud run jobs update $J --project=$P --region=$R \
+    --set-cloudsql-instances=$OLD --update-secrets=DATABASE_URL=DATABASE_URL:latest
+done
+```
+
+급하면 먼저 `gcloud run services update-traffic bookok-api --project=$P --region=$R --to-revisions=<이전 리비전>=100`으로 트래픽을 돌리고, 바로 위 명령으로 템플릿을 되돌린다. 되돌리면 전환 뒤 새 DB에 들어온 쓰기는 옛 DB에 없다.
 
 ## 6. 정리와 확인
 
-- 버킷의 덤프 파일을 지운다(`gcloud storage rm $F`). 다음 이관(#52)에 쓰지 않으면 버킷도 지운다
+- 버킷의 덤프를 모두 지우고(리허설 덤프 포함) 비었는지 본다: `gcloud storage rm 'gs://bookok-db-transfer-bookok-491905/bookok-*.sql'` 뒤 `gcloud storage ls gs://bookok-db-transfer-bookok-491905/`가 아무것도 출력하지 않아야 한다. 다음 이관(#52)에 쓰지 않으면 버킷도 지운다
 - **PITR 복원 시험**(#51 완료 조건): 몇 분 전 시점으로 복제본을 만들어 행 수를 보고 지운다
   ```zsh
   gcloud sql instances clone bookok-prod-db bookok-prod-db-pitr-test --project=bookok-491905 \
