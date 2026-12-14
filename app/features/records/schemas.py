@@ -28,6 +28,8 @@ REVIEW_MAX_LENGTH = 2000
 # 한 번에 받는 기록 수. ISBN 도서마다 예스24를 조회하므로(초당 10회) 최대를 50으로 막는다(#56 결정)
 LIST_DEFAULT_LIMIT = 30
 LIST_MAX_LIMIT = 50
+# 내 직접 입력 도서 목록은 페이지 없이 최신순 이만큼만 준다(#72 결정). 늘어나면 커서 방식으로 바꾼다
+MANUAL_BOOK_LIST_MAX = 100
 TITLE_MAX_LENGTH = 300  # books.title의 CHECK(app/core/books.py)와 같다
 AUTHOR_MAX_LENGTH = 100
 AUTHORS_MAX_COUNT = 10
@@ -172,6 +174,40 @@ class CreateManualBookRequest(CamelModel):
     category: ManualCategory = DEFAULT_CATEGORY
 
 
+class UpdateManualBookRequest(CamelModel):
+    """직접 입력 도서 PATCH 본문. 보낸 필드만 바꾼다.
+
+    `title`·`category`는 비울 수 없다(null이면 400). `authors`는 null 또는 빈 목록으로 지운다.
+    바꿀 내용이 하나도 없으면 400이다. 이미 기록에 쓰인 도서도 고칠 수 있고, 기록 목록의 책 정보와
+    (직접 지정이 없는 기록의) 통계 카테고리에 바로 반영된다(#72 결정).
+    """
+
+    title: Title | None = None
+    authors: Authors = None
+    category: CategoryCode | None = None
+
+    @field_validator("title", "category", mode="after")
+    @classmethod
+    def _not_clearable(cls, value: object) -> object:
+        # 필드가 아예 없으면 검증이 돌지 않는다. 여기까지 왔는데 None이면 null을 보낸 것이다.
+        if value is None:
+            raise ValueError("이 값은 비울 수 없습니다.")
+        return value
+
+    @model_validator(mode="after")
+    def _has_changes(self) -> "UpdateManualBookRequest":
+        if not self.model_fields_set:
+            raise ValueError("수정할 내용이 없습니다.")
+        return self
+
+    def changes(self) -> dict[str, Any]:
+        """보낸 필드만 DB 컬럼 이름으로. `authors`가 None이면 지우라는 뜻이다."""
+        values = {name: getattr(self, name) for name in self.model_fields_set}
+        if "category" in values:
+            values["category_code"] = values.pop("category")
+        return values
+
+
 class UpdateRecordRequest(CamelModel):
     """PATCH 본문. 보낸 필드만 바꾼다.
 
@@ -258,9 +294,16 @@ class RecordListResponse(CamelModel):
 
 
 class ManualBookResponse(CamelModel):
-    """직접 입력 도서 등록 응답. `id`를 기록 등록의 `bookId`로 쓴다."""
+    """직접 입력 도서(등록·목록·수정 응답). `id`를 기록 등록의 `bookId`로 쓴다."""
 
     id: UUID
     title: str
     authors: list[str]
     category: CategoryCode
+
+
+class ManualBookListResponse(CamelModel):
+    items: list[ManualBookResponse] = Field(
+        description=f"내 직접 입력 도서. 최신순, 최대 {MANUAL_BOOK_LIST_MAX}권(페이지 없음). "
+        "같은 제목·저자도 막지 않으므로 각각 별도 항목이다(`id`로 구분)"
+    )

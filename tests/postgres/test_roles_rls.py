@@ -1,4 +1,4 @@
-"""DB 역할과 RLS(마이그레이션 0005·0007, app/core/db.py transaction)를 실제 Postgres로 확인한다.
+"""DB 역할과 RLS(마이그레이션 0005·0007·0008, app/core/db.py)를 실제 Postgres로 확인한다.
 
 docs/09-shared-backend.md 3장의 세 겹 중 DB 쪽 두 겹이다.
 - 역할: 성인·공통(api_core)은 kids 스키마를 못 읽는다. 역할을 안 걸면 아무것도 못 한다
@@ -23,6 +23,7 @@ from app.features.engagement import repository as engagement_repository
 pytestmark = [pytest.mark.postgres, pytest.mark.usefixtures("app_db")]
 
 INSUFFICIENT_PRIVILEGE = "42501"  # 권한 없음, RLS 위반 모두 이 코드
+FOREIGN_KEY_VIOLATION = "23503"
 
 
 def run(coro: Awaitable[Any]) -> Any:
@@ -150,6 +151,61 @@ def test_manual_books_visible_only_to_owner(members):
     isbn_books = "SELECT count(*) AS n FROM books WHERE isbn13 = '9791100000001'"
     assert app_exec(isbn_books, "api_core", a)[0].n == 1
     assert_denied("INSERT INTO books (title, created_by) VALUES ('x', :b)", "api_core", a, b=b)
+
+
+def test_manual_books_can_be_updated_only_by_owner_and_only_three_columns(members):
+    """수정은 내가 만든 직접 입력 도서의 제목·저자·카테고리만(마이그레이션 0008)."""
+    a, b = members  # 각자의 직접 입력 도서 id가 회원 id와 같다
+    changed = app_exec(
+        "UPDATE books SET title = 'new', authors = ARRAY['x'], category_code = 'ART'"
+        " WHERE id = :a RETURNING id",
+        "api_core",
+        a,
+        a=a,
+    )
+    assert [r.id for r in changed] == [a]
+
+    # 남의 도서와 모두가 공유하는 ISBN 도서는 정책이 걸러 0행이다(오류 없이)
+    assert (
+        app_exec("UPDATE books SET title = 'x' WHERE id = :a RETURNING id", "api_core", b, a=a)
+        == []
+    )
+    isbn_update = (
+        "UPDATE books SET category_code = 'ART' WHERE isbn13 = '9791100000001' RETURNING id"
+    )
+    assert app_exec(isbn_update, "api_core", a) == []
+
+    # isbn13·created_by는 컬럼 권한이 없어 ISBN 도서로 바뀌거나 남에게 넘어갈 수 없다
+    assert_denied("UPDATE books SET isbn13 = '9791100000002' WHERE id = :a", "api_core", a, a=a)
+    assert_denied("UPDATE books SET created_by = :b WHERE id = :a", "api_core", a, a=a, b=b)
+
+    # 키즈 라우터는 수정·삭제 권한이 없다
+    assert_denied("UPDATE books SET title = 'x' WHERE id = :a", "api_kids", a, a=a)
+    assert_denied("DELETE FROM books WHERE id = :a", "api_kids", a, a=a)
+
+
+def test_manual_books_can_be_deleted_only_by_owner_and_not_while_referenced(members):
+    a, b = members
+    # 남의 도서와 ISBN 도서는 정책이 걸러 0행이다
+    assert app_exec("DELETE FROM books WHERE id = :a RETURNING id", "api_core", b, a=a) == []
+    isbn_delete = "DELETE FROM books WHERE isbn13 = '9791100000001' RETURNING id"
+    assert app_exec(isbn_delete, "api_core", a) == []
+
+    # 기록이 쓰는 도서는 외래 키(NO ACTION)가 지우지 못하게 한다
+    app_exec(
+        "INSERT INTO reading_records (user_id, book_id, read_date, rating)"
+        " VALUES (:a, :a, '2026-01-01', 4)",
+        "api_core",
+        a,
+        a=a,
+    )
+    with pytest.raises(DBAPIError) as info:
+        app_exec("DELETE FROM books WHERE id = :a", "api_core", a, a=a)
+    assert sqlstate(info.value) == FOREIGN_KEY_VIOLATION
+
+    app_exec("DELETE FROM reading_records WHERE user_id = :a", "api_core", a, a=a)
+    deleted = app_exec("DELETE FROM books WHERE id = :a RETURNING id", "api_core", a, a=a)
+    assert [r.id for r in deleted] == [a]
 
 
 @pytest.mark.parametrize("role", ["api_core", "api_kids"])
