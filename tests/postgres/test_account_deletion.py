@@ -115,7 +115,8 @@ def seed_member(engine: AsyncEngine, *, deleted_days_ago: float | None) -> UUID:
     )[0][0]
     for sql in (
         "INSERT INTO kids.read_books (user_id, child_id, book_id) VALUES (:id, :child, :id)",
-        "INSERT INTO kids.reading_goals (user_id, child_id) VALUES (:id, :child)",
+        "INSERT INTO kids.reading_goals (user_id, child_id, goal_type, target_books, start_date,"
+        " end_date) VALUES (:id, :child, 'weekly', 3, '2026-12-01', '2026-12-07')",
         "INSERT INTO kids.guardian_consents (child_id, user_id, version)"
         " VALUES (:child, :id, 'v1')",
         "INSERT INTO kids.literacy_assessments (user_id, child_id, passage_id, grade_level,"

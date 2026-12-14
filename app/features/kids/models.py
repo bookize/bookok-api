@@ -86,14 +86,22 @@ class ReadBook(Base):
     """
 
     __tablename__ = "read_books"
-    __table_args__ = {"schema": "kids"}  # noqa: RUF012
+    __table_args__ = (
+        CheckConstraint(
+            "difficulty_rating IN ('쉬움', '적당', '어려움')", name="difficulty_rating"
+        ),
+        CheckConstraint("rating BETWEEN 1 AND 5", name="rating"),
+        CheckConstraint("reading_time_minutes >= 0", name="reading_time_minutes"),
+        UniqueConstraint("child_id", "book_id"),  # 한 자녀가 같은 책을 두 번 기록하지 않는다
+        {"schema": "kids"},
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(Uuid, _user_fk(), nullable=False)
     child_id: Mapped[int | None] = mapped_column(BigInteger, _child_fk())
     # NO ACTION: 탈퇴 삭제로 기록과 직접 입력 도서가 함께 지워져도 오류가 없다
     book_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("books.id"))
-    read_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    read_date: Mapped[datetime] = _created_at()  # 기본값은 기록한 시각
     created_at: Mapped[datetime] = _created_at()
     observation_data: Mapped[Any] = mapped_column(JsonB)
     rating: Mapped[int | None] = mapped_column(Integer)
@@ -105,18 +113,23 @@ class KidsReadingGoal(Base):
     """키즈 앱의 독서 목표(기간·권수). 성인 연간 목표와 구조가 달라 따로 둔다."""
 
     __tablename__ = "reading_goals"
-    __table_args__ = {"schema": "kids"}  # noqa: RUF012
+    __table_args__ = (
+        CheckConstraint("goal_type IN ('weekly', 'monthly')", name="goal_type"),
+        CheckConstraint("target_books > 0", name="target_books"),
+        CheckConstraint("end_date >= start_date", name="date_range"),
+        {"schema": "kids"},
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(Uuid, _user_fk(), nullable=False)
-    child_id: Mapped[int | None] = mapped_column(BigInteger, _child_fk())
-    goal_type: Mapped[str | None] = mapped_column(Text)
-    target_books: Mapped[int | None] = mapped_column(Integer)
-    start_date: Mapped[date | None] = mapped_column(Date)
-    end_date: Mapped[date | None] = mapped_column(Date)
-    is_active: Mapped[bool | None] = mapped_column(Boolean)
-    created_at: Mapped[datetime] = _created_at()
-    updated_at: Mapped[datetime] = _created_at()
+    child_id: Mapped[int] = mapped_column(BigInteger, _child_fk(), nullable=False)
+    goal_type: Mapped[str] = mapped_column(Text, nullable=False)
+    target_books: Mapped[int] = mapped_column(Integer, nullable=False)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date] = mapped_column(Date, nullable=False)
+    is_active: Mapped[bool | None] = mapped_column(Boolean, server_default="true")
+    created_at: Mapped[datetime | None] = _created_at(nullable=True)
+    updated_at: Mapped[datetime | None] = _created_at(nullable=True)
 
 
 class LiteracyPassage(Base):
@@ -312,15 +325,15 @@ class Post(Base):
         BigInteger().with_variant(Integer(), "sqlite"), primary_key=True, autoincrement=True
     )
     created_at: Mapped[datetime] = _created_at()
-    title: Mapped[str | None] = mapped_column(Text)
-    content: Mapped[str | None] = mapped_column(Text)
-    category: Mapped[str | None] = mapped_column(Text)
-    author_nickname: Mapped[str | None] = mapped_column(Text)
-    views: Mapped[int | None] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str] = mapped_column(Text, nullable=False)
+    author_nickname: Mapped[str] = mapped_column(Text, nullable=False)
+    views: Mapped[int | None] = mapped_column(Integer, server_default="0")
     image_url: Mapped[str | None] = mapped_column(Text)
-    is_notice: Mapped[bool | None] = mapped_column(Boolean)
-    is_deleted: Mapped[bool | None] = mapped_column(Boolean)
-    likes: Mapped[int | None] = mapped_column(Integer)
+    is_notice: Mapped[bool | None] = mapped_column(Boolean, server_default="false")
+    is_deleted: Mapped[bool | None] = mapped_column(Boolean, server_default="false")
+    likes: Mapped[int | None] = mapped_column(Integer, server_default="0")
     user_id: Mapped[UUID] = mapped_column(Uuid, _user_fk(), nullable=False)
 
 
@@ -337,40 +350,48 @@ class Comment(Base):
         BigInteger, ForeignKey("kids.posts.id", ondelete="CASCADE"), nullable=False
     )
     author_id: Mapped[UUID] = mapped_column(Uuid, _user_fk(), nullable=False)
-    author_nickname: Mapped[str | None] = mapped_column(Text)
-    content: Mapped[str | None] = mapped_column(Text)
+    author_nickname: Mapped[str] = mapped_column(Text, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
     parent_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("kids.comments.id", ondelete="CASCADE")
     )
-    is_secret: Mapped[bool | None] = mapped_column(Boolean)
+    is_secret: Mapped[bool | None] = mapped_column(Boolean, server_default="false")
     created_at: Mapped[datetime] = _created_at()
-    is_deleted: Mapped[bool | None] = mapped_column(Boolean)
+    is_deleted: Mapped[bool | None] = mapped_column(Boolean, server_default="false")
 
 
 class Report(Base):
     """신고·문의(구조만)."""
 
     __tablename__ = "reports"
-    __table_args__ = {"schema": "kids"}  # noqa: RUF012
+    __table_args__ = (
+        CheckConstraint("type IN ('report', 'inquiry')", name="type"),
+        CheckConstraint("target_type IN ('post', 'comment', 'book', 'other')", name="target_type"),
+        CheckConstraint("status IN ('pending', 'resolved', 'rejected')", name="status"),
+        {"schema": "kids"},
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(Uuid, _user_fk(), nullable=False)
-    type: Mapped[str | None] = mapped_column(Text)
-    title: Mapped[str | None] = mapped_column(Text)
-    content: Mapped[str | None] = mapped_column(Text)
+    type: Mapped[str] = mapped_column(Text, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
     target_type: Mapped[str | None] = mapped_column(Text)
     target_id: Mapped[str | None] = mapped_column(Text)
-    status: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
     reply_content: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
-    updated_at: Mapped[datetime | None] = _created_at(nullable=True)
+    updated_at: Mapped[datetime] = _created_at()
 
 
 class Review(Base):
     """도서 리뷰(구조만). 쓰기를 열 때 직접 입력 도서 소유 검사를 건다."""
 
     __tablename__ = "reviews"
-    __table_args__ = {"schema": "kids"}  # noqa: RUF012
+    __table_args__ = (
+        CheckConstraint("rating BETWEEN 1 AND 5", name="rating"),
+        {"schema": "kids"},
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     book_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("books.id"))

@@ -1,7 +1,7 @@
 """키즈 독서 기록·목표, 문해력 5개, 법정대리인 동의 테이블과 권한·RLS (#52, docs/08-shared-db.md)
 
 #52 이관 리허설 전에 옮겨 받을 빈 테이블을 만든다. 이 마이그레이션은 더하기만 한다.
-- 원본은 키즈 Supabase(`supabase/migrations`, 대시보드로 만든 테이블은 #46 진행 기록 2)다.
+- 원본은 키즈 Supabase(`supabase/migrations`, 대시보드로 만든 테이블은 2026-12-10 백업의 스키마)다.
   참고만 하고 그대로 옮기지 않는다. 바뀐 점: `book_id`는 `public.books(uuid)`,
   `literacy_passages.embedding`과 pgvector는 없음(결정 4), `prescribed_books`(도서 스냅샷) 대신
   `prescribed_isbns`(ISBN만).
@@ -84,12 +84,24 @@ def upgrade() -> None:
         sa.Column("user_id", sa.Uuid(), nullable=False),
         sa.Column("child_id", sa.BigInteger(), nullable=True),  # 없으면 부모 본인 기록
         sa.Column("book_id", sa.Uuid(), nullable=True),  # 없으면 직접 입력 챌린지
-        sa.Column("read_date", sa.DateTime(timezone=True), nullable=True),
+        sa.Column(
+            "read_date", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+        ),
         _now(),
         sa.Column("observation_data", postgresql.JSONB(), nullable=True),
         sa.Column("rating", sa.Integer(), nullable=True),
         sa.Column("difficulty_rating", sa.Text(), nullable=True),
         sa.Column("reading_time_minutes", sa.Integer(), nullable=True),
+        sa.CheckConstraint(
+            "difficulty_rating IN ('쉬움', '적당', '어려움')",
+            name=op.f("ck_read_books_difficulty_rating"),
+        ),
+        sa.CheckConstraint("rating BETWEEN 1 AND 5", name=op.f("ck_read_books_rating")),
+        sa.CheckConstraint(
+            "reading_time_minutes >= 0", name=op.f("ck_read_books_reading_time_minutes")
+        ),
+        # 원본과 같다: 한 자녀가 같은 책을 두 번 기록하지 않는다(book_id 없는 챌린지는 여러 개)
+        sa.UniqueConstraint("child_id", "book_id", name=op.f("uq_read_books_child_id_book_id")),
         _user_fk("read_books"),
         _child_fk("read_books"),
         # NO ACTION: 탈퇴 삭제로 기록과 직접 입력 도서가 함께 지워져도 오류가 없다(08 문서 2장)
@@ -99,26 +111,31 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name="pk_read_books"),
         schema="kids",
     )
-    for column in ("user_id", "child_id", "book_id"):
+    # child_id는 유일 제약 (child_id, book_id)의 인덱스가 대신한다
+    for column in ("user_id", "book_id"):
         _index("read_books", column)
 
     op.create_table(
         "reading_goals",
         sa.Column("id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False),
         sa.Column("user_id", sa.Uuid(), nullable=False),
-        sa.Column("child_id", sa.BigInteger(), nullable=True),
-        sa.Column("goal_type", sa.Text(), nullable=True),
-        sa.Column("target_books", sa.Integer(), nullable=True),
-        sa.Column("start_date", sa.Date(), nullable=True),
-        sa.Column("end_date", sa.Date(), nullable=True),
-        sa.Column("is_active", sa.Boolean(), nullable=True),
-        _now(),
+        sa.Column("child_id", sa.BigInteger(), nullable=False),
+        sa.Column("goal_type", sa.Text(), nullable=False),
+        sa.Column("target_books", sa.Integer(), nullable=False),
+        sa.Column("start_date", sa.Date(), nullable=False),
+        sa.Column("end_date", sa.Date(), nullable=False),
+        sa.Column("is_active", sa.Boolean(), server_default=sa.text("true"), nullable=True),
         sa.Column(
-            "updated_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
-            nullable=False,
+            "created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=True
         ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=True
+        ),
+        sa.CheckConstraint(
+            "goal_type IN ('weekly', 'monthly')", name=op.f("ck_reading_goals_goal_type")
+        ),
+        sa.CheckConstraint("target_books > 0", name=op.f("ck_reading_goals_target_books")),
+        sa.CheckConstraint("end_date >= start_date", name=op.f("ck_reading_goals_date_range")),
         _user_fk("reading_goals"),
         _child_fk("reading_goals"),
         sa.PrimaryKeyConstraint("id", name="pk_reading_goals"),
@@ -126,6 +143,13 @@ def upgrade() -> None:
     )
     for column in ("user_id", "child_id"):
         _index("reading_goals", column)
+    op.create_index(
+        "ix_kids_reading_goals_active",
+        "reading_goals",
+        ["is_active"],
+        schema="kids",
+        postgresql_where=sa.text("is_active = true"),
+    )
 
     op.create_table(
         "literacy_passages",

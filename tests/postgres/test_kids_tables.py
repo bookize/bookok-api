@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from tests.postgres import test_roles_rls as rls
@@ -121,7 +122,8 @@ def test_reading_goals_and_assessments_reject_other_members_child(members, owner
     a, b = members
     other_child = child_of(owner_engine, b)
     assert_denied(
-        "INSERT INTO kids.reading_goals (user_id, child_id) VALUES (:a, :child)",
+        "INSERT INTO kids.reading_goals (user_id, child_id, goal_type, target_books, start_date,"
+        " end_date) VALUES (:a, :child, 'weekly', 3, '2026-12-01', '2026-12-07')",
         "api_kids",
         a,
         a=a,
@@ -224,3 +226,22 @@ def test_item_responses_are_write_only_for_kids_role(members):
     """문항 응답에는 진단 id와 점수가 있어 다른 회원 것을 읽지 못하게 쓰기만 준다."""
     a, _ = members
     assert_denied("SELECT 1 FROM kids.literacy_item_responses", "api_kids", a)
+
+
+def test_read_books_keeps_source_constraints(members, owner_engine):
+    """원본과 같은 제약: 한 자녀가 같은 책을 두 번 기록할 수 없고 값 범위를 지킨다."""
+    a, _ = members
+    insert = (
+        "INSERT INTO kids.read_books (user_id, child_id, book_id, rating, difficulty_rating)"
+        " VALUES (:a, :child, :book, :rating, :difficulty)"
+    )
+    params = {"a": a, "child": child_of(owner_engine, a), "book": isbn_book(owner_engine)}
+    app_exec(insert, "api_kids", a, rating=5, difficulty="쉬움", **params)
+    for rating, difficulty, code in (
+        (5, "쉬움", "23505"),
+        (6, None, "23514"),
+        (None, "x", "23514"),
+    ):
+        with pytest.raises(DBAPIError) as info:
+            app_exec(insert, "api_kids", a, rating=rating, difficulty=difficulty, **params)
+        assert getattr(info.value.orig, "sqlstate", None) == code
