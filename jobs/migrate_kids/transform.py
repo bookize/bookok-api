@@ -4,12 +4,17 @@ DB를 모르는 함수만 둔다. 원본 행을 받아 대상 행(dict)과 대�
 오류 메시지에는 건수만 넣고 회원 값·id는 넣지 않는다.
 """
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from app.integrations.yes24.categories import map_category
+
 NICKNAME_MAX = 20
+TITLE_MAX = 300
+_ISBN13 = re.compile(r"^97[89][0-9]{10}$")
 BOOK_INFO_KEYS: frozenset[str] = frozenset({"book_cover", "book_title", "book_isbn", "book_author"})
 
 
@@ -88,3 +93,83 @@ def plan_users(src: list[SourceUser]) -> UserPlan:
     return UserPlan(
         users=users, consents=consents, withdrawn_ids=withdrawn, truncated_nicknames=truncated
     )
+
+
+def is_isbn13(value: str | None) -> bool:
+    return value is not None and _ISBN13.match(value) is not None
+
+
+@dataclass(frozen=True)
+class SourceBook:
+    id: int
+    bookid: str
+    category: str | None
+    title: str
+    author: str | None
+
+
+@dataclass(frozen=True)
+class BookPlan:
+    isbn_books: dict[int, tuple[str, str]]  # 옛 id → (isbn13, category_code)
+    manual_books: dict[tuple[int, UUID], dict]  # (옛 id, 회원) → 대상 행(id 없음)
+    dropped: int  # 아무도 참조하지 않아 버린 ISBN 아닌 도서
+
+
+def plan_books(books: list[SourceBook], refs: list[tuple[int, UUID]]) -> BookPlan:
+    """도서를 ISBN 도서와 회원별 직접 입력 도서 사본으로 나눈다.
+
+    `refs`는 기록·찜의 `(book_id, user_id)`. 직접 입력 도서는 만든 회원만 참조할 수 있어
+    (`books` owner CHECK·RLS) 참조하는 회원마다 사본을 만든다.
+    """
+    users_by_book: dict[int, list[UUID]] = {}
+    for book_id, user_id in refs:
+        users = users_by_book.setdefault(book_id, [])
+        if user_id not in users:
+            users.append(user_id)
+
+    isbn_books: dict[int, tuple[str, str]] = {}
+    manual_books: dict[tuple[int, UUID], dict] = {}
+    dropped = 0
+    untitled = 0
+    for b in books:
+        bookid = (b.bookid or "").strip()
+        if is_isbn13(bookid):
+            isbn_books[b.id] = (bookid, map_category(b.category))
+            continue
+        users = users_by_book.get(b.id, [])
+        if not users:
+            dropped += 1
+            continue
+        title = (b.title or "").strip()[:TITLE_MAX]
+        if not title:
+            untitled += 1
+            continue
+        author = (b.author or "").strip()
+        for user_id in users:
+            manual_books[(b.id, user_id)] = {
+                "isbn13": None,
+                "title": title,
+                "authors": [author] if author else None,
+                "category_code": map_category(b.category),
+                "created_by": user_id,
+            }
+    if untitled:
+        raise MigrationError(f"제목 없는 직접 입력 도서 {untitled}권")
+    return BookPlan(isbn_books=isbn_books, manual_books=manual_books, dropped=dropped)
+
+
+def strip_book_info(observation: Any) -> Any:
+    """`observation_data`에서 외부 도서 정보 키(예스24 스냅샷)를 뺀다. dict가 아니면 그대로."""
+    if not isinstance(observation, dict):
+        return observation
+    return {k: v for k, v in observation.items() if k not in BOOK_INFO_KEYS}
+
+
+def dedupe_scraps(rows: list[dict]) -> list[dict]:
+    """`(user_id, book_id)`마다 `created_at`이 가장 이른 찜만 남긴다."""
+    earliest: dict[tuple[UUID, UUID], dict] = {}
+    for row in rows:
+        key = (row["user_id"], row["book_id"])
+        if key not in earliest or row["created_at"] < earliest[key]["created_at"]:
+            earliest[key] = row
+    return list(earliest.values())

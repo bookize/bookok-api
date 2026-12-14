@@ -6,7 +6,16 @@ from uuid import uuid4
 
 import pytest
 
-from jobs.migrate_kids.transform import MigrationError, SourceUser, plan_users
+from jobs.migrate_kids.transform import (
+    MigrationError,
+    SourceBook,
+    SourceUser,
+    dedupe_scraps,
+    is_isbn13,
+    plan_books,
+    plan_users,
+    strip_book_info,
+)
 
 T1 = datetime(2025, 1, 1, tzinfo=UTC)
 T2 = datetime(2025, 2, 1, tzinfo=UTC)
@@ -86,3 +95,81 @@ def test_eula_becomes_one_kids_legacy_terms_consent():
 def test_user_without_identity_stops_the_migration():
     with pytest.raises(MigrationError, match="로그인 제공자 없는 회원 1명"):
         plan_users([src_user(providers=[])])
+
+
+def book(
+    id: int,
+    bookid: str,
+    *,
+    category: str | None = None,
+    title: str = "책",
+    author: str | None = None,
+) -> SourceBook:
+    return SourceBook(id=id, bookid=bookid, category=category, title=title, author=author)
+
+
+def test_isbn13_check():
+    assert is_isbn13("9788901234567")
+    assert is_isbn13("9791234567890")
+    assert not is_isbn13("1234567890123")
+    assert not is_isbn13("978890123456")
+    assert not is_isbn13(None)
+
+
+def test_isbn_book_keeps_only_isbn_and_mapped_category():
+    plan = plan_books(
+        [book(1, "9788901234567", category="국내도서>어린이>동화/명작/고전>외국창작동화")], []
+    )
+    assert plan.isbn_books == {1: ("9788901234567", "CHILD_YA")}
+    assert plan.manual_books == {}
+
+
+def test_unreferenced_non_isbn_book_is_dropped():
+    plan = plan_books([book(2, "A001")], [])
+    assert plan.dropped == 1
+    assert plan.manual_books == {}
+
+
+def test_non_isbn_book_becomes_one_manual_copy_per_referencing_user():
+    u1, u2 = uuid4(), uuid4()
+    plan = plan_books(
+        [book(3, "1234567890123", title="우리 책", author="홍길동")], [(3, u1), (3, u1), (3, u2)]
+    )
+    assert set(plan.manual_books) == {(3, u1), (3, u2)}
+    assert plan.manual_books[(3, u1)] == {
+        "isbn13": None,
+        "title": "우리 책",
+        "authors": ["홍길동"],
+        "category_code": "ETC",
+        "created_by": u1,
+    }
+
+
+def test_manual_book_without_author_has_no_authors():
+    plan = plan_books([book(5, "X", author="  ")], [(5, uuid4())])
+    assert next(iter(plan.manual_books.values()))["authors"] is None
+
+
+def test_manual_title_is_cut_to_300():
+    plan = plan_books([book(4, "X", title="가" * 301)], [(4, uuid4())])
+    assert len(next(iter(plan.manual_books.values()))["title"]) == 300
+
+
+def test_referenced_manual_book_without_title_stops_the_migration():
+    with pytest.raises(MigrationError, match="제목 없는 직접 입력 도서 1권"):
+        plan_books([book(6, "X", title=" ")], [(6, uuid4())])
+
+
+def test_observation_loses_book_info_keys_only():
+    assert strip_book_info({"interest": 3, "book_title": "t", "book_isbn": "i"}) == {"interest": 3}
+    assert strip_book_info(None) is None
+    assert strip_book_info([1]) == [1]
+
+
+def test_duplicate_scraps_keep_the_earliest():
+    u, b = uuid4(), uuid4()
+    rows = [
+        {"user_id": u, "book_id": b, "created_at": T2},
+        {"user_id": u, "book_id": b, "created_at": T1},
+    ]
+    assert dedupe_scraps(rows) == [{"user_id": u, "book_id": b, "created_at": T1}]
