@@ -61,7 +61,8 @@ def assert_denied(sql: str, role: db.DbRole, **params: Any) -> None:
 
 
 def seed_member(engine: AsyncEngine, *, deleted_days_ago: float | None) -> UUID:
-    """회원 한 명과 약관 동의, 자녀, 직접 입력 도서, 찜·독서 기록(두 종류 도서), 연간 목표."""
+    """회원 한 명과 약관 동의, 자녀, 직접 입력 도서, 찜·독서 기록(두 종류 도서), 연간 목표,
+    키즈 독서 기록(직접 입력 도서)·목표·문해력 진단·법정대리인 동의."""
     user_id = uuid4()
     deleted_at = None if deleted_days_ago is None else NOW - timedelta(days=deleted_days_ago)
     owner(
@@ -105,6 +106,25 @@ def seed_member(engine: AsyncEngine, *, deleted_days_ago: float | None) -> UUID:
         "INSERT INTO reading_goals (user_id, year, target_count) VALUES (:id, 2026, 30)",
         id=user_id,
     )
+    child = count(engine, "SELECT id FROM kids.children WHERE parent_id = :id", id=user_id)
+    # 지문은 회원 데이터가 아니라 탈퇴와 관계없이 남는다
+    passage = owner(
+        engine,
+        "INSERT INTO kids.literacy_passages (title, content, grade_level, genre, word_count,"
+        " char_count) VALUES ('t', 'c', 1, '동화', 10, 40) RETURNING id",
+    )[0][0]
+    for sql in (
+        "INSERT INTO kids.read_books (user_id, child_id, book_id) VALUES (:id, :child, :id)",
+        "INSERT INTO kids.reading_goals (user_id, child_id) VALUES (:id, :child)",
+        "INSERT INTO kids.guardian_consents (child_id, user_id, version)"
+        " VALUES (:child, :id, 'v1')",
+        "INSERT INTO kids.literacy_assessments (user_id, child_id, passage_id, grade_level,"
+        " reading_time_seconds, raw_wpm, effective_wpm, answers, score_vocabulary, score_factual,"
+        " score_inferential, score_critical, total_bli_score, bli_tier, weakest_area,"
+        " strength_area, ai_diagnosis_summary) VALUES (:id, :child, :passage, 1, 60, 100, 100,"
+        " '[]', 50, 50, 50, 50, 50, 'seed', 'factual', 'vocabulary', 'summary')",
+    ):
+        owner(engine, sql, id=user_id, child=child, passage=passage)
     return user_id
 
 
@@ -116,6 +136,10 @@ MEMBER_ROWS = {
     "scraps": "SELECT count(*) FROM book_scraps WHERE user_id = :id",
     "records": "SELECT count(*) FROM reading_records WHERE user_id = :id",
     "goals": "SELECT count(*) FROM reading_goals WHERE user_id = :id",
+    "kids records": "SELECT count(*) FROM kids.read_books WHERE user_id = :id",
+    "kids goals": "SELECT count(*) FROM kids.reading_goals WHERE user_id = :id",
+    "assessments": "SELECT count(*) FROM kids.literacy_assessments WHERE user_id = :id",
+    "guardian consents": "SELECT count(*) FROM kids.guardian_consents WHERE user_id = :id",
 }
 
 
@@ -140,6 +164,10 @@ def test_purge_role_deletes_member_and_cascades(owner_engine):
             "scraps": 2,
             "records": 2,
             "goals": 1,
+            "kids records": 1,
+            "kids goals": 1,
+            "assessments": 1,
+            "guardian consents": 1,
         }
     # 공유 도서 마스터(ISBN 도서)는 남는다
     assert count(owner_engine, "SELECT count(*) FROM books WHERE isbn13 = :isbn", isbn=ISBN) == 1

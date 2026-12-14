@@ -161,7 +161,11 @@ async def update_manual_book(
 
 
 async def manual_book_in_use(session: AsyncSession, book_id: UUID) -> bool:
-    """기록이나 찜이 이 도서를 쓰고 있는가. 직접 입력 도서는 만든 회원만 참조할 수 있다."""
+    """기록이나 찜이 이 도서를 쓰고 있는가. 직접 입력 도서는 만든 회원만 참조할 수 있다.
+
+    키즈 독서 기록(`kids.read_books`)은 `api_core`가 읽지 못해 여기서 확인하지 않는다. 그 기록이
+    쓰는 도서는 삭제 때 외래 키(NO ACTION) 위반이 나고, `delete_manual_book`이 `BookInUse`로 바꾼다.
+    """
     in_records = select(ReadingRecord.id).where(ReadingRecord.book_id == book_id).limit(1)
     in_scraps = select(BookScrap.user_id).where(BookScrap.book_id == book_id).limit(1)
     for stmt in (in_records, in_scraps):

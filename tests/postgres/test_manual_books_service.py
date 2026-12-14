@@ -165,3 +165,20 @@ def test_foreign_key_error_in_a_race_becomes_book_in_use(members, owner_engine, 
         run(service.delete_manual_book(a, book))
     assert book_exists(owner_engine, book)
     assert [r.id for r in run(service.list_manual_books(a))] == [book]  # 그 뒤에도 정상 동작
+
+
+def test_a_book_used_by_a_kids_record_is_refused(members, owner_engine):
+    """키즈 기록은 api_core가 읽지 못해 미리 확인하지 못한다. 외래 키(NO ACTION)가 막는다."""
+    a, _ = members
+    book = manual(a, "키즈 기록이 있는 도서")
+    run(
+        _owner(
+            owner_engine,
+            "INSERT INTO kids.read_books (user_id, book_id) VALUES (:a, :book) RETURNING 1",
+            a=a,
+            book=book,
+        )
+    )
+    with pytest.raises(BookInUse):
+        run(service.delete_manual_book(a, book))
+    assert book_exists(owner_engine, book)
