@@ -218,3 +218,9 @@ def test_community_tables_closed_until_api(members, owner_engine, table):
     owner_scalar(owner_engine, f"SELECT count(*) FROM kids.{table}")  # noqa: S608  고정 목록
     for role in ("api_kids", "api_core"):
         assert_denied(f"SELECT 1 FROM kids.{table}", role, a)  # noqa: S608  고정 목록
+
+
+def test_item_responses_are_write_only_for_kids_role(members):
+    """문항 응답에는 진단 id와 점수가 있어 다른 회원 것을 읽지 못하게 쓰기만 준다."""
+    a, _ = members
+    assert_denied("SELECT 1 FROM kids.literacy_item_responses", "api_kids", a)

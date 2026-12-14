@@ -49,7 +49,8 @@ TABLES = (
     # 문항 생성·저장 흐름을 옮길 때(#50) INSERT를 더한다
     ("literacy_passages", "SELECT", None),
     ("literacy_questions", "SELECT", None),
-    ("literacy_item_responses", "SELECT, INSERT", None),
+    # 진단 id·점수가 있어 다른 회원 것을 읽지 못하게 쓰기만 준다(통계 조회는 관리자 흐름에서)
+    ("literacy_item_responses", "INSERT", None),
     ("literacy_word_answers", "SELECT, INSERT, DELETE", None),
 )
 
