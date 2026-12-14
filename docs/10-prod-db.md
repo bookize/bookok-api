@@ -108,7 +108,7 @@ unset PW
 
 ## 3. 리허설 (운영 영향 없음)
 
-실제 전환과 같은 4·5단계를 한 번 해 보고 걸린 시간과 건수를 적는다. 끝나면 새 인스턴스의 `bookok` DB를 지우고(`DROP DATABASE bookok;`와 `CREATE DATABASE bookok;`를 한 줄씩 따로 실행) 실제 전환 때 다시 가져온다. 리허설은 4단계(가져오기와 행 수 비교)까지만 하고 서비스·작업 설정은 바꾸지 않는다. 0009·0010 적용은 실제 전환 때 한다. 가져오기 전에 덤프의 권한 대상 역할을 확인한다: `gcloud storage cat $F | grep -E '^(GRANT|REVOKE|ALTER .* OWNER TO|ALTER DEFAULT PRIVILEGES)' | grep -oE '(TO|FROM) [A-Za-z_"]+' | sort | uniq -c`. `bookok_app`·`api_*` 밖의 역할이 나오면 새 인스턴스에 먼저 만든다.
+실제 전환과 같은 4·5단계를 한 번 해 보고 걸린 시간과 건수를 적는다. 끝나면 새 인스턴스의 `bookok` DB를 지우고(DB 주인인 `bookok_app`으로 `postgres` DB에 접속해 `DROP DATABASE bookok;`와 `CREATE DATABASE bookok;`를 한 줄씩 따로 실행. Cloud SQL의 `postgres`는 슈퍼유저가 아니라 `must be owner`로 막힌다) 실제 전환 때 다시 가져온다. 리허설은 4단계(가져오기와 행 수 비교)까지만 하고 서비스·작업 설정은 바꾸지 않는다. 0009·0010 적용은 실제 전환 때 한다. 가져오기 전에 덤프의 권한 대상 역할을 확인한다: `gcloud storage cat $F | grep -E '^(GRANT|REVOKE|ALTER .* OWNER TO|ALTER DEFAULT PRIVILEGES)' | grep -oE '(TO|FROM) [A-Za-z_"]+' | sort | uniq -c`. `bookok_app`·`api_*` 밖의 역할이 나오면 새 인스턴스에 먼저 만든다.
 
 리허설 덤프에는 회원 데이터가 들어 있으니 행 수 비교가 끝나면 바로 지운다(`gcloud storage rm $F`). 실제 전환 때는 새로 내보낸다.
 
@@ -136,7 +136,18 @@ gcloud sql import sql bookok-prod-db $F --project=$P --database=bookok --user=bo
 - 덤프에는 회원 행과 추천 고민 원문이 들어 있다. 6단계에서 지운다
 - 가져오기 오류가 `role ... already exists`나 `schema "public" already exists` 같은 이미 있는 객체뿐이면 무시해도 된다. 그 밖의 오류면 멈추고 전환하지 않는다
 
-가져온 뒤 개인 조회 계정으로 0단계의 행 수 쿼리를 새 인스턴스에서 돌려 같은지 본다. `alembic_version`은 `0008`이다.
+새 인스턴스에서 `leesophy`가 `permission denied`로 막히면 `postgres`로 `GRANT pg_read_all_data TO leesophy;`를 실행한다. 옛 인스턴스의 역할 소속은 DB 내보내기에 들어가지 않기 때문이다. 역할 소속은 인스턴스 단위라 리허설 때 한 번 주면 DB를 다시 만들어도 남는다.
+
+그다음 개인 조회 계정으로 행 수를 새 인스턴스와 옛 인스턴스에서 세어 같은지 본다. 가져온 직후에는 `pg_stat_user_tables`의 `n_live_tup`이 비어 있을 수 있어 실제로 센다. `alembic_version`은 `0008`이다.
+
+```sql
+SELECT table_schema, table_name,
+  (xpath('/row/c/text()', query_to_xml(
+     format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text::int AS rows
+FROM information_schema.tables
+WHERE table_schema NOT IN ('pg_catalog','information_schema') AND table_type = 'BASE TABLE'
+ORDER BY 1, 2;
+```
 
 ## 5. 전환: 서비스와 작업을 새 인스턴스로
 
