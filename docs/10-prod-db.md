@@ -136,7 +136,7 @@ gcloud sql import sql bookok-prod-db $F --project=$P --database=bookok --user=bo
 - 덤프에는 회원 행과 추천 고민 원문이 들어 있다. 6단계에서 지운다
 - 가져오기 오류가 `role ... already exists`나 `schema "public" already exists` 같은 이미 있는 객체뿐이면 무시해도 된다. 그 밖의 오류면 멈추고 전환하지 않는다
 
-가져온 뒤 새 인스턴스에 `postgres`로 `bookok` DB에 접속해 `GRANT pg_read_all_data TO leesophy;`를 실행한다. 옛 인스턴스에서 `leesophy`가 읽을 수 있던 역할 소속은 DB 내보내기에 들어가지 않아서, 이 줄이 없으면 `leesophy`의 조회가 `permission denied`로 막힌다(DB를 다시 만들면 다시 준다).
+새 인스턴스에서 `leesophy`가 `permission denied`로 막히면 `postgres`로 `GRANT pg_read_all_data TO leesophy;`를 실행한다. 옛 인스턴스의 역할 소속은 DB 내보내기에 들어가지 않기 때문이다. 역할 소속은 인스턴스 단위라 리허설 때 한 번 주면 DB를 다시 만들어도 남는다.
 
 그다음 개인 조회 계정으로 행 수를 새 인스턴스와 옛 인스턴스에서 세어 같은지 본다. 가져온 직후에는 `pg_stat_user_tables`의 `n_live_tup`이 비어 있을 수 있어 실제로 센다. `alembic_version`은 `0008`이다.
 
