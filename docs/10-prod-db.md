@@ -94,7 +94,17 @@ CREATE ROLE api_kids NOLOGIN;
 CREATE ROLE api_purge NOLOGIN;
 ```
 
-개인 조회 계정은 새 인스턴스에도 만든다(지금 계정과 같은 권한, 비밀번호는 새로 만들어 `DB_USER_LEESOPHY_PASSWORD`에 새 버전으로).
+개인 조회 계정 `leesophy`도 **가져오기 전에** 만든다. 덤프에 이 계정에 대한 권한(`GRANT ... TO leesophy`)이 있어 계정이 없으면 가져오기가 실패하고, 있으면 지금과 같은 권한이 그대로 붙는다. 비밀번호는 옛 인스턴스 것과 섞이지 않게 새 시크릿에 둔다.
+
+```zsh
+P=bookok-491905
+PW=$(openssl rand -hex 24)
+gcloud sql users create leesophy -i bookok-prod-db --project=$P --password="$PW"
+printf '%s' "$PW" | gcloud secrets create DB_USER_LEESOPHY_PASSWORD_PROD --project=$P --data-file=-
+unset PW
+```
+
+덤프의 권한 대상에는 `cloudsqlsuperuser`도 나오는데 Cloud SQL 인스턴스마다 기본으로 있는 역할이라 따로 만들지 않는다.
 
 ## 3. 리허설 (운영 영향 없음)
 
