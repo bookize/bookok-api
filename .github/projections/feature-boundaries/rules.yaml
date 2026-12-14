@@ -1,0 +1,46 @@
+format: projections.rules
+version: 0
+
+selectors:
+  entities:
+    features:
+      description: Vertical-slice feature modules under app/features/*.
+      kind: feature
+    core-modules:
+      description: Shared core modules under app/core/*.
+      kind: core-module
+    integrations:
+      description: External API integration clients under app/integrations/*.
+      kind: integration
+  relationships:
+    module-imports:
+      description: Static Python import edges between runtime modules.
+      kind: imports
+
+rules:
+  - id: no-cross-feature-imports
+    description: Features must never import another feature (CLAUDE.md allows only features -> integrations, core).
+    enforcement: required
+    never:
+      select: {from: features, to: features, via: module-imports}
+      reach: direct
+
+  - id: core-never-imports-features
+    description: Shared core modules must never depend upward on feature modules.
+    enforcement: required
+    never:
+      select: {from: core-modules, to: features, via: module-imports}
+      reach: direct
+
+  - id: integrations-never-import-features
+    description: External API integration clients must stay feature-agnostic and never import features.
+    enforcement: required
+    never:
+      select: {from: integrations, to: features, via: module-imports}
+      reach: direct
+
+  - id: no-circular-module-imports
+    description: Runtime modules must not form circular import cycles.
+    enforcement: required
+    no-cycles:
+      select: {via: module-imports}

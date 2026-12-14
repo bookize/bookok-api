@@ -1,0 +1,13 @@
+{
+  "format": "projections.renderer",
+  "version": 0,
+  "name": "access-boundaries",
+  "title": "API Access & Isolation Matrix",
+  "handles": [],
+  "comparisonModes": [
+    "diff",
+    "side-by-side",
+    "animated",
+    "swipe"
+  ]
+}
