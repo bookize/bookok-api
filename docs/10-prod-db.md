@@ -191,7 +191,8 @@ done
   ```zsh
   gcloud sql instances clone bookok-prod-db bookok-prod-db-pitr-test --project=bookok-491905 \
     --point-in-time=$(date -u -v-10M +%Y-%m-%dT%H:%M:%SZ)
-  # 행 수 확인 뒤
+  # 행 수 확인 뒤. 복제본은 원본의 삭제 방지를 물려받으니 먼저 끈다(원본 bookok-prod-db는 그대로 둔다)
+  gcloud sql instances patch bookok-prod-db-pitr-test --project=bookok-491905 --no-deletion-protection
   gcloud sql instances delete bookok-prod-db-pitr-test --project=bookok-491905
   ```
 - **알림**(Monitoring > Alerting, 기존 채널 `bookok-api 알림`): CPU 80% 10분 이상, 디스크 사용 80% 이상, 연결 수 20개 이상(이 사양의 기본 최대 연결은 25). 이 알림이 자주 오면 사양을 올린다. 업타임 체크는 그대로다
