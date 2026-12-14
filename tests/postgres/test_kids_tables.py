@@ -98,8 +98,12 @@ def test_read_books_rejects_other_members_child(members, owner_engine):
         a=a,
         child=child_of(owner_engine, b),
     )
-    # 부모 본인 기록(child_id 없음)과 내 자녀 기록은 된다
-    app_exec("INSERT INTO kids.read_books (user_id) VALUES (:a)", "api_kids", a, a=a)
+    # 자녀 없는 기록은 없다: 앱 역할은 정책이, 주인 접속(이관 스크립트)은 NOT NULL이 막는다
+    assert_denied("INSERT INTO kids.read_books (user_id) VALUES (:a)", "api_kids", a, a=a)
+    with pytest.raises(DBAPIError) as info:
+        owner_exec(owner_engine, "INSERT INTO kids.read_books (user_id) VALUES (:a)", a=a)
+    assert getattr(info.value.orig, "sqlstate", None) == "23502"
+    # 내 자녀 기록은 된다
     app_exec(
         "INSERT INTO kids.read_books (user_id, child_id) VALUES (:a, :child)",
         "api_kids",
@@ -111,11 +115,12 @@ def test_read_books_rejects_other_members_child(members, owner_engine):
 
 def test_read_books_rejects_other_members_manual_book_but_allows_null_book(members, owner_engine):
     a, b = members
-    insert = "INSERT INTO kids.read_books (user_id, book_id) VALUES (:a, :book)"
-    assert_denied(insert, "api_kids", a, a=a, book=b)  # b의 직접 입력 도서 id = b
-    app_exec(insert, "api_kids", a, a=a, book=None)  # 직접 입력 챌린지
-    app_exec(insert, "api_kids", a, a=a, book=isbn_book(owner_engine))
-    app_exec(insert, "api_kids", a, a=a, book=a)  # 내 직접 입력 도서
+    insert = "INSERT INTO kids.read_books (user_id, child_id, book_id) VALUES (:a, :child, :book)"
+    child = child_of(owner_engine, a)
+    assert_denied(insert, "api_kids", a, a=a, child=child, book=b)  # b의 직접 입력 도서 id = b
+    app_exec(insert, "api_kids", a, a=a, child=child, book=None)  # 직접 입력 챌린지
+    app_exec(insert, "api_kids", a, a=a, child=child, book=isbn_book(owner_engine))
+    app_exec(insert, "api_kids", a, a=a, child=child, book=a)  # 내 직접 입력 도서
 
 
 def test_reading_goals_and_assessments_reject_other_members_child(members, owner_engine):

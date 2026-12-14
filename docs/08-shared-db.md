@@ -243,7 +243,7 @@ erDiagram
 | public | `recommendation_*` 4개 | 추천 | `migrations/0001`, `0002` | 바꾸지 않는다 |
 | kids | `children` | 키즈 | `children` | 필수 이관 |
 | kids | `guardian_consents` | 신규 | 없음 | 자녀 추가 시 법정대리인 동의 |
-| kids | `read_books` | 키즈 | `read_books` | 키즈 앱의 독서 기록 전부(자녀 기록과 부모 본인 기록). 성인 기록과 합치지 않는다(결정 1) |
+| kids | `read_books` | 키즈 | `read_books` | 키즈 앱의 자녀 독서 기록(`child_id` 필수, 원본과 같음). 성인 기록과 합치지 않는다(결정 1) |
 | kids | `reading_goals` | 키즈 | `reading_goals` | 성인 `reading_goals`와 구조가 달라 따로 둔다 |
 | kids | `literacy_passages`, `literacy_questions` | 키즈 | 같은 이름 | 필수 이관. `embedding`은 옮기지 않는다(결정 4) |
 | kids | `literacy_assessments`, `literacy_item_responses`, `literacy_word_answers` | 키즈 | 같은 이름 | 필수 이관 |
@@ -271,7 +271,7 @@ erDiagram
 | `profiles.eula_agreed_at` | `user_consents` | 값이 있으면 `consent_type = 'terms'`, `version = 'kids-legacy'`, `app = 'kids'`, `agreed_at = eula_agreed_at` 한 행 |
 | `books` | `books` | `bookid`가 ISBN13이면 `isbn13`만 남기고 `title`·`author`·`imgsrc`·`description`·`toc`·`publisher`·`pages`·`pubDate`는 버린다. `category` → `category_code`(15개 코드 대응표, 없으면 `ETC`). ISBN이 아닌 행은 직접 입력 도서로 옮기고, 그 도서를 참조하는 기록의 회원을 `created_by`로 넣는다. 여러 회원이 참조하면 회원마다 사본을 만들고, 아무도 참조하지 않으면 버린다(16행이라 건별 확인). `genre`·`recommendation_type`은 쟁점 A-4 |
 | `children` | `kids.children` | `id` 그대로(identity 시퀀스를 최댓값 다음으로 맞춤), `parent_id` 그대로(`users.id`), `type`은 `birthdate`에서 계산되는 값이라 버린다 |
-| `read_books` | `kids.read_books` | 모든 행을 옮긴다. `child_id`가 없는 행(부모 본인 기록)도 키즈에 남기고 성인 `reading_records`로 옮기지 않는다. `book_id`는 대응표로 변환, 나머지 그대로. `observation_data`는 키 집합만 집계해 확인하고(값은 보지 않음) 외부 도서 정보 키가 있으면 뺀다 |
+| `read_books` | `kids.read_books` | 모든 행을 옮긴다. 원본 `child_id`가 NOT NULL이라 모든 행이 자녀 기록이다. `book_id`는 대응표로 변환, 나머지 그대로. `observation_data`는 키 집합만 집계해 확인하고(값은 보지 않음) 외부 도서 정보 키가 있으면 뺀다 |
 | `reading_goals` | `kids.reading_goals` | 그대로 |
 | `book_scraps` | `book_scraps` | `user_id`, `book_id`(대응표), `created_at`만. `isbn`·`title`·`author`·`imgsrc`·`category` 스냅샷은 버린다. `(user_id, book_id)` 중복은 가장 이른 행만 |
 | `literacy_passages` | `kids.literacy_passages` | `embedding` 컬럼을 뺀다(결정 4). 이관 스크립트가 컬럼을 골라 옮기므로 pgvector 없이 옮겨진다. 나머지 그대로 |
@@ -319,7 +319,7 @@ erDiagram
      키즈 라우터에 이 표에 없는 `public` 작업이 필요해지면 `api_core`로 역할을 바꾸지 말고 이 표를 고친다.
    - Cloud Run이 접속하는 로그인 역할은 두 역할의 멤버지만 **자기 권한은 없다**. 요청 트랜잭션 시작 때 키즈 라우터는 `SET LOCAL ROLE api_kids`, 나머지는 `SET LOCAL ROLE api_core`를 건다. 역할을 거는 것을 잊으면 권한 오류로 끝난다(닫힌 쪽으로 실패).
    - 마이그레이션 역할(테이블 주인)은 따로 둔다. 탈퇴 삭제 작업은 같은 로그인으로 `SET LOCAL ROLE api_purge`를 건다(`users` 조회·삭제와 외부 삭제 목록 `account_deletion_tasks` 관리만, 회원 데이터는 읽지 못함). 연관 데이터의 연쇄 삭제는 외래 키가 테이블 주인 권한으로 하므로 `api_purge`에 따로 주지 않는다.
-3. **RLS(B)**: 도서 참조 테이블의 INSERT·UPDATE에는 2장 "탈퇴와 삭제"의 직접 입력 도서 소유 검사(`WITH CHECK`)도 건다. 회원 데이터 테이블(`kids.children`, `kids.read_books`, `kids.reading_goals`, `kids.literacy_assessments`, `reading_records` 등)에 `user_id`(또는 `parent_id`) `= current_setting('app.user_id')` 정책을 건다. 성인 `0001_init.sql`의 `(SELECT current_setting(...))` 방식을 따른다. 자녀를 참조하는 키즈 테이블(`read_books`, `reading_goals`, `literacy_assessments`, `guardian_consents`)의 INSERT·UPDATE에는 자녀 소유 검사(`child_id IS NULL OR` 그 자녀의 `parent_id = user_id`)도 건다. 외래 키 검사가 RLS를 거치지 않아 `kids.children`의 RLS만으로는 다른 회원의 자녀 id를 넣는 것을 막지 못한다(`0009`). 지문·문항 같은 콘텐츠 테이블은 회원 데이터가 아니라 RLS 대신 역할 권한으로만 막는다.
+3. **RLS(B)**: 도서 참조 테이블의 INSERT·UPDATE에는 2장 "탈퇴와 삭제"의 직접 입력 도서 소유 검사(`WITH CHECK`)도 건다. 회원 데이터 테이블(`kids.children`, `kids.read_books`, `kids.reading_goals`, `kids.literacy_assessments`, `reading_records` 등)에 `user_id`(또는 `parent_id`) `= current_setting('app.user_id')` 정책을 건다. 성인 `0001_init.sql`의 `(SELECT current_setting(...))` 방식을 따른다. 자녀를 참조하는 키즈 테이블(`read_books`, `reading_goals`, `literacy_assessments`, `guardian_consents`)의 INSERT·UPDATE에는 자녀 소유 검사(그 자녀의 `parent_id = user_id`)도 건다. 외래 키 검사가 RLS를 거치지 않아 `kids.children`의 RLS만으로는 다른 회원의 자녀 id를 넣는 것을 막지 못한다(`0009`). 지문·문항 같은 콘텐츠 테이블은 회원 데이터가 아니라 RLS 대신 역할 권한으로만 막는다.
 
 ### 앱 구분
 
@@ -332,7 +332,7 @@ erDiagram
 
 | # | 항목 | 결정 |
 |---|---|---|
-| 1 | 키즈·성인 독서 기록 | 합치지 않는다. 키즈 앱의 기록은 부모 본인 기록까지 모두 `kids.read_books`에 두고, 성인 앱 기록은 `reading_records`에 둔다. 평점 형식·관찰 기록·직접 입력 챌린지처럼 컬럼이 다르고, 한 테이블이면 성인 쪽 쿼리마다 `child_id IS NULL` 조건에 격리를 맡기게 된다. #52 판정표의 "통합 독서 기록"을 대신한다 |
+| 1 | 키즈·성인 독서 기록 | 합치지 않는다. 키즈 앱의 기록(자녀 기록, 원본과 같이 `child_id` 필수)은 `kids.read_books`에, 성인 앱 기록은 `reading_records`에 둔다. 부모 본인 기록이 필요해지면 그때 `child_id`의 NOT NULL을 푼다(2026-12-14, 원본 스키마 확인 뒤). 평점 형식·관찰 기록·직접 입력 챌린지처럼 컬럼이 다르고, 한 테이블이면 성인 쪽 쿼리마다 `child_id IS NULL` 조건에 격리를 맡기게 된다. #52 판정표의 "통합 독서 기록"을 대신한다 |
 | 2 | 회원 id와 Firebase uid | 이관 회원은 `users.id = auth.users.id`로 두고, Firebase로 가져올 때(#53) uid도 같은 값으로 지정한다. 키즈 테이블의 회원 참조는 다시 매핑하지 않고 그대로 복사한다 |
 | 3 | 키즈 데이터 접근 분리 | 3장 방식: `/api/kids/*` API 계층을 기본으로, `kids` 스키마와 요청마다 `SET LOCAL ROLE`로 바꾸는 DB 역할, 본인 데이터 RLS를 겹친다. 연결 풀을 키즈용과 공통용으로 나누지 않는다(#54 연결 수) |
 | 4 | 문해력 지문 임베딩 | `literacy_passages.embedding`은 옮기지 않는다(PM 확인). 임베딩 저장 금지(PM 기준서 §4-1)를 직접 만든 지문에도 적용한다. 지문 56개의 임베딩은 서버가 시작할 때 계산해 메모리에만 두고, 계산하지 못하면 학년이 맞는 지문을 무작위로 고른다(현재 동작과 같음). pgvector는 쓰지 않는다(#51). #52 판정표의 "무손실 이관"에서 이 컬럼만 뺀다 |

@@ -33,11 +33,8 @@ OWN_BOOK = (
     "(book_id IS NULL OR EXISTS (SELECT 1 FROM public.books b"
     " WHERE b.id = book_id AND (b.created_by IS NULL OR b.created_by = user_id)))"
 )
-# 내 자녀만 참조한다. child_id가 없는 행(부모 본인 기록)은 통과한다.
-OWN_CHILD = (
-    "(child_id IS NULL OR EXISTS (SELECT 1 FROM kids.children c"
-    " WHERE c.id = child_id AND c.parent_id = user_id))"
-)
+# 내 자녀만 참조한다. 이 검사를 거는 테이블은 모두 child_id가 NOT NULL이다.
+OWN_CHILD = "EXISTS (SELECT 1 FROM kids.children c WHERE c.id = child_id AND c.parent_id = user_id)"
 
 # (테이블, api_kids 권한, WITH CHECK에 더할 검사). None이면 RLS 없음(콘텐츠·익명 통계)
 TABLES = (
@@ -82,7 +79,7 @@ def upgrade() -> None:
         "read_books",
         sa.Column("id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False),
         sa.Column("user_id", sa.Uuid(), nullable=False),
-        sa.Column("child_id", sa.BigInteger(), nullable=True),  # 없으면 부모 본인 기록
+        sa.Column("child_id", sa.BigInteger(), nullable=False),
         sa.Column("book_id", sa.Uuid(), nullable=True),  # 없으면 직접 입력 챌린지
         sa.Column(
             "read_date", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False

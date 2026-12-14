@@ -80,7 +80,7 @@ def _created_at(*, nullable: bool = False) -> Mapped[datetime]:
 
 
 class ReadBook(Base):
-    """키즈 앱의 독서 기록. 자녀 기록과 부모 본인 기록(`child_id` 없음) 모두(결정 1).
+    """키즈 앱의 자녀 독서 기록(결정 1). 원본과 같이 자녀가 반드시 있다.
 
     `book_id`가 없으면 직접 입력 챌린지다. 성인 `reading_records`와 합치지 않는다.
     """
@@ -98,7 +98,7 @@ class ReadBook(Base):
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(Uuid, _user_fk(), nullable=False)
-    child_id: Mapped[int | None] = mapped_column(BigInteger, _child_fk())
+    child_id: Mapped[int] = mapped_column(BigInteger, _child_fk(), nullable=False)
     # NO ACTION: 탈퇴 삭제로 기록과 직접 입력 도서가 함께 지워져도 오류가 없다
     book_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("books.id"))
     read_date: Mapped[datetime] = _created_at()  # 기본값은 기록한 시각

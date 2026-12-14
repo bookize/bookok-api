@@ -174,7 +174,9 @@ def test_a_book_used_by_a_kids_record_is_refused(members, owner_engine):
     run(
         _owner(
             owner_engine,
-            "INSERT INTO kids.read_books (user_id, book_id) VALUES (:a, :book) RETURNING 1",
+            "WITH c AS (INSERT INTO kids.children (parent_id) VALUES (:a) RETURNING id)"
+            " INSERT INTO kids.read_books (user_id, child_id, book_id)"
+            " SELECT :a, c.id, :book FROM c RETURNING 1",
             a=a,
             book=book,
         )
