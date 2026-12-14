@@ -157,7 +157,9 @@ def upgrade() -> None:
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=True
         ),
-        sa.CheckConstraint("grade_level BETWEEN 0 AND 6", name="ck_literacy_passages_grade_level"),
+        sa.CheckConstraint(
+            "grade_level BETWEEN 0 AND 6", name=op.f("ck_literacy_passages_grade_level")
+        ),
         sa.PrimaryKeyConstraint("id", name="pk_literacy_passages"),
         schema="kids",
     )
@@ -192,24 +194,24 @@ def upgrade() -> None:
         sa.Column("grade_level", sa.SmallInteger(), nullable=True),
         sa.CheckConstraint(
             "area IN ('vocabulary', 'factual', 'inferential', 'critical')",
-            name="ck_literacy_questions_area",
+            name=op.f("ck_literacy_questions_area"),
         ),
         sa.CheckConstraint(
-            "correct_answer BETWEEN 0 AND 3", name="ck_literacy_questions_correct_answer"
+            "correct_answer BETWEEN 0 AND 3", name=op.f("ck_literacy_questions_correct_answer")
         ),
         sa.CheckConstraint(
             "jsonb_typeof(options) = 'array' AND jsonb_array_length(options) = 4",
-            name="ck_literacy_questions_options_len",
+            name=op.f("ck_literacy_questions_options_len"),
         ),
         sa.CheckConstraint(
-            "item_order BETWEEN 0 AND 19", name="ck_literacy_questions_item_order_range"
+            "item_order BETWEEN 0 AND 19", name=op.f("ck_literacy_questions_item_order_range")
         ),
         sa.CheckConstraint(
             "(question_type = 'passage' AND passage_id IS NOT NULL AND evidence IS NOT NULL)"
             " OR (question_type IN ('cloze', 'synonym', 'antonym', 'meaning', 'spelling',"
             " 'odd_one_out') AND passage_id IS NULL AND area = 'vocabulary'"
             " AND grade_level IS NOT NULL AND grade_level BETWEEN 0 AND 6)",
-            name="ck_literacy_questions_type_shape",
+            name=op.f("ck_literacy_questions_type_shape"),
         ),
         sa.ForeignKeyConstraint(
             ["passage_id"],
@@ -293,14 +295,14 @@ def upgrade() -> None:
         sa.Column("passage_snapshot", postgresql.JSONB(), nullable=True),  # 자체 제작 지문
         sa.Column("session_nonce", sa.Uuid(), nullable=True),
         sa.CheckConstraint(
-            "grade_level BETWEEN 0 AND 6", name="ck_literacy_assessments_grade_range"
+            "grade_level BETWEEN 0 AND 6", name=op.f("ck_literacy_assessments_grade_range")
         ),
         sa.CheckConstraint(
             "score_vocabulary BETWEEN 0 AND 100 AND score_factual BETWEEN 0 AND 100"
             " AND score_inferential BETWEEN 0 AND 100 AND score_critical BETWEEN 0 AND 100"
             " AND (score_fluency IS NULL OR score_fluency BETWEEN 0 AND 100)"
             " AND total_bli_score BETWEEN 0 AND 100",
-            name="ck_literacy_assessments_score_range",
+            name=op.f("ck_literacy_assessments_score_range"),
         ),
         _user_fk("literacy_assessments"),
         _child_fk("literacy_assessments"),
@@ -349,14 +351,16 @@ def upgrade() -> None:
         sa.Column("total_score", sa.SmallInteger(), nullable=False),
         _now(),
         sa.CheckConstraint(
-            "grade_level BETWEEN 0 AND 6", name="ck_literacy_item_responses_grade_level"
-        ),
-        sa.CheckConstraint("selected BETWEEN -1 AND 3", name="ck_literacy_item_responses_selected"),
-        sa.CheckConstraint(
-            "correct_answer BETWEEN 0 AND 3", name="ck_literacy_item_responses_correct_answer"
+            "grade_level BETWEEN 0 AND 6", name=op.f("ck_literacy_item_responses_grade_level")
         ),
         sa.CheckConstraint(
-            "total_score BETWEEN 0 AND 100", name="ck_literacy_item_responses_total_score"
+            "selected BETWEEN -1 AND 3", name=op.f("ck_literacy_item_responses_selected")
+        ),
+        sa.CheckConstraint(
+            "correct_answer BETWEEN 0 AND 3", name=op.f("ck_literacy_item_responses_correct_answer")
+        ),
+        sa.CheckConstraint(
+            "total_score BETWEEN 0 AND 100", name=op.f("ck_literacy_item_responses_total_score")
         ),
         sa.ForeignKeyConstraint(
             ["assessment_id"],
@@ -378,7 +382,9 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("id", name="pk_literacy_item_responses"),
         sa.UniqueConstraint(
-            "session_nonce", "question_id", name="uq_literacy_item_responses_nonce_question"
+            "session_nonce",
+            "question_id",
+            name=op.f("uq_literacy_item_responses_session_nonce_question_id"),
         ),
         schema="kids",
     )
@@ -392,7 +398,9 @@ def upgrade() -> None:
         sa.Column("question_id", sa.Uuid(), nullable=False),
         sa.Column("selected", sa.SmallInteger(), nullable=False),
         _now(),
-        sa.CheckConstraint("selected BETWEEN 0 AND 3", name="ck_literacy_word_answers_selected"),
+        sa.CheckConstraint(
+            "selected BETWEEN 0 AND 3", name=op.f("ck_literacy_word_answers_selected")
+        ),
         sa.ForeignKeyConstraint(
             ["question_id"],
             ["kids.literacy_questions.id"],
