@@ -2238,6 +2238,239 @@
           }
         }
       }
+    },
+    "/api/reading-goals": {
+      "get": {
+        "tags": [
+          "reading-goals"
+        ],
+        "summary": "내 연간 독서 목표",
+        "description": "연도 내림차순. 각 목표에 그 해 읽은 기록 건수(`readCount`)가 함께 온다.",
+        "operationId": "list_goals_api_reading_goals_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2100,
+                  "minimum": 1900
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "한 해만 볼 때. 목표 연도(1900~2100)",
+              "title": "Year"
+            },
+            "description": "한 해만 볼 때. 목표 연도(1900~2100)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중(account_deleted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패(field: year·targetCount)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reading-goals/{year}": {
+      "put": {
+        "tags": [
+          "reading-goals"
+        ],
+        "summary": "연간 독서 목표 정하기",
+        "description": "그 해 목표가 없으면 만들고 있으면 덮어쓴다. 같은 요청을 다시 보내도 결과가 같다.",
+        "operationId": "set_goal_api_reading_goals__year__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 1900,
+              "description": "목표 연도(1900~2100)",
+              "title": "Year"
+            },
+            "description": "목표 연도(1900~2100)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetGoalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중(account_deleted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패(field: year·targetCount)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "reading-goals"
+        ],
+        "summary": "연간 독서 목표 지우기",
+        "operationId": "delete_goal_api_reading_goals__year__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 1900,
+              "description": "목표 연도(1900~2100)",
+              "title": "Year"
+            },
+            "description": "목표 연도(1900~2100)"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "로그인 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중(account_deleted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패(field: year·targetCount)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그 해 목표가 없음(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3062,6 +3295,48 @@
         ],
         "title": "FeedbackRequest"
       },
+      "GoalItem": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year",
+            "description": "목표 연도(1900~2100)"
+          },
+          "targetCount": {
+            "type": "integer",
+            "title": "Targetcount"
+          },
+          "readCount": {
+            "type": "integer",
+            "title": "Readcount",
+            "description": "그 해에 읽은 기록 건수(읽은 날짜 기준, `GET /api/stats`의 `totalCount`와 같은 기준). 진행률은 앱이 `readCount / targetCount`로 계산한다(목표를 넘으면 1을 넘는다)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "year",
+          "targetCount",
+          "readCount"
+        ],
+        "title": "GoalItem"
+      },
+      "GoalListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GoalItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "연도 내림차순. 목표가 없으면 빈 목록"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "GoalListResponse"
+      },
       "InvalidInputError": {
         "properties": {
           "error": {
@@ -3872,6 +4147,25 @@
         ],
         "title": "RelaxSuggestion",
         "description": "결과가 3권 미만일 때 조건을 넓히자는 제안."
+      },
+      "SetGoalRequest": {
+        "properties": {
+          "targetCount": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Targetcount",
+            "description": "그 해 목표 권수(1~1000)",
+            "examples": [
+              12
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "targetCount"
+        ],
+        "title": "SetGoalRequest"
       },
       "StatsResponse": {
         "properties": {

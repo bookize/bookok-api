@@ -2,8 +2,6 @@
 
 로그인이 필요하다(CurrentUser). 성인 경로라 App Check는 요구하지 않는다(docs/09-shared-backend.md
 4장). 회원 id와 기록 내용은 로그에 남기지 않는다.
-
-아직 만들지 않은 것(현재 앱 화면이 쓰지 않아 나중에 진행): 독서 목표(`/api/reading-goals`, #73).
 """
 
 from typing import Annotated, Any
