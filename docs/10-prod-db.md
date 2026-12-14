@@ -9,7 +9,7 @@ GCP 권한이 필요한 작업이라 사람이 실행한다. 명령은 zsh 기�
 | 항목 | 지금(`bookok-dev-db`) | 새 인스턴스(`bookok-prod-db`) |
 |---|---|---|
 | 버전 | PostgreSQL 16 | **PostgreSQL 17**(키즈 Supabase와 같음) |
-| 사양 | `db-f1-micro`(공유 코어, 0.6GB) | `db-g1-small`(공유 코어, 1.7GB, 결정 1) |
+| 사양 | `db-f1-micro`(공유 코어, 0.6GB) | `db-f1-micro` 그대로(결정 1) |
 | 가용성 | 단일 존 | 단일 존 |
 | 백업 | 자동 백업 7개 | 자동 백업 14개, 03:00 KST |
 | 시점 복구(PITR) | 꺼짐 | **켬**, 로그 7일 |
@@ -23,7 +23,7 @@ GCP 권한이 필요한 작업이라 사람이 실행한다. 명령은 zsh 기�
 
 | # | 항목 | 추천 | 이유 |
 |---|---|---|---|
-| 1 | 사양·가용성 | `db-g1-small`(공유 코어 1.7GB), 단일 존. CPU·연결 수 알림이 오면 전용 코어(예: `db-custom-1-3840`)로 올린다(몇 분 재시작). 다중 존(HA)은 키즈·성인 앱이 모두 붙은 뒤 다시 본다 | 데이터가 수십 MB이고 요청도 적다. 공유 코어는 SLA(가동률 미달 시 요금 크레딧)가 없지만 지금 북콕에는 필요 없다. 데이터 보호는 백업·PITR·삭제 방지가 맡는다. Cloud SQL에는 무료 등급이 없어 모든 인스턴스가 과금된다. 비용은 [가격 계산기](https://cloud.google.com/products/calculator)로 확인하고, 예산 알림은 결제 권한이 있는 소유자에게 요청한다 |
+| 1 | 사양·가용성 | MVP 동안 `db-f1-micro`(공유 코어 0.6GB, 최대 연결 25), 단일 존. 연결 수가 20개 근처로 자주 오르거나, CPU가 계속 높거나, Cloud Run 인스턴스를 2대 이상으로 늘릴 때(#54) `db-g1-small`이나 전용 코어로 올린다(몇 분 재시작). 다중 존(HA)은 키즈·성인 앱이 모두 붙은 뒤 다시 본다 | 데이터가 수십 MB이고 요청도 적으며, 웹 MVP가 이미 이 사양으로 운영 중이다. 서버 연결 풀은 인스턴스 1대에 평소 5개·최대 15개(SQLAlchemy 기본값)라 작업·Studio 접속을 더해도 25개 안에 든다. 공유 코어는 SLA(가동률 미달 시 요금 크레딧)가 없지만 지금 북콕에는 필요 없다. 데이터 보호는 백업·PITR·삭제 방지가 맡는다. Cloud SQL에는 무료 등급이 없어 모든 인스턴스가 과금된다. 비용은 [가격 계산기](https://cloud.google.com/products/calculator)로 확인하고, 예산 알림은 결제 권한이 있는 소유자에게 요청한다 |
 | 2 | 전환 중 쓰기 | 이용이 적은 시간에 내보내기 → 가져오기 → 서비스 전환을 몇 분 안에 하고, 그 사이 옛 DB에 들어온 쓰기는 버린다 | 그 사이 쓰기는 익명 추천 기록과 로그인 때 다시 만들어지는 회원 행뿐이다. 무손실이 필요하면 Database Migration Service(연속 복제)를 쓰지만 이 크기에는 과하다 |
 | 3 | 역할 전환 때 만들 앱 로그인 이름 | `bookok_api`(09 문서 8장의 `bookok_app`을 바꾼다) | `bookok_app`은 이미 테이블 주인 이름이다 |
 
@@ -46,7 +46,7 @@ GCP 권한이 필요한 작업이라 사람이 실행한다. 명령은 zsh 기�
 ```zsh
 P=bookok-491905
 gcloud sql instances create bookok-prod-db --project=$P --region=asia-northeast3 \
-  --database-version=POSTGRES_17 --edition=ENTERPRISE --tier=db-g1-small \
+  --database-version=POSTGRES_17 --edition=ENTERPRISE --tier=db-f1-micro \
   --availability-type=ZONAL --storage-type=SSD --storage-size=10 --storage-auto-increase \
   --backup-start-time=18:00 --retained-backups-count=14 \
   --enable-point-in-time-recovery --retained-transaction-log-days=7 \
@@ -151,6 +151,6 @@ gcloud run jobs execute bookok-api-migrate --project=$P --region=$R --wait   # 0
   # 행 수 확인 뒤
   gcloud sql instances delete bookok-prod-db-pitr-test --project=bookok-491905
   ```
-- **알림**(Monitoring > Alerting, 기존 채널 `bookok-api 알림`): CPU 80% 10분 이상, 디스크 사용 80% 이상, 연결 수 40개 이상(이 사양의 기본 최대 연결은 50). 업타임 체크는 그대로다
+- **알림**(Monitoring > Alerting, 기존 채널 `bookok-api 알림`): CPU 80% 10분 이상, 디스크 사용 80% 이상, 연결 수 20개 이상(이 사양의 기본 최대 연결은 25). 이 알림이 자주 오면 사양을 올린다. 업타임 체크는 그대로다
 - 일주일 문제없으면 옛 인스턴스를 지운다. 지우기 전에 최종 내보내기를 하나 남기고, 삭제 방지를 끈 뒤 지운다(`gcloud sql instances patch bookok-dev-db --no-deletion-protection`). 옛 시크릿 `DATABASE_URL`은 그 뒤 비활성화한다
 - `07-operations.md`의 구성·자원 표와 이 문서의 "지금 구성"을 새 인스턴스 기준으로 고친다
