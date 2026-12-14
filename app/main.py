@@ -15,6 +15,7 @@ from app.features.categories.router import router as categories_router
 from app.features.engagement.router import router as engagement_router
 from app.features.goals.router import router as goals_router
 from app.features.kids.router import router as kids_router
+from app.features.librarian.router import router as librarian_router
 from app.features.libraries.router import router as libraries_router
 from app.features.recommendations.router import router as recommendations_router
 from app.features.records.router import router as records_router
@@ -63,6 +64,7 @@ app.include_router(books_router)
 app.include_router(records_router)
 app.include_router(stats_router)
 app.include_router(goals_router)
+app.include_router(librarian_router)
 
 
 # 업타임 체크용. run.app 주소는 /healthz를 Cloud Run 앞단이 가로채므로 /health를 쓴다.

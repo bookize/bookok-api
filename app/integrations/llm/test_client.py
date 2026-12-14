@@ -392,3 +392,129 @@ def test_loop_client_cache_drops_closed_loops_and_closes_on_shutdown(monkeypatch
 
     second = asyncio.run(get_and_close())
     assert second.is_closed()
+
+
+# ---- chat_text (일반 텍스트 대화) ----
+
+
+def _completion(content: str | None, finish_reason: str = "stop") -> dict:
+    return {
+        "id": "chatcmpl-1",
+        "object": "chat.completion",
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": content},
+                "finish_reason": finish_reason,
+            }
+        ],
+    }
+
+
+def test_chat_text_sends_messages_in_order_without_json_mode_and_strips_the_reply():
+    seen: dict = {}
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        assert request.url.path == "/v1/chat/completions"
+        seen.update(json.loads(request.content.decode("utf-8")))
+        return httpx2.Response(200, json=_completion("  안녕하세요, 사서예요.  \n"))
+
+    reply = asyncio.run(
+        llm_client.chat_text(
+            [
+                {"role": "system", "content": "규칙"},
+                {"role": "user", "content": "첫 말"},
+                {"role": "assistant", "content": "첫 답"},
+                {"role": "user", "content": "이번 말"},
+            ],
+            max_tokens=321,
+            temperature=0.7,
+            http_client=_make_http_client(handler),
+        )
+    )
+    assert reply == "안녕하세요, 사서예요."
+    assert [(m["role"], m["content"]) for m in seen["messages"]] == [
+        ("system", "규칙"),
+        ("user", "첫 말"),
+        ("assistant", "첫 답"),
+        ("user", "이번 말"),
+    ]
+    assert seen["model"] == "gpt-4o-mini"
+    assert (seen["max_tokens"], seen["temperature"]) == (321, 0.7)
+    assert "response_format" not in seen  # JSON 응답을 강제하지 않는다
+
+
+def test_chat_text_uses_the_configured_model_and_openrouter_base_url(monkeypatch):
+    monkeypatch.setattr(settings, "ai_base_url", "https://openrouter.ai/api/v1")
+    monkeypatch.setattr(settings, "llm_model", "openai/gpt-4o-mini")
+    seen_url: list[str] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen_url.append(str(request.url))
+        assert json.loads(request.content.decode("utf-8"))["model"] == "openai/gpt-4o-mini"
+        return httpx2.Response(200, json=_completion("답"))
+
+    asyncio.run(
+        llm_client.chat_text(
+            [{"role": "user", "content": "말"}], http_client=_make_http_client(handler)
+        )
+    )
+    assert seen_url == ["https://openrouter.ai/api/v1/chat/completions"]
+
+
+@pytest.mark.parametrize("content", [None, "", "   \n"])
+def test_chat_text_empty_reply_is_unavailable(content):
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, json=_completion(content))
+
+    with pytest.raises(UpstreamUnavailable) as exc:
+        asyncio.run(
+            llm_client.chat_text(
+                [{"role": "user", "content": "말"}], http_client=_make_http_client(handler)
+            )
+        )
+    assert exc.value.source == "llm"
+
+
+def test_chat_text_retries_once_and_fails_on_second_error():
+    attempts = 0
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        nonlocal attempts
+        attempts += 1
+        return httpx2.Response(500, json={"error": {"message": "boom"}})
+
+    with pytest.raises(UpstreamUnavailable):
+        asyncio.run(
+            llm_client.chat_text(
+                [{"role": "user", "content": "말"}], http_client=_make_http_client(handler)
+            )
+        )
+    assert attempts == 2  # 첫 시도 + 재시도 1회
+
+
+def test_chat_text_missing_api_key_raises_immediately(monkeypatch):
+    monkeypatch.setattr(settings, "ai_api_key", None)
+    with pytest.raises(UpstreamUnavailable):
+        asyncio.run(llm_client.chat_text([{"role": "user", "content": "말"}]))
+
+
+def test_chat_text_failures_do_not_log_the_conversation_or_api_key(caplog):
+    secret = "아주 은밀한 대화 내용"
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
+            400, json={"error": {"message": f"bad request for {secret} with sk-secret-test-key"}}
+        )
+
+    with caplog.at_level("WARNING"):
+        with pytest.raises(UpstreamUnavailable) as exc:
+            asyncio.run(
+                llm_client.chat_text(
+                    [{"role": "user", "content": secret}], http_client=_make_http_client(handler)
+                )
+            )
+    assert secret not in caplog.text
+    assert "sk-secret-test-key" not in caplog.text
+    assert secret not in str(exc.value)
+    assert "sk-secret-test-key" not in str(exc.value)

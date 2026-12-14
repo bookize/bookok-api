@@ -1,7 +1,8 @@
 """임베딩·채팅 LLM API 클라이언트 (OpenAI SDK, OpenRouter 호환).
 
 타임아웃 10초, 네트워크·일시 오류 시 1회 재시도 후 UpstreamUnavailable을 던진다.
-입력 텍스트(고민 원문), 응답 본문, API 키는 예외 메시지와 로그에 절대 남기지 않는다.
+입력 텍스트(고민 원문, 대화 내용), 응답 본문, API 키는 예외 메시지와 로그에 절대 남기지 않는다.
+`chat_json`은 구조화 응답(추천 이유), `chat_text`는 일반 텍스트 응답(AI 사서 대화)이다.
 """
 
 from __future__ import annotations
@@ -10,9 +11,11 @@ import asyncio
 import json
 import logging
 import re
-from typing import TYPE_CHECKING, Any, Literal, cast
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast
 
 from openai import AsyncOpenAI
+from openai.types.chat import ChatCompletionMessageParam
 from openai.types.chat.completion_create_params import ResponseFormat
 
 from app.core.config import settings
@@ -211,3 +214,60 @@ async def chat_json(
         raise UpstreamUnavailable("llm", "invalid_json")
 
     return parsed
+
+
+class ChatTurn(TypedDict):
+    """대화 한 줄. `system`은 규칙, `user`·`assistant`는 대화 내용이다."""
+
+    role: Literal["system", "user", "assistant"]
+    content: str
+
+
+async def chat_text(
+    messages: Sequence[ChatTurn],
+    *,
+    model: str | None = None,
+    temperature: float = 0.5,
+    max_tokens: int = 500,
+    timeout_seconds: float | None = None,
+    max_retries: int | None = None,
+    http_client: httpx2.AsyncClient | None = None,
+) -> str:
+    """Chat Completions API로 일반 텍스트 응답을 받아 돌려준다(앞뒤 공백 제거).
+
+    응답이 비어 있으면 UpstreamUnavailable이다. 대화 내용과 응답 본문은 로그에 남기지 않는다.
+    """
+    resolved_model = _resolve_model(model, settings.llm_model, DEFAULT_LLM_MODEL)
+    client = _get_client(
+        "llm",
+        timeout=TIMEOUT_SECONDS if timeout_seconds is None else timeout_seconds,
+        max_retries=MAX_RETRIES if max_retries is None else max_retries,
+        http_client=http_client,
+    )
+    try:
+        resp = await client.chat.completions.create(
+            model=resolved_model,
+            messages=cast(list[ChatCompletionMessageParam], list(messages)),
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+        choices = resp.choices
+        content = (
+            choices[0].message.content
+            if isinstance(choices, list) and choices and choices[0].message is not None
+            else None
+        )
+    except UpstreamUnavailable:
+        raise
+    except Exception as exc:
+        log.warning(
+            "llm_failed error=%s status=%s",
+            type(exc).__name__,
+            getattr(exc, "status_code", None),
+        )
+        raise UpstreamUnavailable("llm", type(exc).__name__) from None
+
+    if not isinstance(content, str) or not content.strip():
+        log.warning("llm_failed error=empty_response")
+        raise UpstreamUnavailable("llm", "empty_response")
+    return content.strip()
