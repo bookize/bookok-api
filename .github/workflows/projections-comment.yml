@@ -1,0 +1,24 @@
+name: Projections comment
+
+# Projections 워크플로가 끝나면 PR이 바꾼 projection의 전후 비교 이미지를 고정 코멘트 1개로 단다.
+# 이미지는 projections-snapshots 브랜치의 pull/<번호>/compare/ 아래에 커밋된다.
+# workflow_run은 기본 브랜치의 이 파일로 돈다. main에 머지된 뒤부터 동작한다.
+# 체크아웃·추출을 하지 않아 fork PR에도 안전하다.
+on:
+  workflow_run:
+    workflows: [Projections]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  pull-request:
+    # rules.yaml 위반으로 실패한 실행도 비교한다(Action은 artifact를 올린 뒤에 실패시킨다).
+    # 새 push로 취소된 실행만 건너뛴다. 그 PR은 새 실행이 끝나면 비교된다
+    if: github.event.workflow_run.conclusion != 'cancelled'
+    # projections.yml의 Action과 같은 커밋(v0.6.0)으로 고정한다
+    uses: githubnext/projections/.github/workflows/pull-request.yml@c0d19fff983fc14f23d59643c0fb99c5ca608dd9 # v0.6.0
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write

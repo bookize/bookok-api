@@ -1,0 +1,100 @@
+format: projections.rule-tests
+version: 0
+
+cases:
+  - name: compliant kids-to-public schema with RLS and clean columns passes all rules
+    rules:
+      - public-never-references-kids
+      - kids-tables-enable-rls
+      - no-yes24-content-or-embedding-columns
+    extraction:
+      protocolVersion: 0
+      schema: database/v0
+      entities:
+        - id: table:public.users
+          kind: table
+          label: users
+          data: {name: users, schema: public, rlsEnabled: false}
+        - id: table:kids.children
+          kind: table
+          label: kids.children
+          data: {name: children, schema: kids, rlsEnabled: true}
+        - id: column:public.books.isbn13
+          kind: column
+          label: isbn13
+          data: {name: isbn13, type: text, nullable: true, primaryKey: false}
+      relationships:
+        - id: fk:kids.children(parent_id)->public.users(id)
+          kind: foreign-key
+          from: table:kids.children
+          to: table:public.users
+          data: {columns: [parent_id], principalColumns: [id]}
+    expect:
+      public-never-references-kids: {outcome: pass}
+      kids-tables-enable-rls: {outcome: pass}
+      no-yes24-content-or-embedding-columns: {outcome: pass}
+
+  - name: public table referencing kids table violates public-never-references-kids
+    rules: [public-never-references-kids]
+    extraction:
+      protocolVersion: 0
+      schema: database/v0
+      entities:
+        - id: table:public.reading_records
+          kind: table
+          label: reading_records
+          data: {name: reading_records, schema: public, rlsEnabled: true}
+        - id: table:kids.children
+          kind: table
+          label: kids.children
+          data: {name: children, schema: kids, rlsEnabled: true}
+      relationships:
+        - id: fk:public.reading_records(child_id)->kids.children(id)
+          kind: foreign-key
+          from: table:public.reading_records
+          to: table:kids.children
+          data: {columns: [child_id], principalColumns: [id]}
+    expect:
+      public-never-references-kids:
+        outcome: violation
+        violations:
+          - {from: table:public.reading_records, to: table:kids.children}
+
+  - name: kids table without RLS violates kids-tables-enable-rls
+    rules: [kids-tables-enable-rls]
+    extraction:
+      protocolVersion: 0
+      schema: database/v0
+      entities:
+        - id: table:kids.read_books
+          kind: table
+          label: kids.read_books
+          data: {name: read_books, schema: kids, rlsEnabled: false}
+      relationships: []
+    expect:
+      kids-tables-enable-rls:
+        outcome: violation
+        violations:
+          - {entity: table:kids.read_books}
+
+  - name: storing Yes24 cover_url or embedding violates no-yes24-content-or-embedding-columns
+    rules: [no-yes24-content-or-embedding-columns]
+    extraction:
+      protocolVersion: 0
+      schema: database/v0
+      entities:
+        - id: column:public.books.cover_url
+          kind: column
+          label: cover_url
+          data: {name: cover_url, type: text, nullable: true, primaryKey: false}
+        - id: column:public.books.embedding
+          kind: column
+          label: embedding
+          data: {name: embedding, type: text, nullable: true, primaryKey: false}
+      relationships: []
+    expect:
+      no-yes24-content-or-embedding-columns:
+        outcome: violation
+        violations:
+          - {entity: column:public.books.cover_url}
+          - {entity: column:public.books.embedding}

@@ -1,0 +1,47 @@
+format: projections.rules
+version: 0
+
+selectors:
+  entities:
+    public-tables:
+      description: Tables in the shared public schema (adult, recommendation, account).
+      kind: table
+      data: {schema: public}
+    kids-tables:
+      description: Tables isolated in the kids schema.
+      kind: table
+      data: {schema: kids}
+    all-columns:
+      description: Every SQLAlchemy ORM column across public and kids schemas.
+      kind: column
+  relationships:
+    foreign-keys:
+      description: Foreign-key relationships between ORM tables.
+      kind: foreign-key
+
+rules:
+  - id: public-never-references-kids
+    description: Foreign keys may point from kids -> public, never from public -> kids (docs/08-shared-db.md).
+    enforcement: required
+    never:
+      select: {from: public-tables, to: kids-tables, via: foreign-keys}
+      reach: direct
+
+  - id: kids-tables-enable-rls
+    description: Every table in the kids schema must have PostgreSQL Row Level Security enabled in migrations.
+    enforcement: required
+    must:
+      select: kids-tables
+      expression: item.data.?rlsEnabled.orValue(false) == true
+      message: >-
+        prose.code(item.label) + ' is in the kids schema without ENABLE ROW LEVEL SECURITY in migrations'
+
+  - id: no-yes24-content-or-embedding-columns
+    description: Never persist Yes24 copyrighted content (cover_url, toc, description, buy_url) or embedding vectors in the DB (CLAUDE.md).
+    enforcement: required
+    must:
+      select: all-columns
+      expression: >-
+        !(item.data.name in ['cover_url', 'book_image_url', 'toc', 'description', 'embedding', 'embedding_vector', 'buy_url'])
+      message: >-
+        'Column ' + prose.code(item.id) + ' stores Yes24 content or embedding vectors, which is prohibited by CLAUDE.md'

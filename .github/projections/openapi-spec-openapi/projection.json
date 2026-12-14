@@ -1,0 +1,12 @@
+{
+  "id": "openapi-spec-openapi",
+  "title": "OpenAPI: openapi.json",
+  "extractor": "openapi-spec",
+  "renderer": "api",
+  "inputs": {
+    "document": "openapi.json"
+  },
+  "relevance": [
+    "openapi.json"
+  ]
+}
