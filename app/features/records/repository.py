@@ -16,10 +16,10 @@ from sqlalchemy import delete, func, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.books import Book
+from app.core.books import Book, BookScrap
 from app.core.reading_records import ReadingRecord
 
-from .errors import DuplicateRecord
+from .errors import BookInUse, DuplicateRecord
 
 
 @dataclass(frozen=True)
@@ -113,6 +113,76 @@ async def add_manual_book(
     session.add(book)
     await session.flush()
     return ManualBookRow(id=book.id, title=title, authors=authors, category_code=category_code)
+
+
+def _manual_row(r: Any) -> ManualBookRow:
+    # 직접 입력 도서의 제목은 DB 제약(manual_fields)이 항상 채운다
+    return ManualBookRow(id=r.id, title=r.title, authors=r.authors, category_code=r.category_code)
+
+
+_MANUAL_SELECT = select(Book.id, Book.title, Book.authors, Book.category_code)
+
+
+async def list_manual_books(
+    session: AsyncSession, user_id: UUID, limit: int
+) -> list[ManualBookRow]:
+    """내가 만든 직접 입력 도서를 최신순으로. ISBN 도서(주인 없음)는 들어오지 않는다."""
+    stmt = (
+        _MANUAL_SELECT.where(Book.created_by == user_id)
+        .order_by(Book.created_at.desc(), Book.id.desc())
+        .limit(limit)
+    )
+    return [_manual_row(r) for r in await session.execute(stmt)]
+
+
+async def get_manual_book(
+    session: AsyncSession, user_id: UUID, book_id: UUID
+) -> ManualBookRow | None:
+    stmt = _MANUAL_SELECT.where(Book.id == book_id, Book.created_by == user_id)
+    row = (await session.execute(stmt)).first()
+    return _manual_row(row) if row is not None else None
+
+
+async def update_manual_book(
+    session: AsyncSession, user_id: UUID, book_id: UUID, changes: dict[str, Any]
+) -> bool:
+    """내 직접 입력 도서면 보낸 컬럼만 고치고 True, 없거나 내 도서가 아니면 False.
+
+    `created_by` 조건이 있어 ISBN 도서(주인 없음)와 남의 도서는 건드리지 않는다. DB도 같은 조건을
+    RLS 정책과 컬럼 권한(제목·저자·카테고리만)으로 한 번 더 막는다(마이그레이션 0008).
+    """
+    stmt = (
+        update(Book)
+        .where(Book.id == book_id, Book.created_by == user_id)
+        .values(**changes)
+        .returning(Book.id)
+    )
+    return (await session.execute(stmt)).first() is not None
+
+
+async def manual_book_in_use(session: AsyncSession, book_id: UUID) -> bool:
+    """기록이나 찜이 이 도서를 쓰고 있는가. 직접 입력 도서는 만든 회원만 참조할 수 있다."""
+    in_records = select(ReadingRecord.id).where(ReadingRecord.book_id == book_id).limit(1)
+    in_scraps = select(BookScrap.user_id).where(BookScrap.book_id == book_id).limit(1)
+    for stmt in (in_records, in_scraps):
+        if (await session.execute(stmt)).first() is not None:
+            return True
+    return False
+
+
+async def delete_manual_book(session: AsyncSession, user_id: UUID, book_id: UUID) -> bool:
+    """내 직접 입력 도서면 지우고 True, 없거나 내 도서가 아니면 False. 쓰고 있으면 BookInUse."""
+    if await get_manual_book(session, user_id, book_id) is None:
+        return False  # 없는 도서(404)가 쓰는 중(409)보다 먼저다
+    if await manual_book_in_use(session, book_id):
+        raise BookInUse
+    stmt = delete(Book).where(Book.id == book_id, Book.created_by == user_id).returning(Book.id)
+    try:
+        async with session.begin_nested():
+            return (await session.execute(stmt)).first() is not None
+    except IntegrityError as exc:
+        # 확인한 뒤 지우기 전에 다른 요청이 이 도서로 기록·찜을 만들었다(외래 키는 NO ACTION)
+        raise BookInUse from exc
 
 
 async def is_usable_book(session: AsyncSession, user_id: UUID, book_id: UUID) -> bool:
