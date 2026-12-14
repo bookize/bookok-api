@@ -98,7 +98,7 @@ CREATE ROLE api_purge NOLOGIN;
 
 ## 3. 리허설 (운영 영향 없음)
 
-실제 전환과 같은 4·5단계를 한 번 해 보고 걸린 시간과 건수를 적는다. 끝나면 새 인스턴스의 `bookok` DB를 지우고(`DROP DATABASE bookok;`와 `CREATE DATABASE bookok;`를 한 줄씩 따로 실행) 실제 전환 때 다시 가져온다. 리허설에서는 서비스를 바꾸지 않는다(5단계의 2번까지만).
+실제 전환과 같은 4·5단계를 한 번 해 보고 걸린 시간과 건수를 적는다. 끝나면 새 인스턴스의 `bookok` DB를 지우고(`DROP DATABASE bookok;`와 `CREATE DATABASE bookok;`를 한 줄씩 따로 실행) 실제 전환 때 다시 가져온다. 리허설은 4단계(가져오기와 행 수 비교)까지만 하고 서비스·작업 설정은 바꾸지 않는다. 0009·0010 적용은 실제 전환 때 한다. 가져오기 전에 덤프의 권한 대상 역할을 확인한다: `gcloud storage cat $F | grep -E '^(GRANT|REVOKE|ALTER .* OWNER TO|ALTER DEFAULT PRIVILEGES)' | grep -oE '(TO|FROM) [A-Za-z_"]+' | sort | uniq -c`. `bookok_app`·`api_*` 밖의 역할이 나오면 새 인스턴스에 먼저 만든다.
 
 ## 4. 전환: 내보내기·가져오기
 
