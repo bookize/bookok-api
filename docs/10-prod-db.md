@@ -82,8 +82,13 @@ gcloud secrets add-iam-policy-binding DATABASE_URL_PROD --project=$P \
 
 Cloud SQL Studio에서 `bookok_app`으로 `postgres` DB에 접속해 DB와 역할을 만든다. `bookok_app`이 DB 주인이어야 `public` 스키마에 테이블을 만들 수 있다. 역할은 가져올 덤프의 권한(`GRANT ... TO api_core`)이 걸릴 대상이다.
 
+Studio는 여러 문장을 한 트랜잭션으로 실행하는데 `CREATE DATABASE`·`DROP DATABASE`는 트랜잭션 안에서 실행되지 않는다(`25001`). 그 문장은 편집기에 한 줄만 두고 따로 실행한다.
+
 ```sql
-CREATE DATABASE bookok;
+CREATE DATABASE bookok;   -- 이 줄만 먼저 따로 실행
+```
+
+```sql
 CREATE ROLE api_core NOLOGIN;
 CREATE ROLE api_kids NOLOGIN;
 CREATE ROLE api_purge NOLOGIN;
@@ -93,7 +98,7 @@ CREATE ROLE api_purge NOLOGIN;
 
 ## 3. 리허설 (운영 영향 없음)
 
-실제 전환과 같은 4·5단계를 한 번 해 보고 걸린 시간과 건수를 적는다. 끝나면 새 인스턴스의 `bookok` DB를 지우고(`DROP DATABASE bookok;` 뒤 `CREATE DATABASE bookok;`) 실제 전환 때 다시 가져온다. 리허설에서는 서비스를 바꾸지 않는다(5단계의 2번까지만).
+실제 전환과 같은 4·5단계를 한 번 해 보고 걸린 시간과 건수를 적는다. 끝나면 새 인스턴스의 `bookok` DB를 지우고(`DROP DATABASE bookok;`와 `CREATE DATABASE bookok;`를 한 줄씩 따로 실행) 실제 전환 때 다시 가져온다. 리허설에서는 서비스를 바꾸지 않는다(5단계의 2번까지만).
 
 ## 4. 전환: 내보내기·가져오기
 
