@@ -197,13 +197,13 @@ GCP 권한이 필요한 작업이다. 코드 PR과 함께 체크리스트로 진
 1. **마이그레이션 `0005`·`0006` 적용**(`bookok-api-migrate`). 역할(`api_core`·`api_kids`·`api_purge`, 접속 불가), 권한, RLS가 생긴다. 지금 서버는 테이블 주인으로 접속하고 `DB_ROLE_SWITCH`가 꺼져 있어 그대로 동작한다.
 2. **앱 로그인 사용자 만들기**. `gcloud sql users create`로 만든 사용자는 `cloudsqlsuperuser` 멤버가 되므로, 테이블 주인 사용자로 SQL을 실행해 만든다.
    ```sql
-   CREATE ROLE bookok_app LOGIN NOINHERIT PASSWORD '<Secret Manager에 둘 값>';
-   GRANT api_core, api_kids, api_purge TO bookok_app;
-   GRANT CONNECT ON DATABASE <DB 이름> TO bookok_app;
+   CREATE ROLE bookok_api LOGIN NOINHERIT PASSWORD '<Secret Manager에 둘 값>';
+   GRANT api_core, api_kids, api_purge TO bookok_api;
+   GRANT CONNECT ON DATABASE <DB 이름> TO bookok_api;
    ```
-   만들기만 해서는 아무 것도 바뀌지 않는다.
+   만들기만 해서는 아무 것도 바뀌지 않는다. 이름이 `bookok_app`이 아닌 것은 그 이름이 이미 테이블 주인(마이그레이션·지금 서버 접속)이라서다(`10-prod-db.md`).
 3. **서비스 전환**(한 번에, 같은 리비전으로):
-   - 서비스의 `DATABASE_URL`을 `bookok_app` 접속으로 바꾼다. 마이그레이션 작업(`bookok-api-migrate`)은 계속 주인 접속을 쓰므로 시크릿을 나눈다(예: 서비스용 `DATABASE_URL_APP`, 작업용 기존 `DATABASE_URL`).
+   - 서비스의 `DATABASE_URL`을 `bookok_api` 접속으로 바꾼다. 마이그레이션 작업(`bookok-api-migrate`)은 계속 주인 접속을 쓰므로 시크릿을 나눈다(예: 서비스용 `DATABASE_URL_APP`, 작업용 기존 `DATABASE_URL`).
    - `DB_ROLE_SWITCH=true`.
    - 90일 삭제 작업(`bookok-api-purge`)과 탈퇴 삭제 작업(`bookok-api-delete-accounts`)도 같은 두 값을 쓴다(90일 삭제는 `api_core`, 탈퇴 삭제는 `api_purge`).
    - 배포 직후 추천 한 번, `/health`, 로그의 권한 오류(SQLSTATE 42501)를 확인한다.
