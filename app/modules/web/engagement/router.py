@@ -17,6 +17,7 @@ from .schemas import (
     FeedbackRequest,
     RecommendationClickBody,
     RecommendationFeedbackBody,
+    RecommendationProfileBody,
     Vote,
 )
 
@@ -54,6 +55,21 @@ _FEEDBACK_RESPONSES: dict[int | str, dict[str, Any]] = {
     **_RESPONSES,
     409: {"model": ErrorResponse, "description": "이미 피드백을 보냄"},
 }
+
+
+_PROFILE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    400: {"model": InvalidInputError, "description": "입력 검증 실패"},
+    404: {"model": ErrorResponse, "description": "추천이 없음"},
+    409: {"model": ErrorResponse, "description": "이 추천에 이미 프로필을 보냄"},
+    429: {"model": ErrorResponse, "description": "요청 제한 초과"},
+}
+_PROFILE_DESCRIPTION = """\
+추천 결과를 보여 주기 전에 받는 성별·연령대(필수)와 앱 출시 안내용 이메일(선택)을 저장한다.
+추천(`requestId`)마다 한 번만 받는다. 추천 결과에는 영향을 주지 않는다.
+
+- 성별·연령대는 추천 기록과 함께 익명 집계에 쓴다
+- 이메일은 앱 출시 안내에만 쓰고, 안내를 보낸 뒤 지운다
+"""
 
 
 def _error(status: int, code: str) -> JSONResponse:
@@ -127,3 +143,35 @@ legacy_router.add_api_route(
     responses=_RESPONSES,
     route_class_override=DeprecatedTextPlainJsonRoute,
 )
+
+
+async def _handle_profile(request_id: UUID, req: RecommendationProfileBody) -> Response:
+    try:
+        await service.submit_profile(request_id, req.gender, req.age_group, req.email)
+    except service.NotFound:
+        return _error(404, "not_found")
+    except service.AlreadySubmitted:
+        return _error(409, "already_submitted")
+    return Response(status_code=204)
+
+
+@v1_router.post(
+    "/profile",
+    status_code=204,
+    response_model=None,
+    summary="결과 확인 전 프로필 저장",
+    description=_PROFILE_DESCRIPTION,
+    responses=_PROFILE_RESPONSES,
+)
+async def post_v1_profile(request_id: UUID, req: RecommendationProfileBody) -> Response:
+    return await _handle_profile(request_id, req)
+
+
+@legacy_router.post(
+    "/recommendations/{request_id}/profile",
+    status_code=204,
+    response_model=None,
+    responses=_PROFILE_RESPONSES,
+)
+async def post_profile(request_id: UUID, req: RecommendationProfileBody) -> Response:
+    return await _handle_profile(request_id, req)

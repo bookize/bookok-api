@@ -43,6 +43,7 @@ LEGACY_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/recommendations"),
         ("POST", "/api/feedback"),
         ("POST", "/api/clicks"),
+        ("POST", "/api/recommendations/{request_id}/profile"),
         ("GET", "/api/books/{isbn}/libraries"),
         ("GET", "/api/me"),
         ("PATCH", "/api/me"),
@@ -77,6 +78,7 @@ V1_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/v1/recommendations"),
         ("POST", "/api/v1/recommendations/{request_id}/feedback"),
         ("POST", "/api/v1/recommendations/{request_id}/clicks"),
+        ("POST", "/api/v1/recommendations/{request_id}/profile"),
         ("GET", "/api/v1/books/{isbn}/libraries"),
         ("GET", "/api/v1/me"),
         ("PATCH", "/api/v1/me"),
@@ -127,9 +129,9 @@ def _sample_yes24_book(isbn13: str = "9791141691370") -> Yes24Book:
     )
 
 
-def test_all_29_legacy_routes_are_hidden_and_v1_routes_are_in_openapi() -> None:
-    assert len(LEGACY_ROUTES) == 29
-    assert len(V1_ROUTES) == 30
+def test_all_30_legacy_routes_are_hidden_and_v1_routes_are_in_openapi() -> None:
+    assert len(LEGACY_ROUTES) == 30
+    assert len(V1_ROUTES) == 31
 
     found_legacy: set[tuple[str, str]] = set()
     found_v1: set[tuple[str, str]] = set()
@@ -215,7 +217,7 @@ def test_recommendations_quota_exhausted_via_legacy_blocks_v1(
         )
 
     monkeypatch.setattr(recs_service, "recommend", fake_recommend)
-    payload = {"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "이직 고민"}
+    payload = {"concern": "이직 고민"}
 
     for _ in range(3):
         resp = client.post("/api/recommendations", json=payload)

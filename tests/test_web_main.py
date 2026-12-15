@@ -19,10 +19,12 @@ EXPECTED_PATHS = {
     "/api/recommendations",
     "/api/feedback",
     "/api/clicks",
+    "/api/recommendations/{request_id}/profile",
     "/api/books/{isbn}/libraries",
     "/api/v1/recommendations",
     "/api/v1/recommendations/{request_id}/feedback",
     "/api/v1/recommendations/{request_id}/clicks",
+    "/api/v1/recommendations/{request_id}/profile",
     "/api/v1/books/{isbn}/libraries",
     "/health",
 }

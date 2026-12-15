@@ -11,7 +11,7 @@
           "추천"
         ],
         "summary": "고민 맞춤 도서 추천",
-        "description": "연령·분야·분량·고민을 받아 정보나루 인기 대출 도서 중 고민에 맞는 책 3권과 추천 이유를 돌려준다.\n\n**처리 흐름**\n1. 후보: 분야마다 연령별 최근 1년 인기 대출(정보나루)을 받아 학습참고서(초등이 아니면 아동 도서도)와\n   같은 책의 다른 권을 빼고 30권. 거른 뒤 후보가 적은 분야만 고르면 30권보다 적을 수 있다\n2. 책 정보: 후보마다 예스24에서 제목·표지·소개·목차·쪽수를 받는다\n3. 분량 필터: `pageRange` 밖의 책을 뺀다\n4. 순위: 고민과 책 소개의 임베딩 유사도 상위 3권\n5. 추천 이유: LLM이 책마다 이유를 만들고, 입력에 없는 고유명사·숫자가 있으면 정해진 문장으로 바꾼다\n\n**장애 시 동작** (가능하면 200으로 돌려주고 필드로 알린다)\n- 임베딩 장애: 대출 많은 순 3권, `concernApplied: false`, 추천 이유는 `reasonType: \"template\"`\n- LLM 장애·생성 결과 검사 실패·고민과의 유사도가 기준 미만인 책:\n  고른 책은 그대로, 해당 책의 `reasonType: \"template\"`\n- 예스24에서 정보를 못 받은 책: 빼고 추천\n- 정보나루 일부 분야만 실패: 남은 분야로 추천\n- 정보나루 전체 실패 또는 예스24 전체 실패: 503\n\n**호출 제한** (비로그인)\n- IP·세션(`X-Session-Id`)마다 하루 10회, 1분에 3회. 둘 다 한도 안이어야 받는다\n- 서비스 전체 하루 1,000회\n- 하루는 한국 시간 자정에 초기화. 입력 검증을 통과한 요청만 센다\n- 넘으면 429와 `reason`(`minute`·`daily`·`global`), `Retry-After` 헤더(초)\n\n조건에 맞는 책이 3권보다 적으면 있는 만큼(0~2권) 돌려준다.\n소장 도서관은 이 응답에 없다. 사용자가 책을 펼칠 때\n`GET /api/v1/books/{isbn}/libraries`로 따로 조회한다.",
+        "description": "고민 하나를 받아 고민에 맞는 책 3권과 추천 이유를 돌려준다. 연령·분야·분량은 받지 않는다\n(예전 요청의 `ageGroup`·`kdc`·`pageRange`는 보내도 무시한다).\n\n**처리 흐름**\n1. 검색어: LLM이 고민에서 책 검색어 1~3개를 뽑는다\n2. 후보: 검색어마다 예스24 도서 검색(소개·목차·쪽수 포함)으로 받아 번갈아 담고,\n   같은 책과 수험서·자격증·참고서·문제집·잡지를 빼 최대 30권\n3. 순위: LLM이 고민과 후보의 제목·소개·목차를 보고 적합도로 3권을 고른다\n4. 추천 이유: LLM이 책마다 이유를 만들고, 입력에 없는 고유명사·숫자가 있으면 정해진 문장으로 바꾼다\n\n**장애 시 동작** (가능하면 200으로 돌려주고 필드로 알린다)\n- 검색어 LLM 장애: 고민의 낱말로 검색한다\n- 재순위 LLM 장애: 검색 결과 순 3권, `concernApplied: false`, 추천 이유는 `reasonType: \"template\"`\n- 추천 이유 LLM 장애·생성 결과 검사 실패·적합도가 기준 미만인 책:\n  고른 책은 그대로, 해당 책의 `reasonType: \"template\"`\n- 예스24 일부 검색만 실패: 남은 검색 결과로 추천\n- 예스24 검색 전체 실패: 503\n\n**호출 제한** (비로그인)\n- IP·세션(`X-Session-Id`)마다 하루 10회, 1분에 3회. 둘 다 한도 안이어야 받는다\n- 서비스 전체 하루 1,000회\n- 하루는 한국 시간 자정에 초기화. 입력 검증을 통과한 요청만 센다\n- 넘으면 429와 `reason`(`minute`·`daily`·`global`), `Retry-After` 헤더(초)\n\n검색 결과가 3권보다 적으면 있는 만큼(0~2권) 돌려준다.\n소장 도서관은 이 응답에 없다. 사용자가 책을 펼칠 때\n`GET /api/v1/books/{isbn}/libraries`로 따로 조회한다.\n결과를 보여 주기 전 받는 성별·연령대는\n`POST /api/v1/recommendations/{requestId}/profile`로 따로 보낸다.",
         "operationId": "create_recommendation_api_v1_recommendations_post",
         "parameters": [
           {
@@ -43,26 +43,15 @@
               },
               "examples": {
                 "basic": {
-                  "summary": "분야 2개",
+                  "summary": "고민",
                   "value": {
-                    "ageGroup": "30",
-                    "kdc": [
-                      "1",
-                      "8"
-                    ],
-                    "pageRange": "201-350",
                     "concern": "이직을 고민 중인데 용기가 나지 않아요"
                   }
                 },
-                "any_length": {
-                  "summary": "분야 1개, 분량 상관없음",
+                "light": {
+                  "summary": "가볍게 읽을 책",
                   "value": {
-                    "ageGroup": "50",
-                    "kdc": [
-                      "9"
-                    ],
-                    "pageRange": "any",
-                    "concern": "은퇴 후에 무엇을 하며 살지 막막해요"
+                    "concern": "요즘 집중력이 떨어져서 가볍게 읽을 책이 필요해요"
                   }
                 }
               }
@@ -71,7 +60,7 @@
         },
         "responses": {
           "200": {
-            "description": "추천 책 0~3권과 이유. 임베딩·LLM 장애는 200으로 돌려주고 필드로 알린다",
+            "description": "추천 책 0~3권과 이유. LLM 장애는 200으로 돌려주고 필드로 알린다",
             "content": {
               "application/json": {
                 "schema": {
@@ -114,12 +103,11 @@
                           "reasonType": "llm",
                           "buyUrl": "https://www.yes24.com/product/goods/…"
                         }
-                      ],
-                      "relaxSuggestions": []
+                      ]
                     }
                   },
-                  "loan_order": {
-                    "summary": "임베딩 장애(대출순 3권, 고민 미반영)",
+                  "search_order": {
+                    "summary": "재순위 장애(검색 결과 순 3권, 고민 미반영)",
                     "value": {
                       "requestId": "6f1c2e7a-1b2c-4d3e-8f90-123456789abc",
                       "concernApplied": false,
@@ -154,12 +142,11 @@
                           "reasonType": "template",
                           "buyUrl": "https://www.yes24.com/product/goods/…"
                         }
-                      ],
-                      "relaxSuggestions": []
+                      ]
                     }
                   },
                   "few": {
-                    "summary": "조건에 맞는 책이 3권 미만(조건 완화 제안은 구현 예정)",
+                    "summary": "검색 결과가 3권 미만",
                     "value": {
                       "requestId": "6f1c2e7a-1b2c-4d3e-8f90-123456789abc",
                       "concernApplied": true,
@@ -174,8 +161,7 @@
                           "reasonType": "llm",
                           "buyUrl": "https://www.yes24.com/product/goods/…"
                         }
-                      ],
-                      "relaxSuggestions": []
+                      ]
                     }
                   }
                 }
@@ -187,13 +173,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "kdc": {
-                    "summary": "분야가 없거나 3개 초과·중복",
-                    "value": {
-                      "error": "invalid_input",
-                      "field": "kdc"
-                    }
-                  },
                   "concern": {
                     "summary": "고민이 비어 있거나 500자 초과",
                     "value": {
@@ -242,7 +221,7 @@
             }
           },
           "503": {
-            "description": "정보나루 또는 예스24 전체 장애로 추천을 만들 수 없음",
+            "description": "예스24 검색 전체 장애로 추천을 만들 수 없음",
             "content": {
               "application/json": {
                 "example": {
@@ -372,6 +351,80 @@
           },
           "404": {
             "description": "추천 또는 그 추천의 책이 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recommendations/{request_id}/profile": {
+      "post": {
+        "summary": "결과 확인 전 프로필 저장",
+        "description": "추천 결과를 보여 주기 전에 받는 성별·연령대(필수)와 앱 출시 안내용 이메일(선택)을 저장한다.\n추천(`requestId`)마다 한 번만 받는다. 추천 결과에는 영향을 주지 않는다.\n\n- 성별·연령대는 추천 기록과 함께 익명 집계에 쓴다\n- 이메일은 앱 출시 안내에만 쓰고, 안내를 보낸 뒤 지운다",
+        "operationId": "post_v1_profile_api_v1_recommendations__request_id__profile_post",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecommendationProfileBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "추천이 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "이 추천에 이미 프로필을 보냄",
             "content": {
               "application/json": {
                 "schema": {
@@ -3822,7 +3875,7 @@
               "template"
             ],
             "title": "Reasontype",
-            "description": "`llm`: 고민을 반영해 LLM이 생성 / `template`: 임베딩 장애·유사도 미달·LLM 장애·생성 결과 검사 실패 시 정해진 문장",
+            "description": "`llm`: 고민을 반영해 LLM이 생성 / `template`: 재순위 장애·적합도 미달·LLM 장애·생성 결과 검사 실패 시 정해진 문장",
             "examples": [
               "llm"
             ]
@@ -3849,71 +3902,12 @@
       },
       "RecommendRequest": {
         "properties": {
-          "ageGroup": {
-            "type": "string",
-            "enum": [
-              "8",
-              "14",
-              "20",
-              "30",
-              "40",
-              "50",
-              "60"
-            ],
-            "title": "Agegroup",
-            "description": "정보나루 연령 코드: `8`(초등) / `14`(청소년) / `20` / `30` / `40` / `50` / `60`(60세 이상)",
-            "examples": [
-              "30"
-            ]
-          },
-          "kdc": {
-            "items": {
-              "type": "string",
-              "enum": [
-                "0",
-                "1",
-                "2",
-                "3",
-                "4",
-                "5",
-                "6",
-                "7",
-                "8",
-                "9"
-              ]
-            },
-            "type": "array",
-            "maxItems": 3,
-            "minItems": 1,
-            "title": "Kdc",
-            "description": "KDC 대주제 코드 1~3개, 중복 없이. `0` 총류, `1` 철학, `2` 종교, `3` 사회과학, `4` 자연과학, `5` 기술과학, `6` 예술, `7` 언어, `8` 문학, `9` 역사",
-            "examples": [
-              [
-                "1",
-                "8"
-              ]
-            ]
-          },
-          "pageRange": {
-            "type": "string",
-            "enum": [
-              "0-200",
-              "201-350",
-              "351+",
-              "any"
-            ],
-            "title": "Pagerange",
-            "description": "분량: `0-200`(200쪽 이하) / `201-350` / `351+`(351쪽 이상) / `any`(상관없음). 쪽수 정보가 없는 책은 `any`일 때만 포함",
-            "examples": [
-              "201-350"
-            ]
-          },
           "concern": {
             "type": "string",
             "maxLength": 500,
             "minLength": 1,
             "title": "Concern",
-            "description": "사용자의 고민(자유 입력). 앞뒤 공백을 지운 뒤 빈 문자열이거나 500자를 넘으면 400. 책 순위(임베딩 유사도)와 추천 이유(LLM)에 쓴다",
+            "description": "사용자의 고민(자유 입력). 앞뒤 공백을 지운 뒤 빈 문자열이거나 500자를 넘으면 400. 검색어 추출, 책 재순위, 추천 이유(LLM)에 쓴다",
             "examples": [
               "이직을 고민 중인데 용기가 나지 않아요"
             ]
@@ -3921,13 +3915,10 @@
         },
         "type": "object",
         "required": [
-          "ageGroup",
-          "kdc",
-          "pageRange",
           "concern"
         ],
         "title": "RecommendRequest",
-        "description": "추천 조건. 연령·분야·분량으로 후보를 고르고, 고민으로 순위와 추천 이유를 만든다."
+        "description": "추천 조건은 고민 하나다. 고민에서 뽑은 검색어로 예스24 후보를 찾고 고민으로 3권을 고른다.\n\n예전 요청의 `ageGroup`·`kdc`·`pageRange`는 받아도 무시한다(전환기 호환)."
       },
       "RecommendResponse": {
         "properties": {
@@ -3940,7 +3931,7 @@
           "concernApplied": {
             "type": "boolean",
             "title": "Concernapplied",
-            "description": "`true`: 고민과의 유사도로 고름 / `false`: 임베딩 장애로 대출 많은 순 3권(화면에 '고민이 반영되지 않았음'을 알림)"
+            "description": "`true`: LLM이 고민과의 적합도로 고름 / `false`: 재순위 장애로 검색 결과 순 3권(화면에 '고민이 반영되지 않았음'을 알림)"
           },
           "items": {
             "items": {
@@ -3948,15 +3939,7 @@
             },
             "type": "array",
             "title": "Items",
-            "description": "추천 책 0~3권, 순위 순. 조건에 맞는 책이 부족하면 3권 미만"
-          },
-          "relaxSuggestions": {
-            "items": {
-              "$ref": "#/components/schemas/RelaxSuggestion"
-            },
-            "type": "array",
-            "title": "Relaxsuggestions",
-            "description": "결과가 3권 미만일 때 넓힐 조건 제안, 아니면 빈 배열. **아직 구현 전이라 현재는 항상 빈 배열**"
+            "description": "추천 책 0~3권, 순위 순. 검색 결과가 부족하면 3권 미만"
           }
         },
         "type": "object",
@@ -4011,6 +3994,54 @@
           "vote"
         ],
         "title": "RecommendationFeedbackBody"
+      },
+      "RecommendationProfileBody": {
+        "properties": {
+          "gender": {
+            "type": "string",
+            "enum": [
+              "female",
+              "male",
+              "none"
+            ],
+            "title": "Gender",
+            "description": "`female`·`male`·`none`(선택 안 함)"
+          },
+          "ageGroup": {
+            "type": "string",
+            "enum": [
+              "8",
+              "14",
+              "20",
+              "30",
+              "40",
+              "50",
+              "60"
+            ],
+            "title": "Agegroup",
+            "description": "정보나루 연령 코드. 8=초등, 14=청소년, 20~60=20대~60대 이상"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 254,
+                "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email",
+            "description": "앱 출시 안내를 받을 이메일(선택). 빈 문자열은 보내지 않은 것으로 본다. 안내를 보낸 뒤 지운다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "gender",
+          "ageGroup"
+        ],
+        "title": "RecommendationProfileBody"
       },
       "RecordBook": {
         "properties": {
@@ -4249,42 +4280,6 @@
           "nextCursor"
         ],
         "title": "RecordListResponse"
-      },
-      "RelaxSuggestion": {
-        "properties": {
-          "field": {
-            "type": "string",
-            "title": "Field",
-            "description": "넓힐 요청 필드 이름",
-            "examples": [
-              "pageRange"
-            ]
-          },
-          "value": {
-            "type": "string",
-            "title": "Value",
-            "description": "바꿀 값",
-            "examples": [
-              "any"
-            ]
-          },
-          "extraCount": {
-            "type": "integer",
-            "title": "Extracount",
-            "description": "그렇게 바꾸면 늘어나는 권수",
-            "examples": [
-              4
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "field",
-          "value",
-          "extraCount"
-        ],
-        "title": "RelaxSuggestion",
-        "description": "결과가 3권 미만일 때 조건을 넓히자는 제안."
       },
       "SendMessageRequest": {
         "properties": {

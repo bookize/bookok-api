@@ -17,7 +17,6 @@ def _make_book(
     title: str | None = None,
     intro: str | None = "기본 책 소개입니다.",
     toc: str | None = "1장 시작",
-    loan_count: int = 100,
 ) -> Book:
     return Book(
         isbn13=f"9791100000{idx:03d}",
@@ -29,7 +28,6 @@ def _make_book(
         intro=intro,
         toc=toc,
         pages=250,
-        loan_count=loan_count,
     )
 
 
@@ -64,12 +62,12 @@ def test_rank_sorts_by_fit_then_llm_order_and_uses_rerank_timeout(monkeypatch):
     assert [p.score for p in picks] == [1.0, 0.7, 0.7]
 
 
-def test_rank_fills_remaining_slots_by_loan_count_with_zero_score(monkeypatch):
+def test_rank_fills_remaining_slots_in_search_order_with_zero_score(monkeypatch):
     books = [
-        _make_book(0, loan_count=50),
-        _make_book(1, loan_count=200),
-        _make_book(2, loan_count=200),
-        _make_book(3, loan_count=10),
+        _make_book(0),
+        _make_book(1),
+        _make_book(2),
+        _make_book(3),
     ]
 
     async def fake_chat_json(*args, **kwargs):
@@ -80,8 +78,8 @@ def test_rank_fills_remaining_slots_by_loan_count_with_zero_score(monkeypatch):
     picks = asyncio.run(rank_module.rank("고민", books, n=3))
     assert [p.book.isbn13 for p in picks] == [
         books[3].isbn13,
+        books[0].isbn13,
         books[1].isbn13,
-        books[2].isbn13,
     ]
     assert [p.score for p in picks] == [1.0, 0.0, 0.0]
 

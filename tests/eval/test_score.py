@@ -3,11 +3,10 @@
 import asyncio
 import json
 from pathlib import Path
-from typing import get_args
 
-from app.modules.web.recommendations import books as rec_books
-from app.modules.web.recommendations.schemas import AgeGroup, Book
+from app.modules.web.recommendations.schemas import Book
 from tests.eval import run_eval, score
+from tests.eval.pool import AGE_GROUPS, filter_pages
 
 _EVAL_DIR = Path(__file__).resolve().parent
 
@@ -24,7 +23,7 @@ def test_cases_cover_all_dimensions():
     kdcs = {code for case in cases for code in case["kdc"]}
     page_ranges = {case["page_range"] for case in cases}
 
-    assert ages == set(get_args(AgeGroup))
+    assert ages == set(AGE_GROUPS)
     assert kdcs == {str(i) for i in range(10)}
     assert page_ranges == {"0-200", "201-350", "351+", "any"}
     assert all(isinstance(case["concern"], str) and case["concern"].strip() for case in cases)
@@ -32,7 +31,7 @@ def test_cases_cover_all_dimensions():
     for case in cases:
         expected = case.get("expected_isbns")
         assert isinstance(expected, list)
-        filtered_isbns = {b.isbn13 for b in rec_books.filter_pages(books, case["page_range"])}
+        filtered_isbns = {b.isbn13 for b in filter_pages(books, case["page_range"])}
         for isbn in expected:
             assert isbn in books_by_isbn, f"{case['id']} unknown expected isbn: {isbn}"
             assert isbn in filtered_isbns, f"{case['id']} expected isbn violates page_range: {isbn}"
@@ -75,7 +74,7 @@ def test_dry_run_end_to_end_and_scoring(tmp_path):
     assert 0.0 <= summary["hit_at_3"] <= 1.0
 
     for case in result["cases"]:
-        allowed_isbns = {b.isbn13 for b in rec_books.filter_pages(books, case["page_range"])}
+        allowed_isbns = {b.isbn13 for b in filter_pages(books, case["page_range"])}
         for pick in case["picks"]:
             assert pick["isbn13"] in allowed_isbns, (
                 f"{case['id']} filter violation: {pick['isbn13']}"

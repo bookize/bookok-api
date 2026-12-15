@@ -35,7 +35,7 @@ def _ensure_repo_root() -> None:
 def filter_books_for_page_range(books: list[Book], page_range: str) -> list[Book]:
     """프로덕션 3단계 쪽수 필터(books.filter_pages)를 그대로 사용한다."""
     _ensure_repo_root()
-    from app.modules.web.recommendations.books import filter_pages
+    from tests.eval.pool import filter_pages
 
     return filter_pages(books, page_range)
 
@@ -191,22 +191,21 @@ async def spot_check_case(case: dict[str, Any]) -> dict[str, Any]:
     예스24 소개·목차·표지는 반환하지 않는다.
     """
     _ensure_repo_root()
-    from app.modules.web.recommendations import books, candidates, explain, rank
+    from app.modules.web.recommendations import candidates, explain, rank
 
     t0 = time.monotonic()
-    cand_result = await candidates.fetch_candidates(case["age_group"], list(case["kdc"]))
+    queries = await candidates.search_queries(case["concern"])
     t1 = time.monotonic()
-    fetched = await books.fetch_books(cand_result.candidates)
-    filtered = books.filter_pages(fetched, case["page_range"])
+    found, partial = await candidates.fetch_candidates(queries)
     t2 = time.monotonic()
 
-    ranked_all = await rank.rank(case["concern"], filtered, n=len(filtered)) if filtered else []
+    ranked_all = await rank.rank(case["concern"], found, n=len(found)) if found else []
     top3 = ranked_all[:3]
     t3 = time.monotonic()
     reasons = await explain.explain(case["concern"], top3) if top3 else []
     t4 = time.monotonic()
 
-    title_by_isbn = {c.isbn13: c.title for c in cand_result.candidates}
+    title_by_isbn = {b.isbn13: b.title for b in found}
     scores = [p.score for p in ranked_all if p.score is not None]
     return {
         "id": case["id"],
@@ -214,16 +213,15 @@ async def spot_check_case(case: dict[str, Any]) -> dict[str, Any]:
         "kdc": case["kdc"],
         "page_range": case["page_range"],
         "funnel": {
-            "raw_candidates": len(cand_result.candidates),
-            "failed_kdc": cand_result.failed_kdc,
-            "yes24_fetched": len(fetched),
-            "page_filtered": len(filtered),
+            "search_queries": len(queries),
+            "yes24_candidates": len(found),
+            "partial_search_failure": partial,
         },
         "latency_ms": {
-            "stage1_candidates": int((t1 - t0) * 1000),
-            "stage2_3_books_filter": int((t2 - t1) * 1000),
-            "stage4_rank": int((t3 - t2) * 1000),
-            "stage5_explain": int((t4 - t3) * 1000),
+            "stage1_search_queries": int((t1 - t0) * 1000),
+            "stage2_yes24_search": int((t2 - t1) * 1000),
+            "stage3_rank": int((t3 - t2) * 1000),
+            "stage4_explain": int((t4 - t3) * 1000),
             "total": int((t4 - t0) * 1000),
         },
         "score_stats": {

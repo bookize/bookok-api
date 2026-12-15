@@ -2,13 +2,12 @@
 
 import logging
 import time
-from typing import Literal
 from uuid import uuid4
 
 from app.core.config import settings
 from app.core.errors import UpstreamUnavailable
 
-from . import books, candidates, explain, rank, repository
+from . import candidates, explain, rank, repository
 from .schemas import (
     Book,
     Pick,
@@ -17,17 +16,17 @@ from .schemas import (
     RecommendRequest,
     RecommendResponse,
     RunMeta,
+    Selection,
 )
 
 N = 3
-FALLBACK_REASON = "선택한 조건에 맞는 인기 대출 도서입니다."
+FALLBACK_REASON = explain.TEMPLATE_REASON
 log = logging.getLogger(__name__)
 
 
-def loan_order(books_: list[Book], n: int) -> list[Pick]:
-    """임베딩 장애 시 대체: 대출 많은 순 n권."""
-    top = sorted(books_, key=lambda b: b.loan_count, reverse=True)[:n]
-    return [Pick(book=b) for b in top]
+def search_order(books_: list[Book], n: int) -> list[Pick]:
+    """재순위 장애 시 대체: 검색 결과 순 n권(검색어별로 번갈아 담은 순서)."""
+    return [Pick(book=b) for b in books_[:n]]
 
 
 async def recommend(req: RecommendRequest) -> RecommendResponse:
@@ -35,23 +34,25 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
     request_id = uuid4()  # 저장이 실패해도 응답에 넣기 위해 먼저 만든다
     degraded: list[str] = []
 
-    cand_result = await candidates.fetch_candidates(req.age_group, [str(k) for k in req.kdc])
-    if cand_result.failed_kdc:
-        degraded.append("data4library")  # 일부 분야만 실패, 남은 분야로 추천
-    fetched = await books.fetch_books(cand_result.candidates)
-    found = books.filter_pages(fetched, req.page_range)
+    try:
+        queries = await candidates.search_queries(req.concern)
+    except UpstreamUnavailable:
+        queries = candidates.fallback_queries(req.concern)
+        degraded.append("search_queries")
+    found, partial = await candidates.fetch_candidates(queries)
+    if partial:
+        degraded.append("yes24")  # 일부 검색어만 실패, 남은 검색 결과로 추천
 
-    if not found:
-        picks: list[Pick] = []
-        reasons: list[Reason] = []
-        selection: Literal["embedding", "llm_rerank", "loan_order"] | None = None
-    else:
+    selection: Selection | None = None
+    picks: list[Pick] = []
+    reasons: list[Reason] = []
+    if found:
         try:
             picks = await rank.rank(req.concern, found, n=N)
             selection = "llm_rerank"
         except UpstreamUnavailable:
-            picks = loan_order(found, N)
-            selection = "loan_order"
+            picks = search_order(found, N)
+            selection = "search_order"
             degraded.append("llm_rerank")
 
         raw_reasons = await explain.explain(req.concern, picks)
@@ -71,7 +72,6 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
 
     meta = RunMeta(
         selection=selection,
-        embedding_model=settings.embedding_model if (found and selection == "embedding") else None,
         llm_model=(
             settings.llm_model
             if (selection == "llm_rerank" or any(r.type == "llm" for r in reasons))
@@ -102,9 +102,8 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
         )
         for p, r in zip(picks, reasons, strict=True)
     ]
-    # relax_suggestions(결과 N권 미만일 때 조건 완화 제안)는 아직 없음: API 명세 참고
     return RecommendResponse(
         request_id=request_id,
-        concern_applied=selection != "loan_order",
+        concern_applied=selection != "search_order",
         items=items,
     )

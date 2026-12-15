@@ -1,4 +1,4 @@
-"""피드백·클릭 저장 규칙: 있는 추천·책에만 받고, 피드백은 책당 1회."""
+"""피드백·클릭·프로필 저장 규칙: 있는 추천·책에만 받고, 피드백은 책당·프로필은 추천당 1회."""
 
 from uuid import UUID
 
@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from app.modules.web import db
 
 from . import repository
-from .schemas import ClickTarget, Vote
+from .schemas import AgeGroup, ClickTarget, Gender, Vote
 
 UNIQUE_VIOLATION = "23505"  # Postgres SQLSTATE
 
@@ -17,7 +17,7 @@ class NotFound(Exception):
 
 
 class AlreadySubmitted(Exception):
-    """같은 책에 이미 피드백을 보냈다."""
+    """같은 책에 이미 피드백을, 또는 같은 추천에 이미 프로필을 보냈다."""
 
 
 async def submit_feedback(request_id: UUID, isbn: str, vote: Vote) -> None:
@@ -46,3 +46,17 @@ async def record_click(request_id: UUID, isbn: str, target: ClickTarget) -> None
         if not await repository.item_exists(session, request_id, isbn):
             raise NotFound
         await repository.add_click(session, request_id, isbn, target)
+
+
+async def submit_profile(
+    request_id: UUID, gender: Gender, age_group: AgeGroup, email: str | None
+) -> None:
+    try:
+        async with db.transaction() as session:
+            if not await repository.request_exists(session, request_id):
+                raise NotFound
+            await repository.add_profile(session, request_id, gender, age_group, email)
+    except IntegrityError as exc:
+        if _is_duplicate(exc):
+            raise AlreadySubmitted from exc
+        raise

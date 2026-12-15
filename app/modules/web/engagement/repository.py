@@ -1,13 +1,17 @@
-"""피드백·클릭 저장. recommendation_item은 다른 기능의 테이블이라 모델 대신 이름으로만 읽는다."""
+"""피드백·클릭·프로필 저장.
+
+recommendation_request·recommendation_item은 다른 기능의 테이블이라 모델 대신 이름으로만 읽는다.
+"""
 
 from uuid import UUID
 
 from sqlalchemy import Text, Uuid, column, select, table
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import RecommendationClick, RecommendationFeedback
+from .models import RecommendationClick, RecommendationFeedback, RecommendationProfile
 
 _item = table("recommendation_item", column("request_id", Uuid), column("isbn", Text))
+_request = table("recommendation_request", column("request_id", Uuid))
 
 
 async def item_exists(session: AsyncSession, request_id: UUID, isbn: str) -> bool:
@@ -24,3 +28,19 @@ async def add_feedback(session: AsyncSession, request_id: UUID, isbn: str, vote:
 async def add_click(session: AsyncSession, request_id: UUID, isbn: str, target: str) -> None:
     session.add(RecommendationClick(request_id=request_id, isbn=isbn, target=target))
     await session.flush()
+
+
+async def request_exists(session: AsyncSession, request_id: UUID) -> bool:
+    stmt = select(_request.c.request_id).where(_request.c.request_id == request_id)
+    return (await session.execute(stmt.limit(1))).first() is not None
+
+
+async def add_profile(
+    session: AsyncSession, request_id: UUID, gender: str, age_group: str, email: str | None
+) -> None:
+    session.add(
+        RecommendationProfile(
+            request_id=request_id, gender=gender, age_group=age_group, email=email
+        )
+    )
+    await session.flush()  # 중복(PK)이면 여기서 IntegrityError

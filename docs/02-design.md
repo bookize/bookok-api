@@ -44,36 +44,38 @@ sequenceDiagram
     participant Y24 as 예스24
     participant LLM
     participant DB as Neon DB
-    FE->>API: POST /api/recommendations
-    API->>D4L: 1. loanItemSrch (분야마다, 최대 3회)
-    D4L-->>API: 후보 ISBN
-    API->>Y24: 2. itemDetail × K (병렬, 초당 10회 이하)
+    FE->>API: POST /api/recommendations (고민)
+    API->>LLM: 1. 고민 → 검색어 1~3개
+    LLM-->>API: 검색어
+    API->>Y24: 2. itemList(detail=Y) × 검색어 (병렬)
     Y24-->>API: 제목·소개·목차·쪽수
-    Note over API: 3. 쪽수 필터
+    Note over API: 3. 번갈아 담기·중복·수험서 제외(최대 30권)
     API->>LLM: 4. 고민 + 후보 K권 정밀 재순위 (llm_rerank)
     LLM-->>API: fit 점수(0~3) → 상위 3권
     API->>LLM: 5. 고민 + 3권 → 추천 이유
     LLM-->>API: 이유 3개 → 검사
     API->>DB: 요청·책 3행 저장
     API-->>FE: 3권·이유·requestId
+    FE->>API: POST /api/recommendations/{id}/profile (성별·연령대·이메일)
     Note over FE,API: 동네를 입력했고 책의 소장 도서관을 펼칠 때
     FE->>API: GET /api/books/{isbn}/libraries
     API->>D4L: 6. libSrchByBook + bookExist × 5
     API-->>FE: 소장 도서관·대출 가능 여부
 ```
-장애 시: LLM 재순위(`rank`) → 대출순 3권 · LLM 이유(`explain`) → 템플릿 이유 · 예스24 → 못 받은 책 제외
+장애 시: 검색어 LLM → 고민의 낱말로 검색 · LLM 재순위(`rank`) → 검색 결과 순 3권 · LLM 이유(`explain`) → 템플릿 이유 · 예스24 일부 검색 실패 → 남은 결과로
 
 | 단계 | 하는 일 | 사용 |
 | --- | --- | --- |
-| 1. 후보 조회 | 분야마다 1회(최대 3회) 연령별 최근 1년 인기 대출을 받아, 학습참고서(초등이 아니면 아동 도서도)와 같은 책의 다른 권을 빼고 상위 K권(초기: 30권) | 정보나루 `loanItemSrch` |
-| 2. 책 정보 | K권 병렬 조회(초당 10회 이하, 429면 1회 재시도) | 예스24 `itemDetail` |
-| 3. 쪽수 필터 | 구간 밖 제외. 쪽수가 없으면 '상관없음'일 때만 남김 | — |
-| 4. 순위 | 고민과 후보(제목·소개·목차 앞부분)를 LLM 1회 호출로 정밀 재순위(`fit: 0~3`)해 상위 3권. 장애면 대출순 3권 | LLM (`gpt-4o-mini`) |
+| 1. 검색어 | 고민에서 책 검색어 1\~3개(연령·성별·분야를 짐작해 덧붙이지 않음). 장애면 고민의 긴 낱말 3개 | LLM |
+| 2. 후보 검색 | 검색어마다 15권 병렬 검색(초당 10회 이하). 소개·목차·쪽수가 함께 와서 책별 상세 조회는 하지 않는다 | 예스24 `itemList`(detail=Y) |
+| 3. 후보 정리 | 검색어별 결과를 번갈아 담고, 같은 ISBN·같은 (서명, 저자)와 수험서·자격증·참고서·문제집·잡지를 빼 최대 K권(30권) | — |
+| 4. 순위 | 고민과 후보(제목·소개·목차 앞부분)를 LLM 1회 호출로 정밀 재순위(`fit: 0~3`)해 상위 3권. 장애면 검색 결과 순 3권 | LLM (`gpt-4o-mini`) |
 | 5. 추천 이유 | 고민과 3권 정보로 책마다 이유 생성 후 검사(입력에 없는 고유명사·숫자면 템플릿). 장애면 템플릿 이유 | LLM |
 | 6. 소장 도서관 | 동네를 입력했고 사용자가 책의 소장 도서관을 펼칠 때, 소장 도서관 최대 5곳과 각 도서관의 대출 가능 여부 | 정보나루 `libSrchByBook`·`bookExist` |
 
-- 후보는 인기 대출 목록에서만 나와, 목록 밖의 책은 추천하지 못한다
-- 가장 느린 단계는 예스24 조회(30권이면 최소 3초). 메모리 캐시는 첫 주 실측 후 정한다
+- 연령·분야·분량은 입력받지 않는다(고민만). 분량은 고민에 "가볍게"처럼 적으면 재순위가 반영한다
+- 결과 확인 전 받는 성별·연령대는 추천이 끝난 뒤 저장만 하고 후보·순위에는 쓰지 않는다
+- 후보는 예스24 검색 결과에서만 나온다. 예전 정보나루 인기 대출 후보(연령·분야)는 고민만 받으면서 뺐다
 - 방식 비교와 채택 이유는 부록 탭
 
 ## 아키텍처
@@ -95,14 +97,15 @@ flowchart LR
 
 ## 데이터 모델
 
-추천 결과, 피드백, 링크 클릭을 Neon에 저장한다.
+추천 결과, 피드백, 링크 클릭, 결과 확인 전 프로필을 Neon에 저장한다.
 
 | 테이블 | 한 행 | 컬럼 |
 | --- | --- | --- |
-| `recommendation_request` | 추천 요청 | `request_id`(PK), `created_at`, `age_group`, `kdc`(text\[\], 1\~3개), `page_range`, `concern`(90일 후 null), `selection`(`embedding`/`llm_rerank`/`loan_order`, 0권이면 null; 현재 기본 `llm_rerank`), `embedding_model`(임베딩 미사용으로 현재 null), `llm_model`, `result_count`, `latency_ms`, `degraded`(text\[\]) |
-| `recommendation_item` | 보여준 책 | PK(`request_id`, `rank`), UNIQUE(`request_id`, `isbn`), `isbn`, `score`(유사도, 대출순이면 null), `reason`(LLM 이유는 90일 후 null), `reason_type`(`llm`/`template`) |
+| `recommendation_request` | 추천 요청 | `request_id`(PK), `created_at`, `age_group`·`kdc`(text\[\])·`page_range`(고민만 받은 뒤로 null, 예전 행만 값), `concern`(90일 후 null), `selection`(`llm_rerank`/`search_order`, 예전 행은 `embedding`/`loan_order`도, 0권이면 null), `embedding_model`(임베딩 미사용으로 현재 null), `llm_model`, `result_count`, `latency_ms`, `degraded`(text\[\]) |
+| `recommendation_item` | 보여준 책 | PK(`request_id`, `rank`), UNIQUE(`request_id`, `isbn`), `isbn`, `score`(적합도, 검색 결과 순 대체면 null), `reason`(LLM 이유는 90일 후 null), `reason_type`(`llm`/`template`) |
 | `recommendation_feedback` | 책 1권 피드백 | PK·FK(`request_id`, `isbn`), `vote`(`like`/`already_read`/`dislike`), `created_at` |
 | `recommendation_click` | 링크 클릭 | `click_id`(PK), FK(`request_id`, `isbn`), `target`(`buy`, 소장 도서관 링크 클릭은 제외), `created_at` |
+| `recommendation_profile` | 결과 확인 전 프로필 | `request_id`(PK·FK), `gender`(`female`/`male`/`none`), `age_group`(정보나루 연령 코드), `email`(선택, 앱 출시 안내 후 `jobs/purge_emails.py`로 null), `created_at` |
 
 - **저장 시점**: 결과를 만든 뒤 요청·책 행을 한 트랜잭션으로 쓰고 응답한다. DB 쓰기가 실패해도 추천은 돌려준다
 - **피드백·클릭**: 피드백은 책당 1회(이미 있으면 409, 수정·취소 없음). 클릭은 누를 때마다 기록하고, `requestId`로 피드백과 묶어 보려고 GA4가 아닌 DB에 둔다
@@ -154,6 +157,7 @@ bookok-api/
 │        ├─ router.py, schemas.py, service.py, repository.py, models.py
 │        └─ tests/
 ├─ jobs/purge.py           # 90일 삭제(매일)
+├─ jobs/purge_emails.py    # 앱 출시 안내 후 이메일 일괄 삭제(수동)
 ├─ migrations/             # Alembic
 ├─ deploy/                 # docker-compose.yml, nginx.conf
 ├─ openapi.json            # 생성물
@@ -187,7 +191,7 @@ bookok-api/
 
 - **호출 한도**: 예스24 초당 10회 이하, 429면 1회 재시도. 정보나루는 고정 IP 등록(아키텍처)
 - **장애 판단**: 외부 도서 API 3초, 임베딩·LLM 10초 무응답·오류면 1회 재시도 후 장애(화면은 화면 상태 표)
-- **개인정보**: 고민 원문·LLM 이유는 DB에 90일 보관 후 매일 삭제 작업이 지우고, 로그에는 남기지 않는다. 고민 입력란 아래에 외부 처리(임베딩·LLM)와 90일 보관을 안내한다. DB 접근은 서비스 계정과 지정 분석 담당자만, 임베딩·LLM API는 입력을 학습에 쓰지 않는 조건만 쓴다(제공사의 오남용 모니터링 보관 최대 30일은 허용하고 안내에 포함)
+- **개인정보**: 고민 원문·LLM 이유는 DB에 90일 보관 후 매일 삭제 작업이 지우고, 로그에는 남기지 않는다. 고민 입력란 아래에 외부 처리(임베딩·LLM)와 90일 보관을 안내한다. 결과 확인 전 받는 이메일(선택)은 앱 출시 안내에만 쓰고 안내 발송 후 `jobs/purge_emails.py`로 한꺼번에 지운다(수집 화면에 이 보관 기간을 안내한다). 성별·연령대는 익명 집계용으로 남긴다. DB 접근은 서비스 계정과 지정 분석 담당자만, 임베딩·LLM API는 입력을 학습에 쓰지 않는 조건만 쓴다(제공사의 오남용 모니터링 보관 최대 30일은 허용하고 안내에 포함)
 
 **수용 기준**
 
