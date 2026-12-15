@@ -1,9 +1,10 @@
-"""성인 독서 기록 모듈(stats, records, goals) 라우터 통합."""
+"""성인 독서 기록·AI 사서 모듈(stats, records, goals, librarian) 라우터 통합."""
 
 from fastapi import APIRouter
 
 from .goals.router import legacy_router as goals_legacy_router
 from .goals.router import v1_router as goals_v1_router
+from .librarian.router import v1_router as librarian_v1_router
 from .records.router import legacy_router as records_legacy_router
 from .records.router import v1_router as records_v1_router
 from .stats.router import legacy_router as stats_legacy_router
@@ -15,6 +16,7 @@ v1_router = APIRouter()
 v1_router.include_router(stats_v1_router)
 v1_router.include_router(records_v1_router)
 v1_router.include_router(goals_v1_router)
+v1_router.include_router(librarian_v1_router)
 
 legacy_router = APIRouter(include_in_schema=False)
 legacy_router.include_router(stats_legacy_router)

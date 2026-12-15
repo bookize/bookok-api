@@ -2495,6 +2495,93 @@
           }
         }
       }
+    },
+    "/api/v1/librarian/messages": {
+      "post": {
+        "tags": [
+          "librarian"
+        ],
+        "summary": "AI 사서에게 말 걸기",
+        "description": "내 독서 기록 요약(개수·평점·분야)을 맥락으로 답한다. 책 이름은 말하지 않고 추천 화면으로\n안내한다. 대화는 저장하지 않으니 앱이 최근 대화를 `history`로 보낸다.",
+        "operationId": "send_message_api_v1_librarian_messages_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendMessageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrarianReply"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패(field: message·history)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중(account_deleted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "하루 30회 초과(reason: daily)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "AI를 쓸 수 없음(upstream_unavailable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -2859,6 +2946,31 @@
           "ratio"
         ],
         "title": "CategoryStat"
+      },
+      "ChatMessage": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "ChatMessage",
+        "description": "이전 대화 한 줄. `user`는 회원이 보낸 말, `assistant`는 AI 사서의 이전 답이다."
       },
       "ChildResponse": {
         "properties": {
@@ -3328,6 +3440,20 @@
           "error"
         ],
         "title": "InvalidInputError"
+      },
+      "LibrarianReply": {
+        "properties": {
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "description": "AI 사서의 답(공백 포함 대략 400자 이내)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "title": "LibrarianReply"
       },
       "LibrariesResponse": {
         "properties": {
@@ -4159,6 +4285,34 @@
         ],
         "title": "RelaxSuggestion",
         "description": "결과가 3권 미만일 때 조건을 넓히자는 제안."
+      },
+      "SendMessageRequest": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Message",
+            "description": "이번에 보내는 말(앞뒤 공백 제거 후 1~1000자)",
+            "examples": [
+              "요즘 책이 안 읽혀요"
+            ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "History",
+            "description": "이전 대화(오래된 것부터, 이번 `message`는 제외, 최대 20개). 서버가 최근 것만 골라 쓰므로 길면 앞쪽이 버려진다. 서버는 대화를 저장하지 않는다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "SendMessageRequest"
       },
       "SetGoalRequest": {
         "properties": {
