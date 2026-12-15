@@ -13,6 +13,8 @@ from typing import Any
 from fastapi import Request, Response
 from fastapi.routing import APIRoute
 
+from app.core.deprecation import DeprecatedRoute
+
 
 class TextPlainJsonRoute(APIRoute):
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
@@ -27,3 +29,7 @@ class TextPlainJsonRoute(APIRoute):
             return await original(request)
 
         return handler
+
+
+class DeprecatedTextPlainJsonRoute(DeprecatedRoute, TextPlainJsonRoute):
+    """구버전 /api/clicks용: text/plain JSON 변환과 Deprecation: true 헤더를 함께 적용한다."""

@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from app.core import db
+from app.modules.web import db
 
 from .models import RecommendationItem, RecommendationRequest
 from .schemas import Pick, Reason, RecommendRequest, RunMeta

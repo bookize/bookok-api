@@ -12,14 +12,14 @@ from app.core.logging import install_log_filters
 from app.features.account.router import router as account_router
 from app.features.books.router import router as books_router
 from app.features.categories.router import router as categories_router
-from app.features.engagement.router import router as engagement_router
 from app.features.goals.router import router as goals_router
 from app.features.kids.router import router as kids_router
 from app.features.libraries.router import router as libraries_router
-from app.features.recommendations.router import router as recommendations_router
 from app.features.records.router import router as records_router
 from app.features.stats.router import router as stats_router
 from app.integrations.llm import aclose_clients
+from app.modules.web.router import legacy_router as web_legacy_router
+from app.modules.web.router import v1_router as web_v1_router
 
 install_log_filters()  # uvicorn access log에 클라이언트 IP와 동네(region 쿼리)를 남기지 않는다
 
@@ -53,8 +53,8 @@ def add_cors(application: FastAPI, origins: list[str]) -> None:
 
 if settings.cors_origins:  # 브라우저가 직접 호출하는 웹 출처(bookok.kr 등)만 허용한다
     add_cors(app, settings.cors_origins)
-app.include_router(recommendations_router)
-app.include_router(engagement_router)
+app.include_router(web_v1_router)
+app.include_router(web_legacy_router)
 app.include_router(libraries_router)
 app.include_router(account_router)
 app.include_router(kids_router)

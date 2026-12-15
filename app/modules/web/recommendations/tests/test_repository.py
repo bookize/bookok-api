@@ -5,6 +5,7 @@
 """
 
 import asyncio
+from contextlib import asynccontextmanager
 from typing import Literal
 from uuid import uuid4
 
@@ -14,8 +15,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.core import db
+from app.core import db as core_db
 from app.core.config import settings
+from app.modules.web import db as web_db
+from app.modules.web.db import WebBase
 
 from .. import repository
 from ..models import RecommendationItem, RecommendationRequest
@@ -62,19 +65,27 @@ def meta(**over) -> RunMeta:
 
 @pytest.fixture
 def sessionmaker(monkeypatch):
-    """repository가 쓰는 db.get_sessionmaker를 메모리 SQLite로 바꿔 끼운다."""
-    engine = db.make_engine(
+    """repository가 쓰는 web_db.transaction을 메모리 SQLite로 바꿔 끼운다."""
+    engine = core_db.make_engine(
         "sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
     )
 
     async def create_all():
         async with engine.begin() as conn:
-            await conn.run_sync(db.Base.metadata.create_all)
+            await conn.run_sync(WebBase.metadata.create_all)
 
     asyncio.run(create_all())
     maker = async_sessionmaker(engine, expire_on_commit=False)
-    monkeypatch.setattr(db, "get_sessionmaker", lambda: maker)
-    return maker
+
+    @asynccontextmanager
+    async def _tx():
+        async with maker() as session, session.begin():
+            yield session
+
+    monkeypatch.setattr(web_db, "get_sessionmaker", lambda: maker)
+    monkeypatch.setattr(web_db, "transaction", _tx)
+    yield maker
+    asyncio.run(engine.dispose())
 
 
 def save(*args):
@@ -214,18 +225,21 @@ def test_db_error_does_not_leak_concern(sessionmaker):
 
 
 def test_engine_hides_parameters():
-    engine = db.make_engine("postgresql+asyncpg://user:pw@localhost/db")
+    engine = core_db.make_engine("postgresql+asyncpg://user:pw@localhost/db")
     assert engine.sync_engine.hide_parameters is True
 
 
 def test_get_engine_requires_database_url(monkeypatch):
+    monkeypatch.setattr(settings, "web_database_url", None)
     monkeypatch.setattr(settings, "database_url", None)
-    db.get_engine.cache_clear()
+    web_db.clear_cache()
+    core_db.get_engine.cache_clear()
     try:
         with pytest.raises(RuntimeError):
-            db.get_engine()
+            web_db.get_engine()
     finally:
-        db.get_engine.cache_clear()
+        web_db.clear_cache()
+        core_db.get_engine.cache_clear()
 
 
 def test_unique_constraint_name_lists_every_column():

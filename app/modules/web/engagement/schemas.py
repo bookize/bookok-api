@@ -15,6 +15,16 @@ Vote = Literal["like", "already_read", "dislike"]
 ClickTarget = Literal["buy"]
 
 
+class RecommendationFeedbackBody(CamelModel):
+    isbn: Isbn13
+    vote: Vote
+
+
+class RecommendationClickBody(CamelModel):
+    isbn: Isbn13
+    target: ClickTarget
+
+
 class FeedbackRequest(CamelModel):
     request_id: UUID
     isbn: Isbn13

@@ -10,9 +10,9 @@ from typing import get_args
 import pytest
 
 from app.core.errors import UpstreamUnavailable
-from app.features.recommendations import candidates
-from app.features.recommendations.schemas import AgeGroup
 from app.integrations.data4library import client as data4library
+from app.modules.web.recommendations import candidates
+from app.modules.web.recommendations.schemas import AgeGroup
 
 _isbn = count(1)
 

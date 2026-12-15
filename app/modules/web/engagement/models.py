@@ -21,10 +21,10 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.db import Base
+from app.modules.web.db import WebBase
 
 
-class RecommendationFeedback(Base):
+class RecommendationFeedback(WebBase):
     """책 1권에 대한 피드백. 책당 1회라 (request_id, isbn)이 PK다. 수정·취소 없음."""
 
     __tablename__ = "recommendation_feedback"
@@ -45,7 +45,7 @@ class RecommendationFeedback(Base):
     )
 
 
-class RecommendationClick(Base):
+class RecommendationClick(WebBase):
     """링크 클릭 1회. 같은 책을 여러 번 눌러도 누를 때마다 1행이다."""
 
     __tablename__ = "recommendation_click"

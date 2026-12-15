@@ -4,13 +4,15 @@ from fastapi import APIRouter, Body, Header, Request
 from fastapi.openapi.models import Example
 
 from app.core.client_ip import client_ip
+from app.core.deprecation import DeprecatedRoute
 from app.core.errors import ErrorResponse, InvalidInputError, RateLimitedError
 
 from . import service
 from .quota import RecommendQuota
 from .schemas import RecommendRequest, RecommendResponse
 
-router = APIRouter(prefix="/api")
+v1_router = APIRouter(prefix="/api/v1")
+legacy_router = APIRouter(prefix="/api", route_class=DeprecatedRoute, include_in_schema=False)
 _quota = RecommendQuota()
 
 _DESCRIPTION = """\
@@ -115,7 +117,7 @@ _BAD_EXAMPLES = {
 }
 
 
-@router.post(
+@v1_router.post(
     "/recommendations",
     response_model=RecommendResponse,
     tags=["추천"],
@@ -158,6 +160,7 @@ _BAD_EXAMPLES = {
         },
     },
 )
+@legacy_router.post("/recommendations", response_model=RecommendResponse)
 async def create_recommendation(
     request: Request,
     req: Annotated[RecommendRequest, Body(openapi_examples=_REQUEST_EXAMPLES)],

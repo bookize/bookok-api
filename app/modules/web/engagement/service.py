@@ -1,11 +1,13 @@
 """피드백·클릭 저장 규칙: 있는 추천·책에만 받고, 피드백은 책당 1회."""
 
+from uuid import UUID
+
 from sqlalchemy.exc import IntegrityError
 
-from app.core import db
+from app.modules.web import db
 
 from . import repository
-from .schemas import ClickRequest, FeedbackRequest
+from .schemas import ClickTarget, Vote
 
 UNIQUE_VIOLATION = "23505"  # Postgres SQLSTATE
 
@@ -18,12 +20,12 @@ class AlreadySubmitted(Exception):
     """같은 책에 이미 피드백을 보냈다."""
 
 
-async def submit_feedback(req: FeedbackRequest) -> None:
+async def submit_feedback(request_id: UUID, isbn: str, vote: Vote) -> None:
     try:
         async with db.transaction() as session:
-            if not await repository.item_exists(session, req.request_id, req.isbn):
+            if not await repository.item_exists(session, request_id, isbn):
                 raise NotFound
-            await repository.add_feedback(session, req.request_id, req.isbn, req.vote)
+            await repository.add_feedback(session, request_id, isbn, vote)
     except IntegrityError as exc:
         # 중복(PK)만 409다. FK·CHECK 위반은 다른 원인이라 그대로 올려 원인을 숨기지 않는다.
         if _is_duplicate(exc):
@@ -39,8 +41,8 @@ def _is_duplicate(exc: IntegrityError) -> bool:
     return "unique constraint failed" in str(orig).lower()
 
 
-async def record_click(req: ClickRequest) -> None:
+async def record_click(request_id: UUID, isbn: str, target: ClickTarget) -> None:
     async with db.transaction() as session:
-        if not await repository.item_exists(session, req.request_id, req.isbn):
+        if not await repository.item_exists(session, request_id, isbn):
             raise NotFound
-        await repository.add_click(session, req.request_id, req.isbn, req.target)
+        await repository.add_click(session, request_id, isbn, target)

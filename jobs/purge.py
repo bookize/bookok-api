@@ -21,8 +21,8 @@ from typing import cast
 from sqlalchemy import CursorResult, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import db
-from app.features.recommendations.models import RecommendationItem, RecommendationRequest
+from app.modules.web import db as web_db
+from app.modules.web.recommendations.models import RecommendationItem, RecommendationRequest
 
 RETENTION_DAYS = 90
 
@@ -74,9 +74,9 @@ async def run() -> PurgeResult:
 
     로그에는 지운 행 수만 남기고 고민 원문·이유는 남기지 않는다.
     """
-    engine = db.get_engine()  # DATABASE_URL이 없으면 여기서 바로 실패한다
+    engine = web_db.get_engine()  # WEB_DATABASE_URL/DATABASE_URL이 없으면 여기서 바로 실패한다
     try:
-        async with db.transaction() as session:
+        async with web_db.transaction() as session:
             result = await purge_expired(session)
     finally:
         await engine.dispose()

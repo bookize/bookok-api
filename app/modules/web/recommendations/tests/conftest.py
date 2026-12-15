@@ -1,7 +1,7 @@
 import pytest
 
-from app.features.recommendations import router
-from app.features.recommendations.quota import RecommendQuota
+from app.modules.web.recommendations import router
+from app.modules.web.recommendations.quota import RecommendQuota
 
 
 @pytest.fixture(autouse=True)

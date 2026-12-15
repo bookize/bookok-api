@@ -5,6 +5,7 @@
 
 import asyncio
 from collections.abc import Iterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -14,9 +15,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.core import db
-from app.features.engagement.models import RecommendationClick, RecommendationFeedback
-from app.features.recommendations.models import RecommendationItem, RecommendationRequest
+from app.core import db as core_db
+from app.core.config import settings
+from app.modules.web import db as web_db
+from app.modules.web.db import WebBase
+from app.modules.web.engagement.models import RecommendationClick, RecommendationFeedback
+from app.modules.web.recommendations.models import RecommendationItem, RecommendationRequest
 from jobs.purge import RETENTION_DAYS, PurgeResult, purge_expired
 
 NOW = datetime(2026, 12, 8, 3, 0, tzinfo=UTC)
@@ -27,13 +31,13 @@ TEMPLATE_REASON = "선택한 조건에 맞는 인기 대출 도서입니다."
 
 @pytest.fixture
 def maker() -> Iterator[async_sessionmaker]:
-    engine = db.make_engine(
+    engine = core_db.make_engine(
         "sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
     )
 
     async def create_all() -> None:
         async with engine.begin() as conn:
-            await conn.run_sync(db.Base.metadata.create_all)
+            await conn.run_sync(WebBase.metadata.create_all)
 
     asyncio.run(create_all())
     yield async_sessionmaker(engine, expire_on_commit=False)
@@ -193,8 +197,15 @@ def test_run_purges_through_the_configured_engine_and_logs_counts_only(maker, mo
 
     old = seed(maker, 365)
     engine = _SpyEngine()
-    monkeypatch.setattr(db, "get_engine", lambda: engine)
-    monkeypatch.setattr(db, "get_sessionmaker", lambda: maker)
+
+    @asynccontextmanager
+    async def _tx():
+        async with maker() as session, session.begin():
+            yield session
+
+    monkeypatch.setattr(web_db, "get_engine", lambda: engine)
+    monkeypatch.setattr(web_db, "get_sessionmaker", lambda: maker)
+    monkeypatch.setattr(web_db, "transaction", _tx)
 
     with caplog.at_level("INFO", logger="jobs.purge"):
         result = asyncio.run(purge_job.run())
@@ -207,11 +218,44 @@ def test_run_purges_through_the_configured_engine_and_logs_counts_only(maker, mo
     assert LLM_REASON not in caplog.text
 
 
+def test_run_works_with_web_database_url(tmp_path, monkeypatch):
+    from jobs import purge as purge_job
+
+    db_file = tmp_path / "web.db"
+    web_db.clear_cache()
+    core_db.get_engine.cache_clear()
+    core_db.get_sessionmaker.cache_clear()
+    monkeypatch.setattr(settings, "web_database_url", f"sqlite+aiosqlite:///{db_file}")
+    monkeypatch.setattr(settings, "database_url", None)
+
+    async def prepare() -> tuple[UUID, async_sessionmaker]:
+        engine = web_db.get_engine()
+        async with engine.begin() as conn:
+            await conn.run_sync(WebBase.metadata.create_all)
+        return uuid4(), web_db.get_sessionmaker()
+
+    _, session_factory = asyncio.run(prepare())
+    old = seed(session_factory, RETENTION_DAYS + 1)
+    web_db.clear_cache()
+
+    result = asyncio.run(purge_job.run())
+    assert result == PurgeResult(concerns=1, reasons=2)
+
+    verify_maker = web_db.get_sessionmaker()
+    assert state(verify_maker, old)["concern"] is None
+    asyncio.run(web_db.get_engine().dispose())
+    web_db.clear_cache()
+
+
 def test_run_fails_clearly_without_database_url(monkeypatch):
     from jobs import purge as purge_job
 
-    db.get_engine.cache_clear()
-    monkeypatch.setattr(purge_job.db.settings, "database_url", None)
+    web_db.clear_cache()
+    core_db.get_engine.cache_clear()
+    monkeypatch.setattr(settings, "web_database_url", None)
+    monkeypatch.setattr(settings, "database_url", None)
 
     with pytest.raises(RuntimeError, match="DATABASE_URL"):
         asyncio.run(purge_job.run())
+    web_db.clear_cache()
+    core_db.get_engine.cache_clear()

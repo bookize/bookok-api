@@ -4,10 +4,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.errors import RateLimited
-from app.features.recommendations import router, service
-from app.features.recommendations.quota import KST, RecommendQuota
-from app.features.recommendations.schemas import RecommendResponse
 from app.main import app
+from app.modules.web.recommendations import router, service
+from app.modules.web.recommendations.quota import KST, RecommendQuota
+from app.modules.web.recommendations.schemas import RecommendResponse
 
 PAYLOAD = {"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "이직 고민"}
 SID = "3f1c2e7a-1b2c-4d3e-8f90-123456789abc"
@@ -157,29 +157,42 @@ def fake_recommend(monkeypatch):
 def test_router_returns_429_with_reason_and_retry_after(monkeypatch, clock, fake_recommend):
     monkeypatch.setattr(router, "_quota", make_quota(clock))
     client = TestClient(app)
-    codes = [client.post("/api/recommendations", json=PAYLOAD).status_code for _ in range(3)]
+    codes = [client.post("/api/v1/recommendations", json=PAYLOAD).status_code for _ in range(3)]
     assert codes == [200, 200, 200]
-    limited = client.post("/api/recommendations", json=PAYLOAD)
+    limited = client.post("/api/v1/recommendations", json=PAYLOAD)
     assert limited.status_code == 429
     assert limited.json() == {"error": "rate_limited", "reason": "minute"}
     assert limited.headers["retry-after"] == "60"
     assert len(fake_recommend) == 3  # 제한된 요청은 추천을 만들지 않는다
 
 
+def test_legacy_and_v1_recommendations_share_quota(monkeypatch, clock, fake_recommend):
+    monkeypatch.setattr(router, "_quota", make_quota(clock))
+    client = TestClient(app)
+    assert client.post("/api/v1/recommendations", json=PAYLOAD).status_code == 200
+    assert client.post("/api/v1/recommendations", json=PAYLOAD).status_code == 200
+    legacy = client.post("/api/recommendations", json=PAYLOAD)
+    assert legacy.status_code == 200
+    assert legacy.headers["Deprecation"] == "true"
+    assert client.post("/api/v1/recommendations", json=PAYLOAD).status_code == 429
+    assert client.post("/api/recommendations", json=PAYLOAD).status_code == 429
+    assert len(fake_recommend) == 3
+
+
 def test_invalid_input_does_not_use_the_limit(monkeypatch, clock, fake_recommend):
     monkeypatch.setattr(router, "_quota", make_quota(clock))
     client = TestClient(app)
     for _ in range(5):
-        bad = client.post("/api/recommendations", json={**PAYLOAD, "concern": ""})
+        bad = client.post("/api/v1/recommendations", json={**PAYLOAD, "concern": ""})
         assert bad.status_code == 400
-    assert client.post("/api/recommendations", json=PAYLOAD).status_code == 200
+    assert client.post("/api/v1/recommendations", json=PAYLOAD).status_code == 200
 
 
 def test_session_header_is_validated(fake_recommend):
     client = TestClient(app)
-    ok = client.post("/api/recommendations", json=PAYLOAD, headers={"X-Session-Id": SID})
+    ok = client.post("/api/v1/recommendations", json=PAYLOAD, headers={"X-Session-Id": SID})
     assert ok.status_code == 200
-    bad = client.post("/api/recommendations", json=PAYLOAD, headers={"X-Session-Id": "x y"})
+    bad = client.post("/api/v1/recommendations", json=PAYLOAD, headers={"X-Session-Id": "x y"})
     assert bad.status_code == 400
     assert bad.json() == {"error": "invalid_input", "field": "X-Session-Id"}
 
@@ -192,7 +205,7 @@ def test_router_limits_by_forwarded_ip_behind_cloud_run(monkeypatch, clock, fake
 
     def post(xff: str) -> int:
         headers = {"X-Forwarded-For": xff}
-        return client.post("/api/recommendations", json=PAYLOAD, headers=headers).status_code
+        return client.post("/api/v1/recommendations", json=PAYLOAD, headers=headers).status_code
 
     assert [post(f"9.9.9.{i}, 203.0.113.1") for i in range(4)] == [200, 200, 200, 429]
     assert post("203.0.113.2") == 200  # 다른 사용자는 영향 없음

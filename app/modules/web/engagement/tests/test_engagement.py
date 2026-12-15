@@ -1,4 +1,5 @@
-"""POST /api/feedback · /api/clicks: 저장 규칙, 오류 응답, 익명성, 요청 제한.
+"""POST /api/v1/recommendations/{request_id}/feedback · /clicks (및 구버전 /api/feedback · /clicks):
+저장 규칙, 오류 응답, 익명성, 요청 제한.
 
 실제 DB 대신 메모리 SQLite(aiosqlite)를 쓴다. recommendations 기능을 import하지 않으려고
 추천 요청·책 행은 SQL로 직접 넣는다(컬럼은 docs/02-design.md).
@@ -8,6 +9,7 @@ import asyncio
 import json
 import logging
 from collections import deque
+from contextlib import asynccontextmanager
 from uuid import UUID, uuid4
 
 import pytest
@@ -17,12 +19,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.core import db
+from app.core import db as core_db
 from app.core.ratelimit import RateLimiter
-from app.features.engagement import repository as engagement_repository
-from app.features.engagement import router as engagement_router
-from app.features.engagement.models import RecommendationClick, RecommendationFeedback
 from app.main import app
+from app.modules.web import db as web_db
+from app.modules.web.db import WebBase
+from app.modules.web.engagement import repository as engagement_repository
+from app.modules.web.engagement import router as engagement_router
+from app.modules.web.engagement.models import RecommendationClick, RecommendationFeedback
 
 REQUEST_ID = uuid4()
 ISBN = "9791100000001"
@@ -32,17 +36,24 @@ NOT_RECOMMENDED = "9791100000099"
 
 @pytest.fixture
 def sessionmaker(monkeypatch):
-    engine = db.make_engine(
+    engine = core_db.make_engine(
         "sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
     )
 
     async def create_all():
         async with engine.begin() as conn:
-            await conn.run_sync(db.Base.metadata.create_all)
+            await conn.run_sync(WebBase.metadata.create_all)
 
     asyncio.run(create_all())
     maker = async_sessionmaker(engine, expire_on_commit=False)
-    monkeypatch.setattr(db, "get_sessionmaker", lambda: maker)
+
+    @asynccontextmanager
+    async def _tx():
+        async with maker() as session, session.begin():
+            yield session
+
+    monkeypatch.setattr(web_db, "get_sessionmaker", lambda: maker)
+    monkeypatch.setattr(web_db, "transaction", _tx)
     yield maker
     asyncio.run(engine.dispose())  # 연결 스레드가 닫힌 이벤트 루프를 건드리지 않게 정리한다
 
@@ -94,11 +105,23 @@ def rows(maker, table: str) -> list[dict]:
 
 def feedback(client, vote="like", *, request_id=REQUEST_ID, isbn=ISBN):
     return client.post(
-        "/api/feedback", json={"requestId": str(request_id), "isbn": isbn, "vote": vote}
+        f"/api/v1/recommendations/{request_id}/feedback", json={"isbn": isbn, "vote": vote}
     )
 
 
 def click(client, target="buy", *, request_id=REQUEST_ID, isbn=ISBN):
+    return client.post(
+        f"/api/v1/recommendations/{request_id}/clicks", json={"isbn": isbn, "target": target}
+    )
+
+
+def legacy_feedback(client, vote="like", *, request_id=REQUEST_ID, isbn=ISBN):
+    return client.post(
+        "/api/feedback", json={"requestId": str(request_id), "isbn": isbn, "vote": vote}
+    )
+
+
+def legacy_click(client, target="buy", *, request_id=REQUEST_ID, isbn=ISBN):
     return client.post(
         "/api/clicks", json={"requestId": str(request_id), "isbn": isbn, "target": target}
     )
@@ -134,7 +157,8 @@ def test_integrity_error_other_than_duplicate_is_not_reported_as_409(client, mon
     monkeypatch.setattr(engagement_repository, "add_feedback", fk_violation)
     with pytest.raises(IntegrityError):
         TestClient(app, raise_server_exceptions=True).post(
-            "/api/feedback", json={"requestId": str(REQUEST_ID), "isbn": ISBN, "vote": "like"}
+            f"/api/v1/recommendations/{REQUEST_ID}/feedback",
+            json={"isbn": ISBN, "vote": "like"},
         )
 
 
@@ -182,42 +206,56 @@ def test_click_for_unknown_request_or_book_is_404(client, sessionmaker):
     assert rows(sessionmaker, "recommendation_click") == []
 
 
-def beacon(client, body: str, content_type="text/plain;charset=UTF-8"):
+def beacon(client, body: str, content_type="text/plain;charset=UTF-8", *, request_id=REQUEST_ID):
+    return client.post(
+        f"/api/v1/recommendations/{request_id}/clicks",
+        content=body,
+        headers={"content-type": content_type},
+    )
+
+
+def legacy_beacon(client, body: str, content_type="text/plain;charset=UTF-8"):
     return client.post("/api/clicks", content=body, headers={"content-type": content_type})
 
 
 def test_click_accepts_send_beacon_text_plain(client, sessionmaker):
     """sendBeacon(url, JSON.stringify(...))는 text/plain으로 간다. 이걸 거절하면 클릭이 유실된다."""
-    body = json.dumps({"requestId": str(REQUEST_ID), "isbn": ISBN, "target": "buy"})
+    body = json.dumps({"isbn": ISBN, "target": "buy"})
     for content_type in ("text/plain;charset=UTF-8", "text/plain", "TEXT/PLAIN; charset=utf-8"):
         assert beacon(client, body, content_type).status_code == 204
     assert len(rows(sessionmaker, "recommendation_click")) == 3
 
 
 def test_click_text_plain_still_validates(client, sessionmaker):
-    bad_target = json.dumps({"requestId": str(REQUEST_ID), "isbn": ISBN, "target": "library"})
+    bad_target = json.dumps({"isbn": ISBN, "target": "library"})
     res = beacon(client, bad_target)
     assert (res.status_code, res.json()["field"]) == (400, "target")
     assert beacon(client, "not json").status_code == 400
-    unknown = json.dumps({"requestId": str(uuid4()), "isbn": ISBN, "target": "buy"})
-    assert beacon(client, unknown).status_code == 404
+    unknown = json.dumps({"isbn": ISBN, "target": "buy"})
+    assert beacon(client, unknown, request_id=uuid4()).status_code == 404
     assert rows(sessionmaker, "recommendation_click") == []
 
 
 def test_click_text_plain_counts_toward_rate_limit(client, monkeypatch):
     monkeypatch.setattr(engagement_router, "_limiter", RateLimiter(1, 60.0))
-    body = json.dumps({"requestId": str(REQUEST_ID), "isbn": ISBN, "target": "buy"})
+    body = json.dumps({"isbn": ISBN, "target": "buy"})
     assert beacon(client, body).status_code == 204
     assert beacon(client, body).status_code == 429
 
 
 def test_only_clicks_accept_text_plain_and_other_types_stay_rejected(client):
-    body = json.dumps({"requestId": str(REQUEST_ID), "isbn": ISBN, "vote": "like"})
+    body = json.dumps({"isbn": ISBN, "vote": "like"})
     res = client.post(
-        "/api/feedback", content=body, headers={"content-type": "text/plain;charset=UTF-8"}
+        f"/api/v1/recommendations/{REQUEST_ID}/feedback",
+        content=body,
+        headers={"content-type": "text/plain;charset=UTF-8"},
     )
     assert res.status_code == 400  # 피드백은 fetch로 보내므로 application/json만 받는다
-    form = client.post("/api/clicks", content="a=b", headers={"content-type": "text/csv"})
+    form = client.post(
+        f"/api/v1/recommendations/{REQUEST_ID}/clicks",
+        content="a=b",
+        headers={"content-type": "text/csv"},
+    )
     assert form.status_code == 400
 
 
@@ -231,9 +269,21 @@ def test_only_clicks_accept_text_plain_and_other_types_stay_rejected(client):
         (lambda c: feedback(c, "up"), "vote"),  # 옛 값
         (lambda c: feedback(c, isbn="123"), "isbn"),
         (lambda c: feedback(c, isbn="97911000000ab"), "isbn"),
+        (
+            lambda c: c.post(
+                "/api/v1/recommendations/nope/feedback", json={"isbn": ISBN, "vote": "like"}
+            ),
+            "request_id",
+        ),
         (lambda c: click(c, "library"), "target"),  # 이번 범위는 buy만
         (lambda c: click(c, "x"), "target"),
         (lambda c: click(c, isbn="123"), "isbn"),
+        (
+            lambda c: c.post(
+                "/api/v1/recommendations/nope/clicks", json={"isbn": ISBN, "target": "buy"}
+            ),
+            "request_id",
+        ),
         (
             lambda c: c.post(
                 "/api/clicks", json={"requestId": "nope", "isbn": ISBN, "target": "buy"}
@@ -248,6 +298,52 @@ def test_invalid_input_is_400(client, call, field):
     assert res.status_code == 400
     assert res.json()["error"] == "invalid_input"
     assert res.json()["field"] == field
+
+
+# ---- 구버전(/api/feedback, /api/clicks) 호환 및 Deprecation 헤더 ----
+
+
+def test_legacy_feedback_sets_deprecation_and_parity(client, sessionmaker):
+    ok = legacy_feedback(client, "like")
+    assert ok.status_code == 204
+    assert ok.headers["Deprecation"] == "true"
+
+    dup = legacy_feedback(client, "dislike")
+    assert dup.status_code == 409
+    assert dup.headers["Deprecation"] == "true"
+    assert dup.json() == {"error": "already_submitted"}
+
+    missing = legacy_feedback(client, request_id=uuid4())
+    assert missing.status_code == 404
+    assert missing.headers["Deprecation"] == "true"
+    assert missing.json() == {"error": "not_found"}
+
+    [row] = rows(sessionmaker, "recommendation_feedback")
+    assert (row["isbn"], row["vote"]) == (ISBN, "like")
+
+
+def test_legacy_clicks_including_text_plain_beacon_set_deprecation(client, sessionmaker):
+    res = legacy_click(client)
+    assert res.status_code == 204
+    assert res.headers["Deprecation"] == "true"
+
+    body = json.dumps({"requestId": str(REQUEST_ID), "isbn": ISBN, "target": "buy"})
+    beacon_res = legacy_beacon(client, body, "text/plain;charset=UTF-8")
+    assert beacon_res.status_code == 204
+    assert beacon_res.headers["Deprecation"] == "true"
+
+    missing = legacy_click(client, request_id=uuid4())
+    assert missing.status_code == 404
+    assert missing.headers["Deprecation"] == "true"
+    assert len(rows(sessionmaker, "recommendation_click")) == 2
+
+
+def test_legacy_and_v1_share_rate_limiter(client, monkeypatch):
+    monkeypatch.setattr(engagement_router, "_limiter", RateLimiter(2, 60.0))
+    assert feedback(client, "like", isbn=ISBN).status_code == 204
+    assert legacy_click(client).status_code == 204
+    assert click(client).status_code == 429
+    assert legacy_feedback(client, "like", isbn=OTHER_ISBN).status_code == 429
 
 
 # ---- 익명성 ----

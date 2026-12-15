@@ -6,9 +6,9 @@ import json
 import pytest
 
 from app.core.errors import UpstreamUnavailable
-from app.features.recommendations import rank as rank_module
-from app.features.recommendations.schemas import Book
 from app.integrations.llm import client as llm_client
+from app.modules.web.recommendations import rank as rank_module
+from app.modules.web.recommendations.schemas import Book
 
 
 def _make_book(
@@ -226,7 +226,7 @@ def test_rank_propagates_upstream_error_without_logging_concern(monkeypatch, cap
 
 
 def test_clean_text_strips_escaped_html_tags_while_keeping_korean_titles():
-    from app.features.recommendations._text import clean_text
+    from app.modules.web.recommendations._text import clean_text
 
     assert clean_text("&lt;b&gt;제목&lt;/b&gt;&lt;br/&gt;&lt;아몬드&gt;") == "제목 <아몬드>"
 

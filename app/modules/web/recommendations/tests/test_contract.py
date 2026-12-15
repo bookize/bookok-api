@@ -9,8 +9,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.errors import UpstreamUnavailable
-from app.features.recommendations import books, candidates, explain, rank, repository
-from app.features.recommendations.schemas import (
+from app.integrations.llm import client as llm_client
+from app.main import app
+from app.modules.web.recommendations import books, candidates, explain, rank, repository
+from app.modules.web.recommendations.schemas import (
     Book,
     Candidate,
     CandidateResult,
@@ -18,9 +20,7 @@ from app.features.recommendations.schemas import (
     Reason,
     RecommendRequest,
 )
-from app.features.recommendations.service import recommend
-from app.integrations.llm import client as llm_client
-from app.main import app
+from app.modules.web.recommendations.service import recommend
 
 BOOKS = [
     Book(
@@ -130,7 +130,7 @@ def test_api_is_camel_case(fakes):
     body = (
         TestClient(app)
         .post(
-            "/api/recommendations",
+            "/api/v1/recommendations",
             json={"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "고민"},
         )
         .json()
@@ -148,10 +148,20 @@ def test_api_is_camel_case(fakes):
     }
 
 
+def test_legacy_recommendations_route_sets_deprecation_header(fakes):
+    res = TestClient(app).post(
+        "/api/recommendations",
+        json={"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "고민"},
+    )
+    assert res.status_code == 200
+    assert res.headers["Deprecation"] == "true"
+    assert set(res.json()) == {"requestId", "concernApplied", "items", "relaxSuggestions"}
+
+
 @pytest.mark.parametrize("age", ["8", "14"])
 def test_child_and_teen_ages_are_accepted(fakes, age):
     res = TestClient(app).post(
-        "/api/recommendations",
+        "/api/v1/recommendations",
         json={"ageGroup": age, "kdc": ["1"], "pageRange": "any", "concern": "고민"},
     )
     assert res.status_code == 200
@@ -160,7 +170,7 @@ def test_child_and_teen_ages_are_accepted(fakes, age):
 @pytest.mark.parametrize("age", ["0", "6"])
 def test_infant_ages_are_rejected(age):
     payload = {"ageGroup": age, "kdc": ["1"], "pageRange": "any", "concern": "고민"}
-    res = TestClient(app).post("/api/recommendations", json=payload)
+    res = TestClient(app).post("/api/v1/recommendations", json=payload)
     assert res.status_code == 400
     assert res.json() == {"error": "invalid_input", "field": "ageGroup"}
 
@@ -179,7 +189,7 @@ def test_infant_ages_are_rejected(age):
     ],
 )
 def test_invalid_input_is_400(payload, field):
-    res = TestClient(app).post("/api/recommendations", json=payload)
+    res = TestClient(app).post("/api/v1/recommendations", json=payload)
     assert res.status_code == 400
     assert res.json() == {"error": "invalid_input", "field": field}
 
@@ -190,7 +200,7 @@ def test_upstream_failure_is_503(fakes, monkeypatch):
 
     monkeypatch.setattr(candidates, "fetch_candidates", broken)
     res = TestClient(app).post(
-        "/api/recommendations",
+        "/api/v1/recommendations",
         json={"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "고민"},
     )
     assert res.status_code == 503
@@ -228,7 +238,7 @@ def test_template_reason_marks_llm_degraded(fakes, monkeypatch):
 
 def test_malformed_json_returns_400_with_null_field():
     res = TestClient(app).post(
-        "/api/recommendations",
+        "/api/v1/recommendations",
         content=b"{invalid json",
         headers={"Content-Type": "application/json"},
     )

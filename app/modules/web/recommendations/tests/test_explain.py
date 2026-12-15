@@ -5,15 +5,15 @@ import asyncio
 import pytest
 
 from app.core.errors import UpstreamUnavailable
-from app.features.recommendations import explain as explain_module
-from app.features.recommendations.explain import (
+from app.integrations.llm import client as llm_client
+from app.modules.web.recommendations import explain as explain_module
+from app.modules.web.recommendations.explain import (
     MIN_RELEVANCE_SCORE,
     TEMPLATE_REASON,
     explain,
     verify_reason,
 )
-from app.features.recommendations.schemas import Book, Pick
-from app.integrations.llm import client as llm_client
+from app.modules.web.recommendations.schemas import Book, Pick
 
 
 def _make_pick(

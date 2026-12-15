@@ -26,13 +26,13 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.db import Base
+from app.modules.web.db import WebBase
 
 # Postgres에서는 text[]. 로컬 테스트용 SQLite에는 배열이 없어 JSON으로 대신한다.
 TextArray = ARRAY(Text).with_variant(JSON(), "sqlite")
 
 
-class RecommendationRequest(Base):
+class RecommendationRequest(WebBase):
     """추천 요청 1건."""
 
     __tablename__ = "recommendation_request"
@@ -59,7 +59,7 @@ class RecommendationRequest(Base):
     degraded: Mapped[list[str]] = mapped_column(TextArray, nullable=False)
 
 
-class RecommendationItem(Base):
+class RecommendationItem(WebBase):
     """사용자에게 보여준 책 1권. 책 정보 자체는 저장하지 않고 ISBN만 남긴다."""
 
     __tablename__ = "recommendation_item"

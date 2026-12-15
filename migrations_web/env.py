@@ -13,6 +13,8 @@ from sqlalchemy.engine import Connection
 from app.core.config import settings
 from app.core.db import make_engine, normalize_database_url
 from app.modules.web.db import WebBase
+from app.modules.web.engagement import models as _engagement_models  # noqa: F401
+from app.modules.web.recommendations import models as _recommendation_models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:
