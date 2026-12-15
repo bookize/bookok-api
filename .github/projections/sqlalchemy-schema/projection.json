@@ -14,14 +14,17 @@
   "execution": {
     "scope": [
       "app",
-      "migrations"
+      "migrations",
+      "migrations_web"
     ],
     "determinism": "pure"
   },
   "relevance": [
     "app/core/*.py",
-    "app/features/**/models.py",
-    "migrations/versions/*.py"
+    "app/modules/**/models.py",
+    "app/modules/web/db.py",
+    "migrations/versions/*.py",
+    "migrations_web/versions/*.py"
   ],
   "renderer": "database",
   "tokens": {

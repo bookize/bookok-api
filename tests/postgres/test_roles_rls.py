@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.core import db
 from app.core.config import settings
 from app.core.users import TokenIdentity, find_or_create_user
-from app.features.engagement import repository as engagement_repository
+from app.modules.web.engagement import repository as engagement_repository
 
 pytestmark = [pytest.mark.postgres, pytest.mark.usefixtures("app_db")]
 
