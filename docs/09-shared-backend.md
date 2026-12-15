@@ -9,7 +9,7 @@
 | 백엔드 | 모든 클라이언트가 `bookok-api` 하나만 호출한다 | #45 |
 | 로그인 | Firebase Auth. 키즈 앱이 옮기기 전(#53)까지는 Supabase 로그인 토큰도 받는다 | #48, #53 |
 | 회원 id | 이관 회원은 `users.id = Supabase auth.users.id`, Firebase uid도 같은 값(#53). 전환기에는 `firebase_uid`가 null이고 Supabase 토큰의 `sub`로 회원을 찾는다 | #47 결정 2 |
-| 키즈 데이터 접근 | `/api/kids/*` API 계층 + `kids` 스키마와 요청마다 `SET LOCAL ROLE` + 본인 데이터 RLS(`app.user_id`) | #47 결정 3 |
+| 키즈 데이터 접근 | `/api/v1/kids/*` API 계층 + `kids` 스키마와 요청마다 `SET LOCAL ROLE` + 본인 데이터 RLS(`app.user_id`) | #47 결정 3 |
 | 운영 중인 키즈 앱 | 이관이 끝날 때까지 영향을 주지 않는다. Supabase의 스키마·RLS·역할·설정은 바꾸지 않는다 | 2026-12-11 |
 | 추천 계약 | BE 3명 합의 규칙(`05-roles.md`)은 추천 기능에만 적용한다. 공용 백엔드의 다른 기능은 일반 PR 리뷰로 바꾼다 | #48 |
 
@@ -27,9 +27,9 @@ sequenceDiagram
     API->>DB: 인증 트랜잭션(짧게, SET LOCAL ROLE api_core)<br/>users 조회·생성, deleted_at 확인
     alt 성인·공통 경로
         API->>DB: BEGIN, SET LOCAL ROLE api_core, app.user_id 설정
-    else /api/kids/* (#52 이후)
+    else /api/v1/kids/* (#52 이후)
         API->>DB: BEGIN, SET LOCAL ROLE api_kids, app.user_id 설정
-    else /api/kids/* (#52 전)
+    else /api/v1/kids/* (#52 전)
         API->>SB: BEGIN, SET LOCAL ROLE authenticated, request.jwt.claims 설정
     end
 ```
@@ -85,7 +85,7 @@ async def get_current_user(...) -> AuthUser  # 401 unauthorized, 403 account_del
 CurrentUser = Annotated[AuthUser, Depends(get_current_user)]
 
 # 라우터에서
-@router.get("/api/reading-records", response_model=list[ReadingRecordOut])
+@router.get("/api/v1/reading-records", response_model=list[ReadingRecordOut])
 async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 ```
 
@@ -96,11 +96,13 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 
 ### 경로
 
+정식 경로는 `/api/v1/*`이며, `openapi.json`에도 `/api/v1/*`만 노출한다. 클라이언트 전환 기간 동안 구버전 `/api/*` 별칭은 `Deprecation: true` 응답 헤더를 붙여 임시로 유지한다.
+
 | 접두어 | 용도 | 폴더 | DB 역할 |
 |---|---|---|---|
-| `/api/kids/*` | 키즈 데이터(자녀, 키즈 독서 기록, 문해력, 키즈 커뮤니티) | `app/features/kids/` | `api_kids` |
-| `/api/me`, `/api/me/*` | 계정 공통(내 정보, 약관 동의, 탈퇴·복구). 세 클라이언트가 같은 API를 부른다 | `app/features/account/` | `api_core` |
-| 그 밖의 `/api/*` | 추천(비로그인), 성인 앱 기능. 성인 앱 전용 접두어는 두지 않는다(예: `/api/reading-records`) | 기능별 | `api_core` |
+| `/api/v1/kids/*` | 키즈 데이터(자녀, 키즈 독서 기록, 문해력, 키즈 커뮤니티) | `app/modules/kids/` | `api_kids` |
+| `/api/v1/me`, `/api/v1/me/*` | 계정 공통(내 정보, 약관 동의, 탈퇴·복구). 세 클라이언트가 같은 API를 부른다 | `app/modules/common/account/` | `api_core` |
+| 그 밖의 `/api/v1/*` | 성인 앱 기능(`app/modules/bookok/`), 공통 도서·카테고리·도서관(`app/modules/common/`), 웹 추천·참여(`app/modules/web/`) | `app/modules/{bookok,common,web}/` | `api_core` (단 `web` 모듈은 `WEB_DATABASE_URL` Neon DB 사용 시 역할 전환 미적용) |
 
 ### 본인 데이터 검사
 
@@ -122,18 +124,18 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 
 | 방법 | 효과 | 한계 |
 |---|---|---|
-| A. 경로(`/api/kids/*`) | 성인 앱 화면과 코드 경로에 아동 데이터가 섞이지 않는다 | 같은 토큰으로 `/api/kids/*`를 직접 부르면 막지 못한다 |
+| A. 경로(`/api/v1/kids/*`) | 성인 앱 화면과 코드 경로에 아동 데이터가 섞이지 않는다 | 같은 토큰으로 `/api/v1/kids/*`를 직접 부르면 막지 못한다 |
 | B. `X-App` 헤더(`kids`, `adult`, `web`) | 동의 이력의 `app` 값, 통계 | 위조할 수 있어 보안 수단이 아니다 |
 | C. Firebase App Check | 토큰의 `sub`(Firebase 앱 ID)로 어느 앱인지 서버가 검증한다. 스크립트 호출도 막는다 | 앱마다 App Attest(iOS), Play Integrity(Android), 웹은 reCAPTCHA Enterprise 설정이 필요하다 |
 | D. 앱별 Firebase 프로젝트 | 확실히 구분된다 | 같은 계정 결정(#47)과 맞지 않아 쓰지 않는다 |
 
-**결정: A + B + C를 단계적으로.** App Check는 `/api/kids/*`에만 요구하고 성인 앱 경로에는 요구하지 않는다.
+**결정: A + B + C를 단계적으로.** App Check는 `/api/v1/kids/*`에만 요구하고 성인 앱 경로에는 요구하지 않는다.
 
 | 단계 | 언제 | 하는 일 | 키즈 앱 영향 |
 |---|---|---|---|
 | 0. 서버 준비 | #48 | `X-Firebase-AppCheck` 헤더를 App Check 공개키(JWKS)로 검증하고(PyJWT, `app/core/app_check.py`), 앱 ID를 키즈·성인·웹에 대응한다(`FIREBASE_PROJECT_NUMBER`, `APP_CHECK_APP_IDS`). 모드 `APP_CHECK_MODE_KIDS` = `off`·`log`·`enforce`, 운영 기본값 `off`. 테스트로 세 모드를 확인한다 | 없음 |
-| 1. 앱에 붙이기 | #50, #53 | Firebase 콘솔에 앱 등록, 키즈 앱(App Attest, Play Integrity)과 웹(reCAPTCHA Enterprise)이 `/api/kids/*` 호출에 헤더를 보낸다. 시뮬레이터·로컬은 디버그 토큰 | 새 버전부터 헤더를 보낸다 |
-| 2. 관찰 | 새 버전 배포 후 | `log`: `/api/kids/*` 요청 중 유효한 키즈 토큰 비율만 센다(회원 id는 남기지 않음). 헤더가 없어도 통과 | 없음 |
+| 1. 앱에 붙이기 | #50, #53 | Firebase 콘솔에 앱 등록, 키즈 앱(App Attest, Play Integrity)과 웹(reCAPTCHA Enterprise)이 `/api/v1/kids/*` 호출에 헤더를 보낸다. 시뮬레이터·로컬은 디버그 토큰 | 새 버전부터 헤더를 보낸다 |
+| 2. 관찰 | 새 버전 배포 후 | `log`: `/api/v1/kids/*` 요청 중 유효한 키즈 토큰 비율만 센다(회원 id는 남기지 않음). 헤더가 없어도 통과 | 없음 |
 | 3. 강제 | 강제 업데이트 기준 버전이 퍼진 뒤 | `enforce`: 키즈 앱·웹 앱 ID만 통과. 성인 앱 ID는 403 `app_not_allowed`, 토큰이 없거나 잘못되면 401 `app_check_required` | 옛 버전은 막힌다(그래서 강제 업데이트 뒤에 켠다) |
 
 - 모드는 설정값이라 문제가 생기면 배포 없이 `log`로 되돌린다.
@@ -143,24 +145,24 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 
 키즈 데이터는 #52까지 Supabase에 있다. 운영 중인 키즈 앱에 영향을 주지 않는 것이 우선이다.
 
-- **연결**: Supabase Postgres에 두 번째 엔진으로 붙는다. 주소는 Secret Manager(`SUPABASE_DATABASE_URL`). Supavisor 풀러의 **세션 모드**(포트 5432)를 거친다. 트랜잭션 모드(6543)는 `SET LOCAL`과 준비된 문장이 섞여 쓰지 않는다. `pool_size=2`, `max_overflow=0`, `pool_timeout=5`, 트랜잭션마다 `statement_timeout=5s`로 앱의 연결 한도를 빼앗지 않는다(`app/features/kids/supabase.py`).
+- **연결**: Supabase Postgres에 두 번째 엔진으로 붙는다. 주소는 Secret Manager(`SUPABASE_DATABASE_URL`). Supavisor 풀러의 **세션 모드**(포트 5432)를 거친다. 트랜잭션 모드(6543)는 `SET LOCAL`과 준비된 문장이 섞여 쓰지 않는다. `pool_size=2`, `max_overflow=0`, `pool_timeout=5`, 트랜잭션마다 `statement_timeout=5s`로 앱의 연결 한도를 빼앗지 않는다(`app/modules/kids/supabase.py`).
 - **로그인 계정**: Supabase가 만든 `postgres` 사용자를 쓴다. 이미 `authenticated` 역할의 멤버라 Supabase 쪽에 역할·권한을 새로 만들 필요가 없다.
 - **권한**: 트랜잭션마다 `SET LOCAL ROLE authenticated`와 `request.jwt.claims`(`sub`, `role`)·`request.jwt.claim.sub`를 건다. `auth.uid()`의 옛 정의와 새 정의 모두 회원 id를 읽는다. 지금 앱이 쓰는 RLS가 그대로 적용된다. RLS에만 기대지 않고 쿼리에도 회원 조건을 넣는다(3장).
 - **바꾸지 않는 것**: Supabase의 스키마, RLS, 역할, Edge Functions, 인증 설정.
-- **기본으로 꺼 둔다**: `KIDS_SUPABASE_ENABLED` 기본값 off. 꺼져 있으면 `/api/kids/*`는 Supabase에 연결하지 않고 503 `upstream_unavailable`(`supabase`)을 돌려준다. 키즈 앱은 #50 전까지 새 API를 부르지 않으므로 앱의 트래픽은 지금 경로 그대로다.
-- **확인**: 실서버 읽기·쓰기 확인은 팀 테스트 계정과 그 계정의 테스트 자녀로만 한다. 순서: `SUPABASE_DATABASE_URL` 등록 → `KIDS_SUPABASE_ENABLED=true` → 테스트 계정 토큰으로 `GET /api/kids/children` → 테스트 자녀 별명 `PATCH` 후 키즈 앱에서 바뀐 값 확인 → 되돌린다. 문제가 있으면 `false`로 되돌린다(배포 없이 설정값만).
+- **기본으로 꺼 둔다**: `KIDS_SUPABASE_ENABLED` 기본값 off. 꺼져 있으면 `/api/v1/kids/*`(구 `/api/kids/*`)는 Supabase에 연결하지 않고 503 `upstream_unavailable`(`supabase`)을 돌려준다. 키즈 앱은 #50 전까지 새 API를 부르지 않으므로 앱의 트래픽은 지금 경로 그대로다.
+- **확인**: 실서버 읽기·쓰기 확인은 팀 테스트 계정과 그 계정의 테스트 자녀로만 한다. 순서: `SUPABASE_DATABASE_URL` 등록 → `KIDS_SUPABASE_ENABLED=true` → 테스트 계정 토큰으로 `GET /api/v1/kids/children` → 테스트 자녀 별명 `PATCH` 후 키즈 앱에서 바뀐 값 확인 → 되돌린다. 문제가 있으면 `false`로 되돌린다(배포 없이 설정값만).
 - **테스트**: `tests/postgres/test_kids_supabase.py`가 Supabase와 같은 `authenticated` 역할·`auth.uid()`·RLS를 만들어 남의 자녀를 읽거나 바꾸지 못함을 확인한다.
-- **#48의 키즈 API**: `GET /api/kids/children`, `PATCH /api/kids/children/{childId}`(이름·별명, 앞뒤 공백 제거 후 1~30자, 하나 이상). 남의 자녀는 404 `not_found`. 자녀 추가는 법정대리인 동의 흐름이 정해진 뒤(#36, #50).
+- **#48의 키즈 API**: `GET /api/v1/kids/children`, `PATCH /api/v1/kids/children/{child_id}`(이름·별명, 앞뒤 공백 제거 후 1~30자, 하나 이상). 남의 자녀는 404 `not_found`. 자녀 추가는 법정대리인 동의 흐름이 정해진 뒤(#36, #50).
 - **#52 이후**: 같은 라우터의 연결만 Cloud SQL `kids` 스키마와 `api_kids` 역할로 바꾼다.
 
 ## 6. 탈퇴
 
 | 단계 | 동작 |
 |---|---|
-| 요청 `DELETE /api/me` | **Firebase 토큰만** 받는다. 재인증 확인(토큰 `auth_time`이 5분 이내, 넘으면 401 `reauth_required`), `users.deleted_at` 기록. Apple로 로그인한 적 있는 회원(토큰의 `firebase.identities`에 `apple.com`)은 앱이 탈퇴 직전 다시 받은 `authorizationCode`와 그 앱(`app`)을 함께 보내고, 서버가 앱에 맞는 client_id(`APPLE_CLIENT_IDS`)로 바로 교환·해지한다(리프레시 토큰을 저장하지 않음, `app/integrations/apple/`). code가 없거나 Apple이 거절하면 400, 설정이 비었거나 Apple 장애면 503이고 **둘 다 탈퇴를 기록하지 않는다** |
-| 유예 7일 | `POST /api/me/restore`만 허용하고 다른 API는 403 `account_deleted`. 복구하면 `deleted_at`을 지운다. Apple 회원은 다시 로그인하면 다시 연결된다 |
+| 요청 `DELETE /api/v1/me` | **Firebase 토큰만** 받는다. 재인증 확인(토큰 `auth_time`이 5분 이내, 넘으면 401 `reauth_required`), `users.deleted_at` 기록. Apple로 로그인한 적 있는 회원(토큰의 `firebase.identities`에 `apple.com`)은 앱이 탈퇴 직전 다시 받은 `authorizationCode`와 그 앱(`app`)을 함께 보내고, 서버가 앱에 맞는 client_id(`APPLE_CLIENT_IDS`)로 바로 교환·해지한다(리프레시 토큰을 저장하지 않음, `app/integrations/apple/`). code가 없거나 Apple이 거절하면 400, 설정이 비었거나 Apple 장애면 503이고 **둘 다 탈퇴를 기록하지 않는다** |
+| 유예 7일 | `POST /api/v1/me/restore`만 허용하고 다른 API는 403 `account_deleted`. 복구하면 `deleted_at`을 지운다. Apple 회원은 다시 로그인하면 다시 연결된다 |
 | 삭제 작업(매일, `jobs/delete_accounts.py`) | 7일 지난 회원을 **한 명씩 따로 트랜잭션으로** `users` 행 삭제(연쇄 삭제, `08-shared-db.md` 2장). 같은 트랜잭션에서 남은 외부 계정 삭제를 목록(`account_deletion_tasks`, 대상과 계정 id만)에 넣고, 커밋한 뒤 목록 전체를 처리한다(Firebase 계정 삭제, 이관 회원은 Supabase 계정 삭제). 성공하면 완료 시각을 남기고 하루 뒤 목록에서 뺀다(이미 발급된 토큰이 최대 1시간 유효해서, 그동안 그 토큰으로 회원이 새로 생기지 않게). 실패하면 시도 횟수·오류 종류를 남겨 다음 날 다시 시도한다. 하나라도 실패하면 작업이 종료 코드 1로 끝나 알림이 된다. 목록에 남은 계정의 토큰은 회원을 새로 만들지 않고 403 `account_deleted` |
-| 전환기 Supabase 토큰 | `DELETE /api/me`는 403 `firebase_login_required`. Supabase 토큰에는 `auth_time`이 없어 같은 재인증 기준을 적용할 수 없고, 키즈 앱은 #53까지 기존 `delete-account`를 그대로 쓴다 |
+| 전환기 Supabase 토큰 | `DELETE /api/v1/me`는 403 `firebase_login_required`. Supabase 토큰에는 `auth_time`이 없어 같은 재인증 기준을 적용할 수 없고, 키즈 앱은 #53까지 기존 `delete-account`를 그대로 쓴다 |
 | 전환기 삭제(#52 전) | Firebase로 탈퇴한 회원의 키즈 데이터가 아직 Supabase에 있으면(#53이 #52보다 먼저 끝난 이관 회원) 삭제 작업이 Supabase Auth Admin API로 `auth.users`도 지운다. 기존 `delete-account`가 마지막에 부르는 것과 같은 API다. `SUPABASE_SERVICE_ROLE_KEY`가 없으면 목록에 남기고 실패로 알린다. `delete-account`는 Auth 계정을 지우기 전에 키즈 테이블 행을 직접 지우므로, 외래 키가 연쇄 삭제가 아닌 테이블이 있으면 Admin API가 실패한다(목록에 남아 알림). 켜기 전에 팀 테스트 계정으로 확인한다 |
 
 - Storage 이미지 삭제는 새 이미지 저장소가 정해진 뒤(#50 커뮤니티 이전)로 넘긴다. 기존 Storage 파일은 테스트 데이터라 옮기지 않는다(#52).
@@ -172,7 +174,7 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 # app/core/ratelimit.py
 def user_rate_limit(name: str, max_calls: int, period: float) -> Callable[..., Awaitable[None]]
 
-@router.post("/api/librarian/messages", dependencies=[Depends(user_rate_limit("librarian", 30, 86400))])
+@router.post("/api/v1/librarian/messages", dependencies=[Depends(user_rate_limit("librarian", 30, 86400))])
 ```
 
 - 회원 id 기준으로 센다. 한도를 넘으면 429 `rate_limited`(`reason`은 `daily` 또는 `minute`)와 `Retry-After`. 한도를 넘은 요청은 세지 않는다.
@@ -214,11 +216,11 @@ GCP 권한이 필요한 작업이다. 코드 PR과 함께 체크리스트로 진
 | PR | 내용 |
 |---|---|
 | 1 | 문서: 공용 백엔드 정의, 이 문서, 단계별 API 목록(`03-api-spec.md`) |
-| 2 | 인증·회원: 토큰 검증 두 종류, 마이그레이션 `0004`(공통 테이블), `CurrentUser`, `GET`·`PATCH /api/me`, 약관 동의 API |
+| 2 | 인증·회원: 토큰 검증 두 종류, 마이그레이션 `0004`(공통 테이블), `CurrentUser`, `GET`·`PATCH /api/v1/me`(구 `/api/me`), 약관 동의 API |
 | 3 | DB 역할·RLS: `0005`(`kids` 스키마와 `kids.children`, 역할, 권한, RLS), 트랜잭션 헬퍼(`DB_ROLE_SWITCH`, 기본 꺼짐), CI Postgres |
 | 3b | 나머지 키즈 테이블(독서 기록, 목표, 문해력, 커뮤니티, 법정대리인 동의). #52 이관 준비와 함께 Supabase 백업 스키마 기준으로 만든다. `0009`(권한·RLS 포함), `0010`(커뮤니티 구조만) |
-| 4 | 키즈 API: Supabase 연결(전환기), `/api/kids/children`, App Check 0단계 |
-| 5a | 탈퇴 요청·복구(`DELETE /api/me`, `POST /api/me/restore`), Apple 토큰 해지 |
+| 4 | 키즈 API: Supabase 연결(전환기), `/api/v1/kids/children`(구 `/api/kids/children`), App Check 0단계 |
+| 5a | 탈퇴 요청·복구(`DELETE /api/v1/me`, `POST /api/v1/me/restore`), Apple 토큰 해지 |
 | 5b | 매일 도는 탈퇴 삭제 작업, 외부 계정 삭제(Firebase, 이관 회원의 Supabase) 재시도 목록, 삭제 전용 DB 역할 |
 | 5c | 로그인 회원 기준 호출 제한 `user_rate_limit` |
 

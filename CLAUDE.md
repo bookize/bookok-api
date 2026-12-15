@@ -7,23 +7,30 @@
 - 설치: `uv sync`
 - 린트·포맷: `uv run ruff check . && uv run ruff format --check .`
 - 타입 체크: `uv run ty check`
-- 테스트: `uv run pytest` (기능 하나만: `uv run pytest app/features/recommendations`)
+- 테스트: `uv run pytest` (기능 하나만: `uv run pytest app/modules/web/recommendations`)
 - 실행: `uv run uvicorn app.main:app --reload`
 - OpenAPI 재생성: `uv run python -m app.openapi_export` (API 스키마를 바꾸면 필수, 테스트가 확인)
-- 90일 삭제: `uv run python -m jobs.purge` (매일 1회, `DATABASE_URL`의 실제 DB에 적용되니 로컬 실행 주의)
+- DB 마이그레이션:
+  - 코어/키즈(Cloud SQL, `DATABASE_URL`): `uv run alembic upgrade head`
+  - 웹(Neon Postgres, `WEB_DATABASE_URL`): `uv run alembic -n alembic_web upgrade head`
+- 90일 삭제: `uv run python -m jobs.purge` (매일 1회, `WEB_DATABASE_URL` 우선·미설정 시 `DATABASE_URL`의 실제 DB에 적용되니 로컬 실행 주의)
 - 탈퇴 삭제: `uv run python -m jobs.delete_accounts` (매일 1회, 실제 회원·Firebase 계정을 지우니 로컬에서 실행하지 않는다)
 
 ## 구조와 의존 규칙
 
-- `app/features/<기능>/`: router, schemas, service, 단계 파일, tests를 한 폴더에
-- `app/integrations/<외부 API>/`: 기능끼리 공유하는 외부 API 클라이언트와 `fixtures/`
-- `app/core/`: 설정, 공통 스키마(`CamelModel`), 오류(`UpstreamUnavailable`). 여러 기능이 쓰는 인증·회원도 여기에 둔다(`docs/09-shared-backend.md`)
-- 허용 방향은 `features → integrations, core`뿐. 기능끼리 import하지 않는다
-- 경로는 모두 `/api/`로 시작한다. 키즈 데이터는 `/api/kids/*`(`app/features/kids/`)에서만 다룬다
+- `app/modules/{common,web,bookok,kids}/`: 모듈별 하위 기능(`<기능>/router, schemas, service, 단계 파일, tests`)을 한 폴더에 둔다
+  - `common`: `account`, `books`, `categories`, `libraries`
+  - `web`: `recommendations`, `engagement` (`app/modules/web/db.py`가 `WEB_DATABASE_URL` Neon DB 연결을 담당하며 미설정 시 `app.core.db`로 폴백)
+  - `bookok`: `records`, `stats`, `goals`
+  - `kids`: `children`
+- `app/integrations/<외부 API>/`: 모듈끼리 공유하는 외부 API 클라이언트와 `fixtures/`
+- `app/core/`: 설정, 공통 스키마(`CamelModel`), 오류(`UpstreamUnavailable`), 공통 인증·DB(`docs/09-shared-backend.md`)
+- 허용 방향은 `modules → integrations, core`와 `integrations → core`뿐. 모듈 간(`app.modules.<A>` ↔ `app.modules.<B>`) 및 같은 모듈 안 하위 기능 간 import는 금지한다(`tests/test_architecture.py`). `web` 모듈은 통합 회원·인증·코어 DB(`app/core/auth.py`, `app/core/users.py`, `app/core/db.py` 세션 등)에서 격리된다
+- 정식 경로는 모두 `/api/v1/`로 시작하며 `openapi.json`에는 `/api/v1/*`만 노출된다(전환기 구버전 `/api/*` 별칭은 `Deprecation: true` 응답 헤더와 함께 `include_in_schema=False`로 유지). 키즈 데이터는 `/api/v1/kids/*`(구 `/api/kids/*`, `app/modules/kids/`)에서만 다룬다
 
 ## 계약
 
-- 추천 기능(`app/features/recommendations/`)의 단계 함수 시그니처와 `schemas.py`의 타입은 BE 3명이 합의해서만 바꾼다(`docs/05-roles.md`). 이 규칙은 추천 기능에만 적용한다
+- 추천 기능(`app/modules/web/recommendations/`)의 단계 함수 시그니처와 `schemas.py`의 타입은 BE 3명이 합의해서만 바꾼다(`docs/05-roles.md`). 이 규칙은 추천 기능에만 적용한다
 - 내부 타입은 snake_case, API 스키마는 `CamelModel`을 상속해 camelCase로 나간다. 라우터는 항상 `response_model`을 쓴다
 - 외부 API 실패는 `UpstreamUnavailable(source)`로 알리고, 대체(대출순 3권 등)는 각 기능의 `service.py`에서만 한다
 - `explain`은 예외를 던지지 않는다(실패하면 템플릿 이유)

@@ -34,6 +34,15 @@ def test_strips_query_from_access_log():
     assert '"GET /api/books/9791162544327/libraries HTTP/1.1" 200' in message
 
 
+def test_strips_query_from_v1_libraries_access_log():
+    rec = access_record("/api/v1/books/9791162544327/libraries?region=11010")
+    assert StripQueryString().filter(rec) is True
+    message = rec.getMessage()
+    assert "11010" not in message
+    assert "region" not in message
+    assert '"GET /api/v1/books/9791162544327/libraries HTTP/1.1" 200' in message
+
+
 def test_leaves_path_without_query():
     rec = access_record("/api/recommendations")
     StripQueryString().filter(rec)
