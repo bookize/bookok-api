@@ -43,7 +43,7 @@ def _parse_before(value: str) -> datetime:
 
 async def run(before: datetime | None = None) -> int:
     """한 트랜잭션으로 지운다. 로그에는 지운 수만 남기고 이메일은 남기지 않는다."""
-    engine = web_db.get_engine()  # WEB_DATABASE_URL/DATABASE_URL이 없으면 여기서 바로 실패한다
+    engine = web_db.get_engine()  # WEB_DATABASE_URL이 없으면 여기서 바로 실패한다
     try:
         async with web_db.transaction() as session:
             count = await purge_emails(session, before)

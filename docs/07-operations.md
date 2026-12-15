@@ -8,7 +8,7 @@
 클라이언트 ──HTTPS──▶ https://bookok-api-899136641561.asia-northeast3.run.app
                       Cloud Run bookok-api ──▶ Cloud SQL bookok-prod-db (공통·성인·키즈)
                                            └──▶ Neon Postgres (웹 추천·피드백·클릭, WEB_DATABASE_URL)
-Cloud Scheduler(매일 04:00 KST) ▶ Cloud Run Job bookok-api-purge(90일 삭제, WEB_DATABASE_URL 우선)
+Cloud Scheduler(매일 04:00 KST) ▶ Cloud Run Job bookok-api-purge(90일 삭제, WEB_DATABASE_URL 필수)
 Cloud Scheduler(매일, 준비 후) ▶ Cloud Run Job bookok-api-delete-accounts(탈퇴 삭제, #48)
 ```
 
@@ -17,7 +17,7 @@ Cloud Scheduler(매일, 준비 후) ▶ Cloud Run Job bookok-api-delete-accounts
 | 리소스 | 이름 | 비고 |
 |---|---|---|
 | Cloud Run 서비스 | `bookok-api` | 인스턴스 최소·최대 1(호출 제한이 메모리 기반, #54). ingress 전체 허용(`run.app` 직접 호출). `api.bookok.kr` 연결 뒤에는 로드밸런서만 허용 |
-| Cloud Run 작업 | `bookok-api-purge` | 같은 이미지, `python -m jobs.purge` (`WEB_DATABASE_URL` 우선. 코어 `DATABASE_URL`이 다르고 잔여 `recommendation_*` 테이블이 남아 있으면 두 DB 모두 90일 정리) |
+| Cloud Run 작업 | `bookok-api-purge` | 같은 이미지, `python -m jobs.purge` (`WEB_DATABASE_URL` 필수. 코어 `DATABASE_URL`이 다르고 잔여 `recommendation_*` 테이블이 남아 있으면 두 DB 모두 90일 정리) |
 | Cloud Run 작업 | `bookok-api-migrate` | 같은 이미지, `alembic upgrade head` (코어/키즈 Cloud SQL). 웹 Neon DB 스키마는 `uv run alembic -n alembic_web upgrade head` |
 | Cloud Run 작업 | `bookok-api-delete-accounts` | 같은 이미지, `python -m jobs.delete_accounts`(#48, 아직 만들지 않음). 서비스 계정에 `roles/firebaseauth.admin`. 실패가 있으면 종료 코드 1 |
 | Cloud Scheduler | `bookok-api-purge-daily` | `0 4 * * *` Asia/Seoul, 서비스 계정 `purge-scheduler`(작업 실행 권한만) |
@@ -29,7 +29,7 @@ Cloud Scheduler(매일, 준비 후) ▶ Cloud Run Job bookok-api-delete-accounts
 
 | 이름 | 운영 값 | 뜻 |
 |---|---|---|
-| `WEB_DATABASE_URL` | Secret Manager | 웹(`bookok-web`, `app/modules/web/`) 전용 Neon Postgres 접속 주소. 비어 있으면 `DATABASE_URL`로 폴백한다. `jobs/purge.py`와 `alembic -n alembic_web`도 이 값을 사용하며 `DB_ROLE_SWITCH`는 적용하지 않는다 |
+| `WEB_DATABASE_URL` | Secret Manager | 웹(`bookok-web`, `app/modules/web/`) 전용 Neon Postgres 접속 주소. **필수**: 코어 DB로 폴백하지 않으며, `bookok-api`(전체 앱)와 웹 전용 앱은 이 값이 없으면 시작하지 않는다. 웹 스키마(`migrations_web`)는 코어 DB에 없어 폴백하면 추천 저장이 조용히 실패하기 때문이다. `jobs/purge.py`와 `alembic -n alembic_web`도 이 값을 사용하며 `DB_ROLE_SWITCH`는 적용하지 않는다 |
 | `TRUSTED_PROXY_HOPS` | `1` | `X-Forwarded-For`에서 믿을 프록시 수. `run.app` 직접은 1(Cloud Run 앞단이 사용자 IP를 맨 오른쪽에 붙인다). 로드밸런서 경유는 2(`<사용자>, <로드밸런서>`) |
 | `CORS_ORIGINS` | `["https://bookok.kr"]` | 브라우저가 직접 호출하는 웹 출처. 성인 앱(Next.js 웹 + Capacitor WebView)이 `bookok-api`를 직접 부르게 되면(#56) 옛 Hono의 기본값인 `https://app.bookok.kr`, `capacitor://localhost`(iOS), `https://localhost`(Android)도 필요하다. WebView도 브라우저처럼 CORS를 적용한다. 허용 메서드는 `GET`·`POST`·`PATCH`·`DELETE` |
 | `FIREBASE_PROJECT_ID` | `bookok-491905` | Firebase ID 토큰의 aud·iss 검증(#48). 비우면 로그인 API가 모두 401 |
@@ -54,13 +54,13 @@ Cloud Scheduler(매일, 준비 후) ▶ Cloud Run Job bookok-api-delete-accounts
 TAG=$(git rev-parse --short HEAD)-<설명>
 IMG=asia-northeast3-docker.pkg.dev/bookok-491905/bookok/api:$TAG
 docker buildx build --platform linux/amd64 -t $IMG --push .
+# 웹(Neon) 스키마가 바뀌었으면 배포 전에 먼저 (WEB_DATABASE_URL 필요). 새 코드가 새 테이블·컬럼을 쓰기 때문이다
+uv run alembic -n alembic_web upgrade head
 gcloud run deploy bookok-api --region asia-northeast3 --image $IMG
 gcloud run jobs update bookok-api-purge --region asia-northeast3 --image $IMG
 # 스키마가 바뀌면
 gcloud run jobs update bookok-api-migrate --region asia-northeast3 --image $IMG
 gcloud run jobs execute bookok-api-migrate --region asia-northeast3 --wait
-# 웹(Neon) 스키마가 바뀌면 (WEB_DATABASE_URL 필요)
-uv run alembic -n alembic_web upgrade head
 ```
 
 되돌리기: `gcloud run services update-traffic bookok-api --region asia-northeast3 --to-revisions=<이전 리비전>=100`

@@ -13,7 +13,7 @@
 - DB 마이그레이션:
   - 코어/키즈(Cloud SQL, `DATABASE_URL`): `uv run alembic upgrade head`
   - 웹(Neon Postgres, `WEB_DATABASE_URL`): `uv run alembic -n alembic_web upgrade head`
-- 90일 삭제: `uv run python -m jobs.purge` (매일 1회, `WEB_DATABASE_URL` 우선·미설정 시 `DATABASE_URL`의 실제 DB에 적용되니 로컬 실행 주의)
+- 90일 삭제: `uv run python -m jobs.purge` (매일 1회, `WEB_DATABASE_URL` 필수. `DATABASE_URL`이 다르면 코어 DB의 잔여 웹 테이블도 정리한다. 실제 DB에 적용되니 로컬 실행 주의)
 - 탈퇴 삭제: `uv run python -m jobs.delete_accounts` (매일 1회, 실제 회원·Firebase 계정을 지우니 로컬에서 실행하지 않는다)
 - 키즈 이관: `uv run python -m jobs.migrate_kids --source <복원한 키즈 백업 DB> [--apply]` (1회용, `DATABASE_URL`의 실제 DB에 쓰니 로컬 실행 주의. 기본은 되돌리는 시험 실행)
 
@@ -21,7 +21,7 @@
 
 - `app/modules/{common,web,bookok,kids}/`: 모듈별 하위 기능(`<기능>/router, schemas, service, 단계 파일, tests`)을 한 폴더에 둔다
   - `common`: `account`, `books`, `categories`, `libraries`
-  - `web`: `recommendations`, `engagement` (`app/modules/web/db.py`가 `WEB_DATABASE_URL` Neon DB 연결을 담당하며 미설정 시 `app.core.db`로 폴백)
+  - `web`: `recommendations`, `engagement` (`app/modules/web/db.py`가 `WEB_DATABASE_URL` Neon DB 연결을 담당한다. 코어 DB로 폴백하지 않고, 웹 경로를 여는 앱은 이 값 없이 시작하지 않는다)
   - `bookok`: `records`, `stats`, `goals`, `librarian`
   - `kids`: `children`
 - `app/integrations/<외부 API>/`: 모듈끼리 공유하는 외부 API 클라이언트와 `fixtures/`

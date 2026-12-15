@@ -102,7 +102,7 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 |---|---|---|---|
 | `/api/v1/kids/*` | 키즈 데이터(자녀, 키즈 독서 기록, 문해력, 키즈 커뮤니티) | `app/modules/kids/` | `api_kids` |
 | `/api/v1/me`, `/api/v1/me/*` | 계정 공통(내 정보, 약관 동의, 탈퇴·복구). 세 클라이언트가 같은 API를 부른다 | `app/modules/common/account/` | `api_core` |
-| 그 밖의 `/api/v1/*` | 성인 앱 기능(`app/modules/bookok/`), 공통 도서·카테고리·도서관(`app/modules/common/`), 웹 추천·참여(`app/modules/web/`) | `app/modules/{bookok,common,web}/` | `api_core` (단 `web` 모듈은 `WEB_DATABASE_URL` Neon DB 사용 시 역할 전환 미적용) |
+| 그 밖의 `/api/v1/*` | 성인 앱 기능(`app/modules/bookok/`), 공통 도서·카테고리·도서관(`app/modules/common/`), 웹 추천·참여(`app/modules/web/`) | `app/modules/{bookok,common,web}/` | `api_core` (단 `web` 모듈은 `WEB_DATABASE_URL` Neon DB만 쓰고 역할 전환 미적용, 코어 DB로 폴백하지 않음) |
 
 ### 본인 데이터 검사
 

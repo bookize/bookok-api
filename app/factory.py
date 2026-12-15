@@ -1,6 +1,6 @@
 """앱 공통 설정(오류 처리, CORS, 헬스 체크, OpenAPI 정리). 모듈 라우터는 진입점이 고른다."""
 
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -16,10 +16,18 @@ from app.integrations.llm import aclose_clients
 install_log_filters()  # uvicorn access log에 클라이언트 IP와 동네(region 쿼리)를 남기지 않는다
 
 
-@asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
-    yield
-    await aclose_clients()  # 루프별로 캐시한 LLM 클라이언트의 연결을 닫는다
+StartupCheck = Callable[[], object]
+
+
+def _lifespan(startup_checks: Sequence[StartupCheck]):
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
+        for check in startup_checks:  # 필수 설정이 없으면 요청을 받기 전에 실패한다
+            check()
+        yield
+        await aclose_clients()  # 루프별로 캐시한 LLM 클라이언트의 연결을 닫는다
+
+    return lifespan
 
 
 # 브라우저는 교차 출처 요청 전에 preflight로 메서드를 확인한다. API가 쓰는 메서드를 모두 허용해야
@@ -65,12 +73,18 @@ def _install_openapi(application: FastAPI) -> None:
     application.openapi = custom_openapi  # type: ignore[method-assign]
 
 
-def create_app(routers: Sequence[APIRouter], *, title: str = "bookok-api") -> FastAPI:
+def create_app(
+    routers: Sequence[APIRouter],
+    *,
+    title: str = "bookok-api",
+    startup_checks: Sequence[StartupCheck] = (),
+) -> FastAPI:
     """공통 설정(오류 처리, CORS, 헬스 체크, OpenAPI 정리)을 갖춘 앱에 `routers`만 붙인다.
 
     전체 앱(`app.main:app`, Cloud Run)과 웹 전용 앱(`app.web_main:app`, Vercel)이 같은 설정을 쓴다.
+    `startup_checks`는 앱이 시작할 때(lifespan) 차례로 불러 필수 설정을 확인한다.
     """
-    application = FastAPI(title=title, lifespan=lifespan)
+    application = FastAPI(title=title, lifespan=_lifespan(startup_checks))
     register_error_handlers(application)
     if settings.cors_origins:  # 브라우저가 직접 호출하는 웹 출처(bookok.kr 등)만 허용한다
         add_cors(application, settings.cors_origins)
