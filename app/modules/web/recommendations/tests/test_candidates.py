@@ -125,6 +125,13 @@ def test_fallback_queries_content_words(concern, expected):
     assert candidates.fallback_queries(concern) == expected
 
 
+def test_fallback_queries_strips_doeda_ending_like_hada():
+    # "걱정되면"은 "불안하면"처럼 어미만 떼고 명사를 남긴다. 단독 "되면"은 서술어 꼴로 빠진다.
+    # ("잠이"는 "아이"·"나이"와 구별할 수 없어 남는다)
+    assert candidates.fallback_queries("진로가 걱정되면 잠이 안 와요")[:2] == ["진로", "걱정"]
+    assert candidates.fallback_queries("불안하면 잠이 안 와요")[0] == "불안"
+
+
 def test_fallback_queries_keeps_raw_words_when_nothing_left():
     assert candidates.fallback_queries("고민 너무 많아요") == ["많아요", "고민", "너무"]
 
