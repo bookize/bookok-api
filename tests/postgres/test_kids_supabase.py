@@ -1,4 +1,4 @@
-"""전환기 키즈 연결(app/features/kids/supabase.py)이 Supabase의 RLS를 그대로 받는지 확인한다.
+"""전환기 키즈 연결(app/modules/kids/supabase.py)이 Supabase의 RLS를 그대로 받는지 확인한다.
 
 실제 Supabase에는 연결하지 않는다. 테스트 Postgres에 Supabase와 같은 모양을 만든다.
 - `authenticated` 역할, `auth.uid()` 함수(두 가지 정의), RLS가 걸린 `public.children`
@@ -20,8 +20,9 @@ from sqlalchemy.pool import NullPool
 
 from app.core import db
 from app.core.config import settings
-from app.features.kids import service, supabase
-from app.features.kids.schemas import UpdateChildRequest
+from app.modules.kids import supabase
+from app.modules.kids.children import service
+from app.modules.kids.children.schemas import UpdateChildRequest
 
 pytestmark = pytest.mark.postgres
 

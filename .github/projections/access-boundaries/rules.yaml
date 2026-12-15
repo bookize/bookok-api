@@ -4,33 +4,33 @@ version: 0
 selectors:
   entities:
     all-routes:
-      description: Every FastAPI endpoint exposed by bookok-api.
+      description: Every active /api/v1 FastAPI endpoint exposed by bookok-api.
       kind: route
     kids-routes:
-      description: Endpoints under the /api/kids/* isolation boundary.
+      description: Endpoints under the /api/v1/kids/* isolation boundary.
       kind: route
       data: {boundary: kids}
     account-routes:
-      description: Shared account endpoints under /api/me*.
+      description: Shared account endpoints under /api/v1/me*.
       kind: route
       data: {boundary: account}
     non-kids-routes:
-      description: Adult and public endpoints outside /api/kids/*.
+      description: Web, adult, account, and public endpoints outside /api/v1/kids/*.
       kind: route
       not: kids-routes
 
 rules:
   - id: all-routes-under-api-prefix
-    description: Every route in bookok-api must live under the /api/ prefix (CLAUDE.md).
+    description: Every active route in bookok-api must live under the /api/v1/ prefix.
     enforcement: required
     must:
       select: all-routes
-      expression: item.data.path.startsWith('/api/')
+      expression: item.data.path.startsWith('/api/v1/')
       message: >-
-        prose.code(item.label) + ' does not start with /api/ as required by CLAUDE.md'
+        prose.code(item.label) + ' does not start with /api/v1/ as required for v1 endpoints'
 
   - id: kids-routes-require-app-check
-    description: Every /api/kids/* endpoint must enforce Firebase App Check (docs/09-shared-backend.md).
+    description: Every /api/v1/kids/* endpoint must enforce Firebase App Check (docs/09-shared-backend.md).
     enforcement: required
     must:
       select: kids-routes
@@ -39,7 +39,7 @@ rules:
         prose.code(item.label) + ' is a kids endpoint without Firebase App Check protection'
 
   - id: kids-routes-require-auth
-    description: Every /api/kids/* endpoint must require an authenticated user.
+    description: Every /api/v1/kids/* endpoint must require an authenticated user.
     enforcement: required
     must:
       select: kids-routes
@@ -48,7 +48,7 @@ rules:
         prose.code(item.label) + ' is a kids endpoint without user authentication'
 
   - id: account-routes-require-auth
-    description: Every /api/me* endpoint must require an authenticated user.
+    description: Every /api/v1/me* endpoint must require an authenticated user.
     enforcement: required
     must:
       select: account-routes
@@ -63,4 +63,4 @@ rules:
       select: non-kids-routes
       expression: "!item.data.dbRole.contains('kids') && !item.data.dbRole.contains('supabase')"
       message: >-
-        prose.code(item.label) + ' is outside /api/kids/* but uses kids DB role ' + prose.code(item.data.dbRole)
+        prose.code(item.label) + ' is outside /api/v1/kids/* but uses kids DB role ' + prose.code(item.data.dbRole)

@@ -1,8 +1,8 @@
-"""Extractor for bookok-api's feature-slice architecture and layer boundaries.
+"""Extractor for bookok-api's 4-module architecture and layer boundaries.
 
-Maps app/features/*, app/integrations/*, app/core/*, jobs/*, and app/main.py
-using Python's AST (stdlib only, works across Python 3.9+ and 3.12+ revisions).
-Enforces CLAUDE.md's dependency direction via rules.yaml alongside this file.
+Maps app/modules/{common,web,bookok,kids}/*, app/integrations/*, app/core/*,
+jobs/*, and app/main.py using Python's AST (stdlib only, works across Python
+3.9+ and 3.12+ revisions). Enforces module and layer boundaries via rules.yaml.
 """
 
 from __future__ import annotations
@@ -15,10 +15,12 @@ from typing import Any
 from projections import request, result
 
 # Pure plumbing utilities under app/core that almost every file imports for
-# settings/errors/CamelModel. We still scan their *outbound* imports so any
-# upward violation (core -> features) is caught, while omitting noisy inbound
-# edges to keep the architecture graph readable.
-PLUMBING_CORE_MODULES = frozenset({"config", "errors", "schema", "dates", "client_ip", "logging"})
+# settings/errors/CamelModel/deprecation. We still scan their *outbound* imports
+# so any upward violation (core -> modules) is caught, while omitting noisy
+# inbound edges to keep the architecture graph readable.
+PLUMBING_CORE_MODULES = frozenset(
+    {"config", "errors", "schema", "dates", "client_ip", "logging", "deprecation"}
+)
 
 # PEP 695 generic syntax (e.g. `class TTLCache[K, V]:`) appears in Python 3.12+
 # files; strip type-parameter lists as a fallback when running on older Python 3.
@@ -62,9 +64,22 @@ def module_for_file(rel_path: str) -> tuple[str, str, str, str, str] | None:
                 "layer:jobs",
                 "app/main.py",
             )
-        if len(parts) >= 4 and parts[1] == "features":
-            feat = parts[2]
-            return (f"feature:{feat}", "feature", feat, "layer:features", f"app/features/{feat}")
+        if len(parts) >= 5 and parts[1] == "modules":
+            mod = parts[2]
+            sub = parts[3]
+            key = f"{mod}.{sub}"
+            return (f"feature:{key}", "feature", key, "layer:modules", f"app/modules/{mod}/{sub}")
+        if len(parts) == 4 and parts[1] == "modules" and parts[3] != "__init__.py":
+            mod = parts[2]
+            shared = parts[3][:-3]
+            key = f"{mod}.{shared}"
+            return (
+                f"module-shared:{key}",
+                "module-shared",
+                key,
+                "layer:modules",
+                f"app/modules/{mod}/{shared}.py",
+            )
         if len(parts) >= 4 and parts[1] == "integrations":
             integ = parts[2]
             return (
@@ -78,26 +93,36 @@ def module_for_file(rel_path: str) -> tuple[str, str, str, str, str] | None:
             mod = parts[2][:-3]
             return (f"core:{mod}", "core-module", f"core.{mod}", "layer:core", f"app/core/{mod}.py")
         return None
-    if parts[0] == "jobs" and len(parts) == 2 and parts[1] != "__init__.py":
-        job = parts[1][:-3]
-        return (f"job:{job}", "job", f"jobs.{job}", "layer:jobs", f"jobs/{job}.py")
+    if parts[0] == "jobs":
+        if len(parts) == 2 and parts[1] != "__init__.py":
+            job = parts[1][:-3]
+            return (f"job:{job}", "job", f"jobs.{job}", "layer:jobs", f"jobs/{job}.py")
+        if len(parts) >= 3:
+            job = parts[1]
+            return (f"job:{job}", "job", f"jobs.{job}", "layer:jobs", f"jobs/{job}")
     return None
 
 
 def resolve_import_targets(
     tree: ast.AST,
+    rel_path: str,
     known_core_modules: set[str],
     known_features: set[str],
+    known_module_shared: set[str],
     known_integrations: set[str],
     known_jobs: set[str],
 ) -> set[str]:
     targets: set[str] = set()
+    package_parts = rel_path.split("/")[:-1]
 
     def map_dotted(dotted: str) -> str | None:
         parts = dotted.split(".")
-        if len(parts) >= 3 and parts[0] == "app" and parts[1] == "features":
-            if parts[2] in known_features:
-                return f"feature:{parts[2]}"
+        if len(parts) >= 4 and parts[0] == "app" and parts[1] == "modules":
+            key = f"{parts[2]}.{parts[3]}"
+            if key in known_features:
+                return f"feature:{key}"
+            if key in known_module_shared:
+                return f"module-shared:{key}"
         if len(parts) >= 3 and parts[0] == "app" and parts[1] == "integrations":
             if parts[2] in known_integrations:
                 return f"integration:{parts[2]}"
@@ -115,14 +140,27 @@ def resolve_import_targets(
                 target = map_dotted(alias.name)
                 if target:
                     targets.add(target)
-        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            direct = map_dotted(node.module)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level == 0 and node.module:
+                abs_module = node.module
+            elif node.level > 0:
+                trim = node.level - 1
+                if trim > len(package_parts):
+                    continue
+                base_parts = package_parts[: len(package_parts) - trim]
+                abs_module = ".".join([*base_parts, node.module] if node.module else base_parts)
+            else:
+                continue
+
+            if not abs_module:
+                continue
+            direct = map_dotted(abs_module)
             if direct:
                 targets.add(direct)
             else:
-                # Handle `from app.core import db, users` or `from app.integrations import llm`
+                # Handle `from app.core import db, users` or `from app.modules.web import db`
                 for alias in node.names:
-                    combined = f"{node.module}.{alias.name}"
+                    combined = f"{abs_module}.{alias.name}"
                     target = map_dotted(combined)
                     if target:
                         targets.add(target)
@@ -143,6 +181,7 @@ def main() -> None:
     # First pass: discover all architectural modules in this revision.
     file_to_mod: dict[str, tuple[str, str, str, str, str]] = {}
     known_features: set[str] = set()
+    known_module_shared: set[str] = set()
     known_integrations: set[str] = set()
     known_core_modules: set[str] = set()
     known_jobs: set[str] = set()
@@ -156,6 +195,8 @@ def main() -> None:
         name = eid.split(":", 1)[1]
         if kind == "feature":
             known_features.add(name)
+        elif kind == "module-shared":
+            known_module_shared.add(name)
         elif kind == "integration":
             known_integrations.add(name)
         elif kind == "core-module":
@@ -171,8 +212,10 @@ def main() -> None:
         tree = parse_python(source)
         targets = resolve_import_targets(
             tree,
+            rel_path,
             known_core_modules=known_core_modules,
             known_features=known_features,
+            known_module_shared=known_module_shared,
             known_integrations=known_integrations,
             known_jobs=known_jobs,
         )
@@ -213,9 +256,22 @@ def main() -> None:
             "path": cpath,
         }
         if kind == "feature":
+            mod, sub = name.split(".", 1)
+            data["module"] = mod
+            data["subfeature"] = sub
             data["boundary"] = (
-                "kids" if name == "kids" else "shared" if name == "account" else "adult-or-public"
+                "kids"
+                if mod == "kids"
+                else "shared"
+                if sub == "account"
+                else "web"
+                if mod == "web"
+                else "adult-or-public"
             )
+        elif kind == "module-shared":
+            mod, shared = name.split(".", 1)
+            data["module"] = mod
+            data["shared"] = shared
         entities[eid] = {
             "kind": kind,
             "label": label,
@@ -227,7 +283,9 @@ def main() -> None:
         if src_id not in entities or dst_id not in entities:
             continue
         rel_kind = (
-            "mounts" if src_id == "entrypoint:main" and dst_id.startswith("feature:") else "imports"
+            "mounts"
+            if src_id == "entrypoint:main" and dst_id.startswith(("feature:", "module-shared:"))
+            else "imports"
         )
         relationships.append(
             {

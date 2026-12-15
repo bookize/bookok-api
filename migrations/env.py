@@ -11,20 +11,21 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 
 from app.core import books as _book_models  # noqa: F401
-from app.core import reading_records as _reading_record_models  # noqa: F401
 from app.core import users as _user_models  # noqa: F401
 from app.core.config import settings
 from app.core.db import Base, make_engine, normalize_database_url
-from app.features.account import models as _account_models  # noqa: F401
-from app.features.engagement import models as _engagement_models  # noqa: F401
-from app.features.kids import models as _kids_models  # noqa: F401
-from app.features.recommendations import models as _recommendation_models  # noqa: F401
+from app.modules.bookok import models as _bookok_models  # noqa: F401
+from app.modules.common.account import models as _account_models  # noqa: F401
+from app.modules.kids import models as _kids_models  # noqa: F401
+from app.modules.web.db import WebBase
+from app.modules.web.engagement import models as _engagement_models  # noqa: F401
+from app.modules.web.recommendations import models as _recommendation_models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-target_metadata = Base.metadata
+target_metadata = [Base.metadata, WebBase.metadata]
 
 
 def _database_url() -> str:

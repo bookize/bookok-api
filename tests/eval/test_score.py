@@ -5,8 +5,8 @@ import json
 from pathlib import Path
 from typing import get_args
 
-from app.features.recommendations import books as rec_books
-from app.features.recommendations.schemas import AgeGroup, Book
+from app.modules.web.recommendations import books as rec_books
+from app.modules.web.recommendations.schemas import AgeGroup, Book
 from tests.eval import run_eval, score
 
 _EVAL_DIR = Path(__file__).resolve().parent

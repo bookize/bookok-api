@@ -1,8 +1,8 @@
 """독서 기록 서비스를 실제 Postgres(api_core 역할, RLS)로 확인한다(#56).
 
-메모리 SQLite 테스트(app/features/records/tests/test_service.py)가 보지 못하는 것: 충돌 뒤 savepoint
-복구, uuid 키셋 비교, 본인 행만 보이는 RLS 아래의 도서 생성·참조, `updated_at` 갱신.
-예스24는 catalog.lookup 대역을 쓴다(실제 호출 없음). 테스트 데이터는 가짜 uuid·ISBN만 쓴다.
+메모리 SQLite 테스트(app/modules/bookok/records/tests/test_service.py)가 보지 못하는 것:
+충돌 뒤 savepoint 복구, uuid 키셋 비교, 본인 행만 보이는 RLS 아래의 도서 생성·참조, `updated_at`
+갱신. 예스24는 catalog.lookup 대역을 쓴다(실제 호출 없음). 테스트 데이터는 가짜 uuid·ISBN만 쓴다.
 """
 
 import asyncio
@@ -16,16 +16,16 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.errors import InvalidField
-from app.features.records import service
-from app.features.records.errors import DuplicateRecord, RecordNotFound
-from app.features.records.schemas import (
+from app.integrations.yes24 import catalog
+from app.integrations.yes24.catalog import Yes24Book
+from app.modules.bookok.records import service
+from app.modules.bookok.records.errors import DuplicateRecord, RecordNotFound
+from app.modules.bookok.records.schemas import (
     CreateManualBookRequest,
     CreateRecordRequest,
     ListRecordsQuery,
     UpdateRecordRequest,
 )
-from app.integrations.yes24 import catalog
-from app.integrations.yes24.catalog import Yes24Book
 
 pytestmark = [pytest.mark.postgres, pytest.mark.usefixtures("app_db")]
 

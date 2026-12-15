@@ -229,7 +229,7 @@ class TestPendingDeletionBlocksLogin:
     def test_firebase(self, memory_db):
         self._pending(memory_db, "firebase", "uidGone")
         resp = client.get(
-            "/api/me", headers={"Authorization": f"Bearer {firebase_token('uidGone')}"}
+            "/api/v1/me", headers={"Authorization": f"Bearer {firebase_token('uidGone')}"}
         )
         assert resp.status_code == 403
         assert resp.json() == {"error": "account_deleted"}
@@ -238,7 +238,7 @@ class TestPendingDeletionBlocksLogin:
     def test_supabase(self, memory_db):
         sub = str(uuid4())
         self._pending(memory_db, "supabase", sub)
-        resp = client.get("/api/me", headers={"Authorization": f"Bearer {supabase_token(sub)}"})
+        resp = client.get("/api/v1/me", headers={"Authorization": f"Bearer {supabase_token(sub)}"})
         assert resp.status_code == 403
         assert user_ids(memory_db) == set()
 
@@ -247,7 +247,8 @@ class TestPendingDeletionBlocksLogin:
         monkeypatch.setattr(db, "get_engine", lambda: _SpyEngine())
         token = firebase_token("uidJustDeleted")
         assert (
-            client.get("/api/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+            client.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"}).status_code
+            == 200
         )
 
         async def mark_deleted():
@@ -264,14 +265,15 @@ class TestPendingDeletionBlocksLogin:
         assert result.external == 1
         assert external["firebase"] == ["uidJustDeleted"]
 
-        resp = client.get("/api/me", headers={"Authorization": f"Bearer {token}"})
+        resp = client.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 403
         assert user_ids(memory_db) == set()
 
     def test_restore_is_blocked_too(self, memory_db):
         self._pending(memory_db, "firebase", "uidGone2")
         resp = client.post(
-            "/api/me/restore", headers={"Authorization": f"Bearer {firebase_token('uidGone2')}"}
+            "/api/v1/me/restore",
+            headers={"Authorization": f"Bearer {firebase_token('uidGone2')}"},
         )
         assert resp.status_code == 403
 

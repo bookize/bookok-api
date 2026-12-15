@@ -1,4 +1,4 @@
-"""성인 독서 기록·연간 목표 테이블 규칙(app/core/reading_records.py): 중복 방지, 값 범위."""
+"""성인 독서 기록·연간 목표 테이블 규칙(app/modules/bookok/models.py): 중복 방지, 값 범위."""
 
 import asyncio
 from datetime import date
@@ -9,9 +9,9 @@ from sqlalchemy import inspect, select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.books import Book, Category
-from app.core.reading_records import REVIEW_MAX_LENGTH, ReadingGoal, ReadingRecord
 from app.core.users import User
-from app.features.records.schemas import REVIEW_MAX_LENGTH as API_REVIEW_MAX_LENGTH
+from app.modules.bookok.models import REVIEW_MAX_LENGTH, ReadingGoal, ReadingRecord
+from app.modules.bookok.records.schemas import REVIEW_MAX_LENGTH as API_REVIEW_MAX_LENGTH
 
 
 def _insert(maker, *rows) -> None:

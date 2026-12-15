@@ -1,6 +1,6 @@
 {
   "id": "access-boundaries",
-  "title": "API Access & Isolation Matrix",
+  "title": "API Access & Isolation Boundaries",
   "extractor": {
     "sources": [
       ".github/projections/access-boundaries/extract.py"
@@ -19,18 +19,14 @@
   },
   "relevance": [
     "app/main.py",
-    "app/features/**/router.py",
-    "app/features/**/service.py",
-    "app/features/**/repository.py",
-    "app/features/**/supabase.py"
+    "app/modules/**/router.py",
+    "app/modules/**/service.py",
+    "app/modules/**/repository.py",
+    "app/modules/**/supabase.py",
+    "app/modules/**/deps.py",
+    "app/modules/web/db.py"
   ],
-  "renderer": {
-    "sources": [
-      ".github/projections/access-boundaries/renderer/src",
-      ".github/projections/access-boundaries/renderer/package.json"
-    ],
-    "bundle": ".github/projections/access-boundaries/renderer/dist"
-  },
+  "renderer": "graph",
   "tokens": {
     "estimator": "1"
   }
