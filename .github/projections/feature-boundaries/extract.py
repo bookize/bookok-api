@@ -78,9 +78,13 @@ def module_for_file(rel_path: str) -> tuple[str, str, str, str, str] | None:
             mod = parts[2][:-3]
             return (f"core:{mod}", "core-module", f"core.{mod}", "layer:core", f"app/core/{mod}.py")
         return None
-    if parts[0] == "jobs" and len(parts) == 2 and parts[1] != "__init__.py":
-        job = parts[1][:-3]
-        return (f"job:{job}", "job", f"jobs.{job}", "layer:jobs", f"jobs/{job}.py")
+    if parts[0] == "jobs":
+        if len(parts) == 2 and parts[1] != "__init__.py":
+            job = parts[1][:-3]
+            return (f"job:{job}", "job", f"jobs.{job}", "layer:jobs", f"jobs/{job}.py")
+        if len(parts) >= 3:
+            job = parts[1]
+            return (f"job:{job}", "job", f"jobs.{job}", "layer:jobs", f"jobs/{job}")
     return None
 
 
