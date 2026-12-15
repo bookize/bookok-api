@@ -1,34 +1,19 @@
-"""키즈 전용 API(/api/kids/*). 키즈 데이터는 이 라우터에서만 다룬다(docs/09-shared-backend.md 3장).
+"""키즈 자녀 API(/api/v1/kids/children, 구버전 /api/kids/children)."""
 
-모든 경로에 App Check 확인이 걸린다(모드는 `APP_CHECK_MODE_KIDS`, 키즈 앱과 웹만 허용).
-"""
+from typing import Any
 
-from typing import Annotated, Any
-
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from app.core.app_check import AppKind, check_app
 from app.core.auth import CurrentUser
-from app.core.config import settings
+from app.core.deprecation import DeprecatedRoute
 from app.core.errors import ErrorResponse, InvalidInputError
 
 from . import service
 from .schemas import ChildResponse, UpdateChildRequest
 
-KIDS_APPS: frozenset[AppKind] = frozenset({"kids", "web"})
-
-
-async def require_kids_app(
-    app_check: Annotated[
-        str | None,
-        Header(alias="X-Firebase-AppCheck", description="Firebase App Check 토큰(키즈 앱·웹)"),
-    ] = None,
-) -> None:
-    await check_app(app_check, settings.app_check_mode_kids, KIDS_APPS, "kids")
-
-
-router = APIRouter(prefix="/api/kids", tags=["kids"], dependencies=[Depends(require_kids_app)])
+router = APIRouter(tags=["kids"])
+legacy_router = APIRouter(tags=["kids"], route_class=DeprecatedRoute, include_in_schema=False)
 
 _RESPONSES: dict[int | str, dict[str, Any]] = {
     401: {"model": ErrorResponse, "description": "로그인 또는 App Check 토큰이 없거나 잘못됨"},
@@ -38,11 +23,21 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
 
 
 @router.get("/children", response_model=list[ChildResponse], responses=_RESPONSES)
+@legacy_router.get("/children", response_model=list[ChildResponse], responses=_RESPONSES)
 async def list_children(user: CurrentUser) -> list[ChildResponse]:
     return await service.list_children(user.id)
 
 
 @router.patch(
+    "/children/{child_id}",
+    response_model=ChildResponse,
+    responses={
+        **_RESPONSES,
+        400: {"model": InvalidInputError, "description": "입력 검증 실패"},
+        404: {"model": ErrorResponse, "description": "자녀가 없거나 내 자녀가 아님"},
+    },
+)
+@legacy_router.patch(
     "/children/{child_id}",
     response_model=ChildResponse,
     responses={

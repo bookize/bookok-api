@@ -2,9 +2,10 @@
 
 from uuid import UUID
 
+from app.modules.kids.supabase import kids_transaction
+
 from . import repository
 from .schemas import ChildResponse, UpdateChildRequest
-from .supabase import kids_transaction
 
 
 class NotFound(Exception):

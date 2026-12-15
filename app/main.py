@@ -9,12 +9,13 @@ from fastapi.openapi.utils import get_openapi
 from app.core.config import settings
 from app.core.errors import register_error_handlers
 from app.core.logging import install_log_filters
-from app.features.kids.router import router as kids_router
 from app.integrations.llm import aclose_clients
 from app.modules.bookok.router import legacy_router as bookok_legacy_router
 from app.modules.bookok.router import v1_router as bookok_v1_router
 from app.modules.common.router import legacy_router as common_legacy_router
 from app.modules.common.router import v1_router as common_v1_router
+from app.modules.kids.router import legacy_router as kids_legacy_router
+from app.modules.kids.router import v1_router as kids_v1_router
 from app.modules.web.router import legacy_router as web_legacy_router
 from app.modules.web.router import v1_router as web_v1_router
 
@@ -54,7 +55,8 @@ app.include_router(web_v1_router)
 app.include_router(web_legacy_router)
 app.include_router(common_v1_router)
 app.include_router(common_legacy_router)
-app.include_router(kids_router)
+app.include_router(kids_v1_router)
+app.include_router(kids_legacy_router)
 app.include_router(bookok_v1_router)
 app.include_router(bookok_legacy_router)
 
