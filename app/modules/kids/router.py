@@ -1,6 +1,7 @@
 """키즈 전용 모듈(/api/v1/kids/*, 구버전 /api/kids/*) 라우터 통합.
 
 모든 경로에 App Check 확인이 걸린다(모드는 `APP_CHECK_MODE_KIDS`, 키즈 앱과 웹만 허용).
+구버전 별칭은 #48의 자녀 조회·수정에만 있다.
 """
 
 from fastapi import APIRouter, Depends
@@ -10,9 +11,19 @@ from app.core.deprecation import DeprecatedRoute
 from .children.router import legacy_router as children_legacy_router
 from .children.router import router as children_router
 from .deps import require_kids_app
+from .read_books.router import router as read_books_router
+from .reading_goals.router import router as reading_goals_router
+from .reviews.router import router as reviews_router
+from .scraps.router import router as scraps_router
 
 v1_router = APIRouter(prefix="/api/v1/kids", dependencies=[Depends(require_kids_app)])
 v1_router.include_router(children_router)
+# Cloud SQL 기반 키즈 API(#50). KIDS_CLOUDSQL_ENABLED 전에는 503이고 구버전 별칭은 두지 않는다.
+# 하나씩 붙인다(.github/projections의 경로 분석이 include_router 호출을 직접 읽는다)
+v1_router.include_router(read_books_router)
+v1_router.include_router(reading_goals_router)
+v1_router.include_router(scraps_router)
+v1_router.include_router(reviews_router)
 
 legacy_router = APIRouter(
     prefix="/api/kids",

@@ -1,7 +1,7 @@
 """키즈 전용 테이블(`kids` 스키마, docs/08-shared-db.md). 이 기능(/api/kids/*)만 읽고 쓴다.
 
 DB에서는 `api_kids` 역할만 `kids` 스키마에 권한이 있고, 회원 데이터 행은 RLS로 본인 것만
-보인다(마이그레이션 0005, 나머지 키즈 테이블은 0009·0010). 독서 기록·문해력·커뮤니티 모델은
+보인다(마이그레이션 0005, 나머지 키즈 테이블은 0009·0010·0011). 문해력·커뮤니티 모델은
 아직 API가 쓰지 않는다(#50에서 옮긴다).
 
 자녀 이름·생년월일 같은 값은 로그에 남기지 않는다.
@@ -33,15 +33,23 @@ from app.core import books as _books  # noqa: F401  books 테이블을 metadata�
 from app.core import users as _users  # noqa: F401  users 테이블을 metadata에 등록(FK 대상)
 from app.core.db import Base, JsonB, TextArray
 
+AGE_GROUPS = ("영아", "유아", "초등저학년", "초등고학년")
+
 
 class Child(Base):
     """부모 계정 아래의 자녀 1명. 자녀는 계정이 아니다(#47).
 
-    키즈 `children` 그대로이고, `birthdate`에서 계산되는 `type`만 뺐다.
+    키즈 `children` 그대로이고, `type`은 `age_group`(0011)이다. 생년월일에서 정하되 부모가 바꿀 수
+    있고, 비어 있으면 API가 생년월일로 계산한다.
     """
 
     __tablename__ = "children"
-    __table_args__ = {"schema": "kids"}  # noqa: RUF012
+    __table_args__ = (
+        CheckConstraint(
+            "age_group IN ('영아', '유아', '초등저학년', '초등고학년')", name="age_group"
+        ),
+        {"schema": "kids"},
+    )
 
     # 이관 때 기존 id를 그대로 넣고 시퀀스를 최댓값 다음으로 맞춘다(08 문서 2장)
     id: Mapped[int] = mapped_column(
@@ -58,9 +66,11 @@ class Child(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+    age_group: Mapped[str | None] = mapped_column(Text)
 
 
-# 아래는 마이그레이션 0009·0010의 테이블이다. 아직 API가 쓰지 않는다(#50에서 옮긴다).
+# 아래는 마이그레이션 0009·0010의 테이블이다. 독서 기록·목표·법정대리인 동의·서평은 키즈 API(#50)가
+# 쓰고, 문해력·커뮤니티는 아직 쓰지 않는다.
 # 제약 이름은 마이그레이션과 같아야 한다(test_migration_constraint_names_match_models).
 # 인덱스와 Postgres 전용 CHECK는 마이그레이션이 기준이고, 테스트용 SQLite에서는 만들지 않는다.
 
@@ -103,7 +113,9 @@ class ReadBook(Base):
     book_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("books.id"))
     read_date: Mapped[datetime] = _created_at()  # 기본값은 기록한 시각
     created_at: Mapped[datetime] = _created_at()
-    observation_data: Mapped[Any] = mapped_column(JsonB)
+    observation_data: Mapped[Any] = mapped_column(
+        JsonB, nullable=True
+    )  # 마이그레이션과 같게 null 허용
     rating: Mapped[int | None] = mapped_column(Integer)
     difficulty_rating: Mapped[str | None] = mapped_column(Text)
     reading_time_minutes: Mapped[int | None] = mapped_column(Integer)
@@ -150,7 +162,9 @@ class LiteracyPassage(Base):
     word_count: Mapped[int] = mapped_column(Integer, nullable=False)
     char_count: Mapped[int] = mapped_column(Integer, nullable=False)
     source_attribution: Mapped[str | None] = mapped_column(Text)
-    key_vocabularies: Mapped[Any] = mapped_column(JsonB)
+    key_vocabularies: Mapped[Any] = mapped_column(
+        JsonB, nullable=True
+    )  # 마이그레이션과 같게 null 허용
     is_active: Mapped[bool | None] = mapped_column(Boolean, server_default="true")
     created_at: Mapped[datetime | None] = _created_at(nullable=True)
 
@@ -239,7 +253,9 @@ class LiteracyAssessment(Base):
     prescribed_isbns: Mapped[list[str] | None] = mapped_column(TextArray)
     created_at: Mapped[datetime | None] = _created_at(nullable=True)
     scoring_version: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="1")
-    passage_snapshot: Mapped[Any] = mapped_column(JsonB)
+    passage_snapshot: Mapped[Any] = mapped_column(
+        JsonB, nullable=True
+    )  # 마이그레이션과 같게 null 허용
     session_nonce: Mapped[UUID | None] = mapped_column(Uuid)
 
 
@@ -385,11 +401,15 @@ class Report(Base):
 
 
 class Review(Base):
-    """도서 리뷰(구조만). 쓰기를 열 때 직접 입력 도서 소유 검사를 건다."""
+    """도서 서평. 책별로 모두에게 공개, 회원당 같은 책에 한 편(0011).
+
+    쓰기에는 직접 입력 도서 소유 검사(RLS)가 걸린다.
+    """
 
     __tablename__ = "reviews"
     __table_args__ = (
         CheckConstraint("rating BETWEEN 1 AND 5", name="rating"),
+        UniqueConstraint("user_id", "book_id"),
         {"schema": "kids"},
     )
 

@@ -17,6 +17,8 @@ TITLE_MAX = 300
 _ISBN13 = re.compile(r"^97[89][0-9]{10}$")
 _BOOK_CODE = re.compile(r"^[0-9]{13}$")
 BOOK_INFO_KEYS: frozenset[str] = frozenset({"book_cover", "book_title", "book_isbn", "book_author"})
+# 키즈 앱의 children.type 값. 대상 kids.children.age_group의 CHECK(0011)와 같다
+AGE_GROUPS: frozenset[str] = frozenset({"영아", "유아", "초등저학년", "초등고학년"})
 
 
 class MigrationError(Exception):
@@ -198,3 +200,10 @@ def dedupe_scraps(rows: list[dict]) -> list[dict]:
         if key not in earliest or row["created_at"] < earliest[key]["created_at"]:
             earliest[key] = row
     return list(earliest.values())
+
+
+def age_group(source_type: Any) -> str | None:
+    """원본 `children.type` → `age_group`. 키즈 앱의 네 값이 아니면 None(API가 생년월일로 계산)."""
+    if isinstance(source_type, str) and source_type.strip() in AGE_GROUPS:
+        return source_type.strip()
+    return None

@@ -111,6 +111,10 @@ def extract_feature_db_and_upstreams(
                     upstreams.add("supabase")
                 elif isinstance(fn, ast.Attribute) and fn.attr == "transaction":
                     receiver_name = fn.value.id if isinstance(fn.value, ast.Name) else ""
+                    # 키즈 Cloud SQL 트랜잭션(kids/store.py)은 항상 api_kids와 회원 id(RLS)
+                    if module_name == "kids" and receiver_name == "store":
+                        roles.add("api_kids + RLS")
+                        continue
                     if uses_web_db and (
                         receiver_name in web_db_aliases
                         or (

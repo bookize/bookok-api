@@ -78,7 +78,7 @@ SEED: list[tuple[str, dict[str, Any]]] = [
     ),
     (
         "INSERT INTO public.children (id, parent_id, name, type) VALUES"
-        " (10, :u1, '아이', 'infant'), (11, :u2, '아이2', 'child'), (9, :u3, '아이3', 'child')",
+        " (10, :u1, '아이', '유아'), (11, :u2, '아이2', 'child'), (9, :u3, '아이3', 'child')",
         {"u1": U1, "u2": U2, "u3": U3},
     ),
     (
@@ -235,6 +235,10 @@ def test_full_migration_moves_every_table_and_reports_counts_only(dbs):
         assert report.counts["kids.literacy_assessments"] == (1, 1)
         assert report.counts["kids.literacy_item_responses"] == (1, 1)
         assert report.notes["books_dropped"] == 1
+        # 연령 구분: 키즈 앱의 네 값은 옮기고, 아닌 값은 비운다(API가 생년월일로 계산)
+        assert report.notes["children_age_group_dropped"] == 1
+        assert (await scalar(target, "SELECT age_group FROM kids.children WHERE id = 10")) == "유아"
+        assert await scalar(target, "SELECT age_group FROM kids.children WHERE id = 11") is None
         # ISBN 아닌 13자리 번호 도서는 번호만(예스24 제목 저장 안 함), 기록은 그 도서를 가리킨다
         assert (
             await scalar(

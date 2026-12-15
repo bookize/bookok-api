@@ -152,8 +152,11 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 - **기본으로 꺼 둔다**: `KIDS_SUPABASE_ENABLED` 기본값 off. 꺼져 있으면 `/api/v1/kids/*`(구 `/api/kids/*`)는 Supabase에 연결하지 않고 503 `upstream_unavailable`(`supabase`)을 돌려준다. 키즈 앱은 #50 전까지 새 API를 부르지 않으므로 앱의 트래픽은 지금 경로 그대로다.
 - **확인**: 실서버 읽기·쓰기 확인은 팀 테스트 계정과 그 계정의 테스트 자녀로만 한다. 순서: `SUPABASE_DATABASE_URL` 등록 → `KIDS_SUPABASE_ENABLED=true` → 테스트 계정 토큰으로 `GET /api/v1/kids/children` → 테스트 자녀 별명 `PATCH` 후 키즈 앱에서 바뀐 값 확인 → 되돌린다. 문제가 있으면 `false`로 되돌린다(배포 없이 설정값만).
 - **테스트**: `tests/postgres/test_kids_supabase.py`가 Supabase와 같은 `authenticated` 역할·`auth.uid()`·RLS를 만들어 남의 자녀를 읽거나 바꾸지 못함을 확인한다.
-- **#48의 키즈 API**: `GET /api/v1/kids/children`, `PATCH /api/v1/kids/children/{child_id}`(이름·별명, 앞뒤 공백 제거 후 1~30자, 하나 이상). 남의 자녀는 404 `not_found`. 자녀 추가는 법정대리인 동의 흐름이 정해진 뒤(#36, #50).
-- **#52 이후**: 같은 라우터의 연결만 Cloud SQL `kids` 스키마와 `api_kids` 역할로 바꾼다.
+- **#48의 키즈 API**: `GET /api/v1/kids/children`, `PATCH /api/v1/kids/children/{child_id}`(이름·별명, 앞뒤 공백 제거 후 1~30자, 하나 이상). 남의 자녀는 404 `not_found`.
+- **#50 키즈 API는 Cloud SQL에만 만든다**: 키즈 앱은 RN 2.0.0 출시 때 Firebase·Cloud SQL로 한 번에 바뀌므로(#50 결정 2026-12-15) 자녀 추가·삭제, 독서 기록·목표, 찜, 서평은 Supabase 경로를 만들지 않는다. 설정 `KIDS_CLOUDSQL_ENABLED`(기본 꺼짐)가 키즈 API 전체의 저장소를 정한다.
+  - 꺼짐(지금 운영): 새 API는 DB에 연결하지 않고 503 `upstream_unavailable`. 자녀 조회·수정은 위처럼 Supabase(수정은 이름·별명만, 그 밖의 필드는 503)
+  - 켜짐: 자녀 조회·수정까지 모두 Cloud SQL `kids` 스키마와 `api_kids` 역할(`app/modules/kids/store.py`). 자녀 추가는 Cloud SQL, 조회는 Supabase처럼 저장소가 어긋나는 상태가 생기지 않는다
+  - 켜는 때: #52 운영 이관을 적용하고 키즈 앱 2.0.0을 내보낼 때. 그 뒤 Supabase 경로(`supabase.py`, `children/repository.py`)를 지운다
 
 ## 6. 탈퇴
 
@@ -190,7 +193,7 @@ GCP 권한이 필요한 작업이다. 코드 PR과 함께 체크리스트로 진
 - Cloud SQL 사용자 분리: 마이그레이션 역할(테이블 주인), 앱 로그인 역할(자기 권한 없이 `api_core`·`api_kids`·`api_purge` 멤버). 삭제 작업은 같은 로그인으로 트랜잭션마다 `api_purge`를 건다
 - 탈퇴 삭제 작업: Cloud Run 작업 `bookok-api-delete-accounts`(`python -m jobs.delete_accounts`)와 매일 스케줄. 작업의 서비스 계정에 Firebase Authentication Admin(`roles/firebaseauth.admin`) 권한. Firebase 계정 삭제는 메타데이터 서버 토큰으로 Identity Toolkit REST를 부른다
 - Secret Manager: `SUPABASE_DATABASE_URL`, Supabase JWT 비밀키(HS256, `SUPABASE_JWT_SECRET`), Apple 로그인 키(`.p8`), 전환기 Supabase 계정 삭제용 `SUPABASE_SERVICE_ROLE_KEY`(#52까지)
-- 설정값: `FIREBASE_PROJECT_ID`(`bookok-491905`), `SUPABASE_URL`, `SUPABASE_JWT_SECRET`(Secret Manager)은 PR 2, `DB_ROLE_SWITCH`는 PR 3, `KIDS_SUPABASE_ENABLED`, `SUPABASE_DATABASE_URL`(Secret Manager), `APP_CHECK_MODE_KIDS`, `FIREBASE_PROJECT_NUMBER`, `APP_CHECK_APP_IDS`는 PR 4, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`(Secret Manager), `APPLE_CLIENT_IDS`는 PR 5a, `SUPABASE_SERVICE_ROLE_KEY`(Secret Manager)는 PR 5b에서 추가. 모두 꺼진 기본값이라 넣지 않아도 지금 동작 그대로다
+- 설정값: `FIREBASE_PROJECT_ID`(`bookok-491905`), `SUPABASE_URL`, `SUPABASE_JWT_SECRET`(Secret Manager)은 PR 2, `DB_ROLE_SWITCH`는 PR 3, `KIDS_SUPABASE_ENABLED`, `SUPABASE_DATABASE_URL`(Secret Manager), `APP_CHECK_MODE_KIDS`, `FIREBASE_PROJECT_NUMBER`, `APP_CHECK_APP_IDS`는 PR 4, `KIDS_CLOUDSQL_ENABLED`는 #50, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`(Secret Manager), `APPLE_CLIENT_IDS`는 PR 5a, `SUPABASE_SERVICE_ROLE_KEY`(Secret Manager)는 PR 5b에서 추가. 모두 꺼진 기본값이라 넣지 않아도 지금 동작 그대로다
 
 ### DB 역할 전환 켜는 순서
 

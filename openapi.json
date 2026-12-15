@@ -1187,7 +1187,8 @@
         "tags": [
           "kids"
         ],
-        "summary": "List Children",
+        "summary": "내 자녀 목록",
+        "description": "등록한 순서. `ageGroup`은 부모가 고른 값, 없으면 생년월일로 계산한 값이다.",
         "operationId": "list_children_api_v1_kids_children_get",
         "security": [
           {
@@ -1260,6 +1261,111 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "자녀 추가",
+        "description": "법정대리인 동의 버전(`guardianConsentVersion`)을 함께 받아 동의 기록을 남긴다.\n\n`ageGroup`은 부모가 고른 값만 저장한다. 보내지 않으면 응답 때마다 생년월일로 계산한다.\nCloud SQL 전환 전(`KIDS_CLOUDSQL_ENABLED`)에는 503.",
+        "operationId": "create_child_api_v1_kids_children_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateChildRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChildResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "자녀를 10명까지 둘 수 있음(child_limit_reached)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/kids/children/{child_id}": {
@@ -1267,7 +1373,8 @@
         "tags": [
           "kids"
         ],
-        "summary": "Update Child",
+        "summary": "자녀 정보 수정",
+        "description": "보낸 필드만 고친다. Cloud SQL 전환 전에는 이름·별명만 고칠 수 있다(그 밖은 503).",
         "operationId": "update_child_api_v1_kids_children__child_id__patch",
         "security": [
           {
@@ -1365,11 +1472,1537 @@
             }
           },
           "404": {
-            "description": "자녀가 없거나 내 자녀가 아님",
+            "description": "자녀가 없거나 내 자녀가 아님(not_found)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "자녀 삭제",
+        "description": "자녀의 독서 기록·목표·문해력 진단·동의 기록도 함께 지워진다. 되돌릴 수 없다.",
+        "operationId": "delete_child_api_v1_kids_children__child_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "자녀가 없거나 내 자녀가 아님(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/children/{child_id}/read-books": {
+      "get": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "자녀 독서 기록 목록",
+        "description": "읽은 시각 최신순. `nextCursor`를 `cursor`로 보내 다음 페이지를 받는다.\n\n`isbn13`을 주면 그 책의 기록만(읽었는지 확인). 책 제목·표지는 예스24에서 채우고, 조회에 실패한\n책은 `book.title` 등이 null이다.",
+        "operationId": "list_read_books_api_v1_kids_children__child_id__read_books_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "isbn13",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{13}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Isbn13"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadBookListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "자녀가 없거나 내 자녀가 아님(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 예스24를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "자녀 독서 기록 등록",
+        "description": "책 기록(`isbn13`)이나 오늘의 독서 챌린지(`challenge`, 자녀마다 하루 한 번) 중 하나.",
+        "operationId": "create_read_book_api_v1_kids_children__child_id__read_books_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReadBookRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadBookItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "자녀가 없거나 내 자녀가 아님(not_found), 예스24에 없는 ISBN(book_not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 예스24를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "이 자녀가 이 책을 이미 기록함(duplicate_record), 오늘 챌린지를 이미 기록함(challenge_already_done)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한(회원당 분당 30회)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/children/{child_id}/read-books/summary": {
+      "get": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "자녀 독서 기록 요약",
+        "description": "총 권수, 이번 달·지난달 권수(한국 날짜), 카테고리별 권수, 최근 90일 기록 날짜.",
+        "operationId": "read_books_summary_api_v1_kids_children__child_id__read_books_summary_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadBookSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "자녀가 없거나 내 자녀가 아님(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 예스24를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/children/{child_id}/reading-goals": {
+      "get": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "자녀 독서 목표 목록",
+        "description": "시작일 최신순. 각 목표의 `readCount`는 그 기간에 기록한 수(챌린지 포함)다.",
+        "operationId": "list_goals_api_v1_kids_children__child_id__reading_goals_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Active"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__modules__kids__reading_goals__schemas__GoalListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "자녀가 없거나 내 자녀가 아님(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "자녀 독서 목표 추가",
+        "description": "기간은 주간 7일, 월간 31일 이내. 새 목표는 진행 중(`isActive: true`)이다.",
+        "operationId": "create_goal_api_v1_kids_children__child_id__reading_goals_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGoalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__modules__kids__reading_goals__schemas__GoalItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "자녀가 없거나 내 자녀가 아님(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/reading-goals/{goal_id}": {
+      "patch": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "자녀 독서 목표 수정",
+        "description": "보낸 필드만 고친다. 목표를 끝내려면 `isActive: false`.",
+        "operationId": "update_goal_api_v1_kids_reading_goals__goal_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "goal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Goal Id"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGoalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__modules__kids__reading_goals__schemas__GoalItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "목표가 없거나 내 목표가 아님(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "자녀 독서 목표 삭제",
+        "operationId": "delete_goal_api_v1_kids_reading_goals__goal_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "goal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Goal Id"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "목표가 없거나 내 목표가 아님(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/scraps": {
+      "get": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "내 찜 목록",
+        "description": "찜한 시각 최신순. `isbn13`을 주면 그 책만(찜했는지 확인). 책 정보는 예스24에서 채운다.",
+        "operationId": "list_scraps_api_v1_kids_scraps_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "isbn13",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{13}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Isbn13"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScrapListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 예스24를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/scraps/{isbn13}": {
+      "put": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "찜하기",
+        "description": "이미 찜한 책이어도 204다.",
+        "operationId": "add_scrap_api_v1_kids_scraps__isbn13__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "isbn13",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{13}$",
+              "description": "ISBN-13",
+              "title": "Isbn13"
+            },
+            "description": "ISBN-13"
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 예스24를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "예스24에 없는 ISBN(book_not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한(회원당 분당 30회)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "찜 해제",
+        "description": "찜하지 않은 책이어도 204다.",
+        "operationId": "remove_scrap_api_v1_kids_scraps__isbn13__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "isbn13",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{13}$",
+              "description": "ISBN-13",
+              "title": "Isbn13"
+            },
+            "description": "ISBN-13"
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 예스24를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/books/{isbn13}/reviews": {
+      "get": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "책 서평 목록",
+        "description": "모든 회원의 서평, 최신순. 평균·권수·평점별 수는 이 책의 서평 전체 기준이다.",
+        "operationId": "list_reviews_api_v1_kids_books__isbn13__reviews_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "isbn13",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{13}$",
+              "description": "ISBN-13",
+              "title": "Isbn13"
+            },
+            "description": "ISBN-13"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 예스24를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "서평 쓰기",
+        "description": "회원당 같은 책에 한 편. 모든 회원에게 닉네임과 함께 공개된다.",
+        "operationId": "create_review_api_v1_kids_books__isbn13__reviews_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "isbn13",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{13}$",
+              "description": "ISBN-13",
+              "title": "Isbn13"
+            },
+            "description": "ISBN-13"
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 예스24를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "예스24에 없는 ISBN(book_not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "이 책에 이미 서평을 씀(already_reviewed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한(회원당 분당 30회)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedError"
                 }
               }
             }
@@ -2357,7 +3990,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GoalListResponse"
+                  "$ref": "#/components/schemas/app__modules__bookok__goals__schemas__GoalListResponse"
                 }
               }
             }
@@ -2439,7 +4072,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GoalItem"
+                  "$ref": "#/components/schemas/app__modules__bookok__goals__schemas__GoalItem"
                 }
               }
             }
@@ -2949,6 +4582,24 @@
         ],
         "title": "CategoriesResponse"
       },
+      "CategoryCount": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "count"
+        ],
+        "title": "CategoryCount"
+      },
       "CategoryItem": {
         "properties": {
           "code": {
@@ -2999,6 +4650,33 @@
           "ratio"
         ],
         "title": "CategoryStat"
+      },
+      "Challenge": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "Challenge"
       },
       "ChatMessage": {
         "properties": {
@@ -3089,6 +4767,23 @@
               }
             ],
             "title": "Preferredtopics"
+          },
+          "ageGroup": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "영아",
+                  "유아",
+                  "초등저학년",
+                  "초등고학년"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agegroup"
           }
         },
         "type": "object",
@@ -3098,7 +4793,8 @@
           "nickname",
           "birthdate",
           "gender",
-          "preferredTopics"
+          "preferredTopics",
+          "ageGroup"
         ],
         "title": "ChildResponse"
       },
@@ -3195,6 +4891,127 @@
         ],
         "title": "ConsentResponse"
       },
+      "CreateChildRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "birthdate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birthdate"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "남아",
+                  "여아"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gender"
+          },
+          "preferredTopics": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 20,
+                  "minLength": 1
+                },
+                "type": "array",
+                "maxItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferredtopics"
+          },
+          "ageGroup": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "영아",
+                  "유아",
+                  "초등저학년",
+                  "초등고학년"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agegroup"
+          },
+          "guardianConsentVersion": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Guardianconsentversion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "guardianConsentVersion"
+        ],
+        "title": "CreateChildRequest",
+        "description": "자녀 추가. 법정대리인(부모)의 동의 버전을 함께 받아 동의 기록 1행을 남긴다."
+      },
+      "CreateGoalRequest": {
+        "properties": {
+          "goalType": {
+            "type": "string",
+            "enum": [
+              "weekly",
+              "monthly"
+            ],
+            "title": "Goaltype"
+          },
+          "targetBooks": {
+            "type": "integer",
+            "title": "Targetbooks",
+            "ge": 1,
+            "le": 100
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Startdate"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Enddate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "goalType",
+          "targetBooks",
+          "startDate",
+          "endDate"
+        ],
+        "title": "CreateGoalRequest",
+        "description": "기간은 주간 7일, 월간 31일 이내(시작·끝 포함)."
+      },
       "CreateManualBookRequest": {
         "properties": {
           "title": {
@@ -3258,6 +5075,106 @@
         ],
         "title": "CreateManualBookRequest",
         "description": "직접 입력 도서 등록 본문. 검색에 없는 책(ISBN 없는 책)을 회원이 직접 만든다.\n\n만든 회원만 볼 수 있고 탈퇴하면 함께 지워진다(docs/08-shared-db.md 2장). 쪽수·표지는 받지\n않는다(보내도 무시한다). 같은 제목·저자로 다시 등록해도 막지 않고 새 도서가 생긴다(#56 결정)."
+      },
+      "CreateReadBookRequest": {
+        "properties": {
+          "isbn13": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{13}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isbn13"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "ge": 1,
+                "le": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "difficultyRating": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "쉬움",
+                  "적당",
+                  "어려움"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difficultyrating"
+          },
+          "readingTimeMinutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "ge": 0,
+                "le": 1440
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readingtimeminutes"
+          },
+          "observation": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "propertyNames": {
+                  "enum": [
+                    "interest",
+                    "interaction",
+                    "decoding",
+                    "phonics",
+                    "fluency",
+                    "independence",
+                    "critical",
+                    "vocabulary",
+                    "advanced",
+                    "preference"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observation"
+          },
+          "challenge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Challenge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "CreateReadBookRequest",
+        "description": "`isbn13`(책 기록)과 `challenge`(오늘의 챌린지) 중 하나만 보낸다.\n\n평점·난이도·읽은 시간·관찰 기록은 책 기록에만 쓴다. 읽은 시각은 서버가 정한다(지금)."
       },
       "CreateRecordRequest": {
         "properties": {
@@ -3359,6 +5276,29 @@
         "title": "CreateRecordRequest",
         "description": "POST 본문. 책은 `isbn13`(검색해서 고른 책) 또는 `bookId`(직접 입력한 책) 중 하나로 지정한다.\n\n둘 다 보내거나 둘 다 빠지면 400이다(#56 결정). `bookId`는 직접 입력 도서 등록 응답의 id이고,\n다른 회원이 만든 직접 입력 도서나 없는 id는 400이다."
       },
+      "CreateReviewRequest": {
+        "properties": {
+          "rating": {
+            "type": "integer",
+            "title": "Rating",
+            "ge": 1,
+            "le": 5
+          },
+          "reviewText": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reviewtext"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rating",
+          "reviewText"
+        ],
+        "title": "CreateReviewRequest",
+        "description": "평점과 본문 모두 필요하다(옛 앱과 같다)."
+      },
       "DeleteMeRequest": {
         "properties": {
           "app": {
@@ -3428,48 +5368,6 @@
         ],
         "title": "ErrorResponse"
       },
-      "GoalItem": {
-        "properties": {
-          "year": {
-            "type": "integer",
-            "title": "Year",
-            "description": "목표 연도(1900~2100)"
-          },
-          "targetCount": {
-            "type": "integer",
-            "title": "Targetcount"
-          },
-          "readCount": {
-            "type": "integer",
-            "title": "Readcount",
-            "description": "그 해에 읽은 기록 건수(읽은 날짜 기준, `GET /api/v1/reading-records/stats`의 `totalCount`와 같은 기준). 진행률은 앱이 `readCount / targetCount`로 계산한다(목표를 넘으면 1을 넘는다)"
-          }
-        },
-        "type": "object",
-        "required": [
-          "year",
-          "targetCount",
-          "readCount"
-        ],
-        "title": "GoalItem"
-      },
-      "GoalListResponse": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/GoalItem"
-            },
-            "type": "array",
-            "title": "Items",
-            "description": "연도 내림차순. 목표가 없으면 빈 목록"
-          }
-        },
-        "type": "object",
-        "required": [
-          "items"
-        ],
-        "title": "GoalListResponse"
-      },
       "InvalidInputError": {
         "properties": {
           "error": {
@@ -3493,6 +5391,74 @@
           "error"
         ],
         "title": "InvalidInputError"
+      },
+      "KidsBook": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "isbn13": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isbn13"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
+          "coverUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverurl"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "isbn13",
+          "title",
+          "author",
+          "coverUrl",
+          "category"
+        ],
+        "title": "KidsBook",
+        "description": "응답의 책 정보. ISBN 도서의 제목·저자·표지는 예스24에서 채우고, 못 채우면 null이다.\n\n`isbn13`이 null이면 직접 입력 도서(이관된 옛 기록)이고 제목·저자는 저장된 값이다.\n`category`는 표준 카테고리 코드(GET /api/v1/categories)다."
       },
       "LibrarianReply": {
         "properties": {
@@ -3804,6 +5770,24 @@
         "title": "RateLimitedError",
         "description": "429. `reason`이 있으면 웹이 안내 문구를 고른다.\n\n- minute: 1분 한도. 잠시 후 다시\n- daily: 사용자(IP·세션) 하루 한도. 내일 다시\n- global: 서비스 전체 하루 한도(비상 차단). 내일 다시"
       },
+      "RatingCount": {
+        "properties": {
+          "rating": {
+            "type": "integer",
+            "title": "Rating"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rating",
+          "count"
+        ],
+        "title": "RatingCount"
+      },
       "RatingStat": {
         "properties": {
           "rating": {
@@ -3822,6 +5806,179 @@
           "count"
         ],
         "title": "RatingStat"
+      },
+      "ReadBookItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "readDate": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Readdate"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "difficultyRating": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difficultyrating"
+          },
+          "readingTimeMinutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readingtimeminutes"
+          },
+          "observation": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Observation"
+          },
+          "isChallenge": {
+            "type": "boolean",
+            "title": "Ischallenge"
+          },
+          "challengeTitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Challengetitle"
+          },
+          "challengeReview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Challengereview"
+          },
+          "book": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KidsBook"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "readDate",
+          "rating",
+          "difficultyRating",
+          "readingTimeMinutes",
+          "observation",
+          "isChallenge",
+          "challengeTitle",
+          "challengeReview",
+          "book"
+        ],
+        "title": "ReadBookItem"
+      },
+      "ReadBookListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReadBookItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "title": "ReadBookListResponse"
+      },
+      "ReadBookSummary": {
+        "properties": {
+          "totalCount": {
+            "type": "integer",
+            "title": "Totalcount"
+          },
+          "thisMonthCount": {
+            "type": "integer",
+            "title": "Thismonthcount"
+          },
+          "lastMonthCount": {
+            "type": "integer",
+            "title": "Lastmonthcount"
+          },
+          "categoryCounts": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryCount"
+            },
+            "type": "array",
+            "title": "Categorycounts"
+          },
+          "readDates": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Readdates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "totalCount",
+          "thisMonthCount",
+          "lastMonthCount",
+          "categoryCounts",
+          "readDates"
+        ],
+        "title": "ReadBookSummary",
+        "description": "홈 연속 독서일·배지, 솔루션 화면 통계, 서재 권수용 요약. DB만 읽는다(예스24 호출 없음)."
       },
       "RecommendItem": {
         "properties": {
@@ -4281,6 +6438,167 @@
         ],
         "title": "RecordListResponse"
       },
+      "ReviewItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "reviewText": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewtext"
+          },
+          "nickname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nickname"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "isMine": {
+            "type": "boolean",
+            "title": "Ismine"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "rating",
+          "reviewText",
+          "nickname",
+          "createdAt",
+          "isMine"
+        ],
+        "title": "ReviewItem"
+      },
+      "ReviewListResponse": {
+        "properties": {
+          "averageRating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Averagerating"
+          },
+          "totalCount": {
+            "type": "integer",
+            "title": "Totalcount"
+          },
+          "ratingCounts": {
+            "items": {
+              "$ref": "#/components/schemas/RatingCount"
+            },
+            "type": "array",
+            "title": "Ratingcounts"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "averageRating",
+          "totalCount",
+          "ratingCounts",
+          "items",
+          "nextCursor"
+        ],
+        "title": "ReviewListResponse",
+        "description": "`averageRating`·`totalCount`·`ratingCounts`는 이 책의 서평 전체 기준이다(페이지와 무관)."
+      },
+      "ScrapItem": {
+        "properties": {
+          "book": {
+            "$ref": "#/components/schemas/KidsBook"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "book",
+          "createdAt"
+        ],
+        "title": "ScrapItem"
+      },
+      "ScrapListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ScrapItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "title": "ScrapListResponse"
+      },
       "SendMessageRequest": {
         "properties": {
           "message": {
@@ -4420,11 +6738,142 @@
               }
             ],
             "title": "Nickname"
+          },
+          "birthdate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birthdate"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "남아",
+                  "여아"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gender"
+          },
+          "preferredTopics": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 20,
+                  "minLength": 1
+                },
+                "type": "array",
+                "maxItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferredtopics"
+          },
+          "ageGroup": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "영아",
+                  "유아",
+                  "초등저학년",
+                  "초등고학년"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agegroup"
           }
         },
         "type": "object",
         "title": "UpdateChildRequest",
-        "description": "보낸 필드만 고친다. 하나 이상 보내야 한다."
+        "description": "보낸 필드만 고친다. 하나 이상 보내야 한다.\n\n이름·별명은 null로 지울 수 없다. 생년월일·성별·관심 주제·연령 구분은 null로 지운다.\n연령 구분을 null로 지우거나, `ageGroup` 없이 생년월일만 고치면 생년월일로 계산한 값이 나간다.\n생년월일·성별·관심 주제·연령 구분은 Cloud SQL 전환(`KIDS_CLOUDSQL_ENABLED`) 뒤에만 고칠 수 있다."
+      },
+      "UpdateGoalRequest": {
+        "properties": {
+          "goalType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "weekly",
+                  "monthly"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goaltype"
+          },
+          "targetBooks": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "ge": 1,
+                "le": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Targetbooks"
+          },
+          "startDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startdate"
+          },
+          "endDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enddate"
+          },
+          "isActive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isactive"
+          }
+        },
+        "type": "object",
+        "title": "UpdateGoalRequest",
+        "description": "보낸 필드만 고친다(null 불가, 하나 이상). 기간은 고친 뒤 값으로 다시 검사한다."
       },
       "UpdateManualBookRequest": {
         "properties": {
@@ -4597,6 +7046,132 @@
         "type": "object",
         "title": "UpdateRecordRequest",
         "description": "PATCH 본문. 보낸 필드만 바꾼다.\n\n`review`는 null 또는 공백뿐인 문자열로, `categoryOverride`는 null로 지울 수 있다.\n`readDate`·`rating`은 지울 수 없다. 바꿀 내용이 하나도 없으면 400이다."
+      },
+      "app__modules__bookok__goals__schemas__GoalItem": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year",
+            "description": "목표 연도(1900~2100)"
+          },
+          "targetCount": {
+            "type": "integer",
+            "title": "Targetcount"
+          },
+          "readCount": {
+            "type": "integer",
+            "title": "Readcount",
+            "description": "그 해에 읽은 기록 건수(읽은 날짜 기준, `GET /api/v1/reading-records/stats`의 `totalCount`와 같은 기준). 진행률은 앱이 `readCount / targetCount`로 계산한다(목표를 넘으면 1을 넘는다)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "year",
+          "targetCount",
+          "readCount"
+        ],
+        "title": "GoalItem"
+      },
+      "app__modules__bookok__goals__schemas__GoalListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/app__modules__bookok__goals__schemas__GoalItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "연도 내림차순. 목표가 없으면 빈 목록"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "GoalListResponse"
+      },
+      "app__modules__kids__reading_goals__schemas__GoalItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "childId": {
+            "type": "integer",
+            "title": "Childid"
+          },
+          "goalType": {
+            "type": "string",
+            "enum": [
+              "weekly",
+              "monthly"
+            ],
+            "title": "Goaltype"
+          },
+          "targetBooks": {
+            "type": "integer",
+            "title": "Targetbooks"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Startdate"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Enddate"
+          },
+          "isActive": {
+            "type": "boolean",
+            "title": "Isactive"
+          },
+          "readCount": {
+            "type": "integer",
+            "title": "Readcount"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "childId",
+          "goalType",
+          "targetBooks",
+          "startDate",
+          "endDate",
+          "isActive",
+          "readCount",
+          "createdAt"
+        ],
+        "title": "GoalItem"
+      },
+      "app__modules__kids__reading_goals__schemas__GoalListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/app__modules__kids__reading_goals__schemas__GoalItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "GoalListResponse"
       }
     },
     "securitySchemes": {

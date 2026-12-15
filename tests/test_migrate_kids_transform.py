@@ -10,6 +10,7 @@ from jobs.migrate_kids.transform import (
     MigrationError,
     SourceBook,
     SourceUser,
+    age_group,
     dedupe_scraps,
     is_book_code,
     is_isbn13,
@@ -204,3 +205,18 @@ def test_13_digit_non_isbn_code_is_kept_as_number_only_book():
     )
     assert plan.isbn_books == {7: ("8801234567890", "CHILD_YA")}
     assert plan.manual_books == {}
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("영아", "영아"),
+        (" 초등고학년 ", "초등고학년"),
+        ("child", None),
+        ("", None),
+        (None, None),
+        (3, None),
+    ],
+)
+def test_child_type_becomes_age_group_only_for_app_values(source, expected):
+    assert age_group(source) == expected

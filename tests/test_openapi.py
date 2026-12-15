@@ -27,6 +27,13 @@ CANONICAL_V1_PATHS = frozenset(
         "/api/v1/librarian/messages",
         "/api/v1/kids/children",
         "/api/v1/kids/children/{child_id}",
+        "/api/v1/kids/children/{child_id}/read-books",
+        "/api/v1/kids/children/{child_id}/read-books/summary",
+        "/api/v1/kids/children/{child_id}/reading-goals",
+        "/api/v1/kids/reading-goals/{goal_id}",
+        "/api/v1/kids/scraps",
+        "/api/v1/kids/scraps/{isbn13}",
+        "/api/v1/kids/books/{isbn13}/reviews",
     }
 )
 
@@ -38,9 +45,9 @@ def test_openapi_json_is_up_to_date():
 
     paths = committed["paths"]
     assert all(p.startswith("/api/v1/") for p in paths)
-    assert len(paths) == len(CANONICAL_V1_PATHS) == 22
+    assert len(paths) == len(CANONICAL_V1_PATHS) == 29
     assert set(paths) == CANONICAL_V1_PATHS
-    assert sum(len(ops) for ops in paths.values()) == 31
+    assert sum(len(ops) for ops in paths.values()) == 45
 
     responses = paths["/api/v1/recommendations"]["post"]["responses"]
     assert "400" in responses

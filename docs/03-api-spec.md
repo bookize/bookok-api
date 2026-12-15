@@ -29,10 +29,12 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 | 2 | `GET /api/v1/me/consents`, `POST /api/v1/me/consents` | 약관 동의 이력·동의. `consentType`: `terms`·`privacy`·`age14`·`marketing`·`concern_ai`·`kids_terms`, `app`: `kids`·`adult`·`web`. 동의할 때마다 1행을 쌓는다. 재동의가 필요한지 알리는 값과 동의 철회는 약관 버전 관리를 정한 뒤 | 예 | 구현됨 #48 |
 | 2 | `DELETE /api/v1/me` | 탈퇴 요청(7일 유예, 재인증). 응답 `deletedAt`·`purgeAfter`. Apple로 로그인한 적 있는 회원은 본문에 `app`과 `appleAuthorizationCode`(탈퇴 직전 다시 받은 code)를 보내고, 없거나 잘못되면 400 `invalid_input`. Apple 해지가 실패하면 503이고 탈퇴하지 않는다 | 예 | 구현됨 #48 |
 | 2 | `POST /api/v1/me/restore` | 유예 중 복구(탈퇴하지 않은 회원에게는 아무 일도 하지 않음). 유예 중에도 부를 수 있는 유일한 API | 예 | 구현됨 #48 |
-| 2 | `GET /api/v1/kids/children`, `PATCH /api/v1/kids/children/{child_id}` | 자녀 목록·수정(`name`·`nickname`, 앞뒤 공백 제거 후 1~30자, 하나 이상). 남의 자녀는 404 `not_found`. 전환기에는 Supabase를 읽고 쓰며 `KIDS_SUPABASE_ENABLED`가 꺼져 있으면 503. App Check 헤더 `X-Firebase-AppCheck`(모드 `APP_CHECK_MODE_KIDS`, 기본 `off`) | 예 | 구현됨 #48 (기본 꺼짐) |
-| 2 | `POST /api/v1/kids/children`, `DELETE /api/v1/kids/children/{child_id}` | 자녀 추가(법정대리인 동의)·삭제 | 예 | 예정 #50 |
-| 2 | `/api/v1/kids/read-books`, `/api/v1/kids/reading-goals` | 키즈 독서 기록·목표 | 예 | 예정 #50 |
-| 2 | `/api/v1/kids/scraps`, `/api/v1/kids/reviews` | 찜·서평(`book_scraps` 위치는 `08-shared-db.md` 쟁점 A-3) | 예 | 예정 #50 |
+| 2 | `GET /api/v1/kids/children`, `PATCH /api/v1/kids/children/{child_id}` | 자녀 목록·수정(`name`·`nickname`, 앞뒤 공백 제거 후 1~30자, 하나 이상). 남의 자녀는 404 `not_found`. `KIDS_CLOUDSQL_ENABLED`가 켜져 있으면 Cloud SQL, 꺼져 있으면 전환기 Supabase를 읽고 쓴다(`KIDS_SUPABASE_ENABLED`도 꺼져 있으면 503, Supabase로는 이름·별명만 고친다). App Check 헤더 `X-Firebase-AppCheck`(모드 `APP_CHECK_MODE_KIDS`, 기본 `off`) | 예 | 구현됨 #48 (기본 꺼짐) |
+| 2 | `POST /api/v1/kids/children`, `DELETE /api/v1/kids/children/{child_id}` | 자녀 추가·삭제. 추가 요청은 `name`(필수, 1~30자), `birthdate`, `gender`(`남아`·`여아`·null), `preferredTopics`(최대 3개, 각 1~20자), `ageGroup`(`영아`·`유아`·`초등저학년`·`초등고학년`, 없으면 생년월일로 정함), `guardianConsentVersion`(필수, 법정대리인 동의 기록 1행). 부모당 10명까지(넘으면 409 `child_limit_reached`). 삭제하면 그 자녀의 기록·목표·진단·동의 기록이 함께 지워진다(204). 자녀 응답에 `ageGroup`이 더해졌다(저장값, 없으면 생년월일로 계산: 연도 차이 0~4 영아, 5~7 유아, 8~10 초등저학년, 11~13 초등고학년). `PATCH`도 `birthdate`·`gender`·`preferredTopics`·`ageGroup`을 받는다(null로 지움, 이름·별명은 null 불가) | 예 | 구현됨 #50 (기본 꺼짐) |
+| 2 | `GET·POST /api/v1/kids/children/{child_id}/read-books`, `GET .../read-books/summary` | 자녀 독서 기록. 등록은 책 기록(`isbn13`, `rating` 1~5, `difficultyRating` `쉬움`·`적당`·`어려움`, `readingTimeMinutes` 0~1440, `observation`: 관찰 문항 10개 키의 답 0~500자)이나 오늘의 독서 챌린지(`challenge: {title 1~300자, review 0~500자}`, 자녀마다 한국 날짜로 하루 한 번, 넘으면 409 `challenge_already_done`) 중 하나. 읽은 시각은 서버가 정한다. 같은 자녀·같은 책은 409 `duplicate_record`, 예스24에 없는 ISBN은 404 `book_not_found`. 목록은 읽은 시각 최신순 커서(`limit` 기본 30·최대 50, `isbn13`으로 그 책만), 항목의 `book`(챌린지는 null)은 예스24에서 채운다. 요약은 `totalCount`·`thisMonthCount`·`lastMonthCount`·`categoryCounts`·`readDates`(최근 90일 한국 날짜). 등록은 회원당 분당 30회. 수정·삭제는 앱 화면이 없어 두지 않는다 | 예 | 구현됨 #50 (기본 꺼짐) |
+| 2 | `GET·POST /api/v1/kids/children/{child_id}/reading-goals`, `PATCH·DELETE /api/v1/kids/reading-goals/{goal_id}` | 자녀 독서 목표. `goalType`(`weekly` 7일·`monthly` 31일 이내, 시작·끝 포함), `targetBooks` 1~100, `startDate`·`endDate`, `isActive`. 항목의 `readCount`는 그 기간(한국 날짜)에 그 자녀가 기록한 수(챌린지 포함). 목록 `?active=true\|false`. 기간이 맞지 않으면 400(`field`: `endDate`) | 예 | 구현됨 #50 (기본 꺼짐) |
+| 2 | `GET /api/v1/kids/scraps`, `PUT·DELETE /api/v1/kids/scraps/{isbn13}` | 찜(회원 단위, `public.book_scraps`). 목록은 찜한 시각 최신순 커서(`isbn13`으로 찜했는지 확인), 책 정보는 예스24. `PUT`·`DELETE`는 이미 그 상태여도 204. 찜하기는 회원당 분당 30회 | 예 | 구현됨 #50 (기본 꺼짐) |
+| 2 | `GET·POST /api/v1/kids/books/{isbn13}/reviews` | 서평. 책별로 모든 회원에게 공개(작성자는 닉네임만, `isMine`). 목록은 최신순 커서(`limit` 기본 20·최대 50)와 책 전체 기준 `averageRating`·`totalCount`·`ratingCounts`. 쓰기는 `rating` 1~5와 `reviewText` 1~1000자 모두 필수, 회원당 같은 책에 한 편(409 `already_reviewed`), 회원당 분당 30회. 수정·삭제는 앱 화면이 없어 두지 않는다 | 예 | 구현됨 #50 (기본 꺼짐) |
 | 2 | `/api/v1/kids/literacy/*` | 문해력 진단(지문·문항·채점·어휘 퀴즈) | 예 | 예정 #50 |
 | 2 | `/api/v1/kids/posts`, `/api/v1/kids/comments`, `/api/v1/kids/reports` | 키즈 커뮤니티 | 예 | 예정 #50 |
 | 2 | `/api/v1/kids/chat`, `/api/v1/kids/reading-plan` | 키즈 AI 채팅·독서 플랜 | 예 | 예정 #50 |
@@ -214,6 +216,7 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 | 401 | 탈퇴 요청의 로그인이 5분보다 오래됨, 다시 로그인 필요 | `{"error": "reauth_required"}` |
 | 403 | 전환기 Supabase 토큰으로 탈퇴 요청 | `{"error": "firebase_login_required"}` |
 | 403 | 키즈 경로를 허용되지 않은 앱이 호출, `enforce` 모드만 | `{"error": "app_not_allowed"}` |
+| 503 | 키즈 Cloud SQL API를 아직 켜지 않음(`KIDS_CLOUDSQL_ENABLED`) | `{"error": "upstream_unavailable"}` |
 
 - **필드 표기**: JSON 필드는 camelCase다. 백엔드 스키마는 공통 베이스 모델(`alias_generator=to_camel`, `populate_by_name=True`)을 상속하고, 응답은 항상 `response_model`로 돌려준다(dict를 직접 반환하면 snake\_case가 섞임). 값(`invalid_input`, `loan_order` 등)과 쿼리 파라미터(`region`)는 그대로 쓴다
 - 입력 검증은 서버에서도 하고, IP 기준 요청 제한을 둔다(IP·사용자 식별자는 저장하지 않음). 피드백·클릭은 IP 하나당 1분에 합쳐서 60회까지 받는다
