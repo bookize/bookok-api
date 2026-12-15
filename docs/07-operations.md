@@ -129,7 +129,8 @@ G forwarding-rules create bookok-api-https --global --load-balancing-scheme=EXTE
    ```
    ingress를 막지 않으면 `run.app`으로 위조한 `X-Forwarded-For`를 보내 호출 제한을 피할 수 있다. 되돌리기는 상황에 따라 나눈다. 이때 모든 호출자가 이미 로드밸런서를 거치므로 `TRUSTED_PROXY_HOPS=1`만 되돌리면 전체 사용자가 로드밸런서 주소 하나로 세어져 곧바로 429가 난다
    - 빠뜨린 `run.app` 호출자를 잠시 살릴 때: `--ingress all`만 적용하고 `TRUSTED_PROXY_HOPS=2`는 그대로 둔다. 그동안 `run.app` 요청은 `X-Forwarded-For` 값이 하나뿐이라 Cloud Run 앞단 주소 하나로 함께 세어지고, 위조한 `X-Forwarded-For`로 제한을 피할 수 있다. 그 호출자를 옮기는 동안만 짧게 열고 다시 `--ingress internal-and-cloud-load-balancing`으로 막는다
-   - `TRUSTED_PROXY_HOPS=1`로 되돌릴 때: 호출자 주소를 모두 `run.app`으로 되돌려 배포한 뒤에만 `--update-env-vars TRUSTED_PROXY_HOPS=1 --ingress all`을 적용한다
+   - `TRUSTED_PROXY_HOPS=1`로 되돌릴 때(웹·성인 앱을 `run.app`으로 되돌리는 경우): 순서는 ① `--ingress all`(HOPS=2 유지) ② 호출자 주소를 `run.app`으로 되돌려 배포 ③ `--update-env-vars TRUSTED_PROXY_HOPS=1`. ①을 먼저 해야 되돌린 호출자가 막히지 않는다. ①~③ 사이 `run.app` 요청은 위 경우처럼 앞단 주소 하나로 세어지고 위조 `X-Forwarded-For`로 제한을 피할 수 있으니 길게 끌지 않는다. ③ 뒤에는 `api.bookok.kr`로 오는 요청이 로드밸런서 주소 하나로 세어진다
+   - 키즈 앱이 `api.bookok.kr`로 출시된 뒤에는 설치된 앱을 되돌릴 수 없으므로 `TRUSTED_PROXY_HOPS=1`로 되돌리지 않는다(키즈 앱 사용자 전체가 IP 하나로 묶인다). 문제는 ingress만 잠시 여는 첫 번째 방법이나 로드밸런서를 고쳐서 푼다
 5. IP 판별을 확인한다. `/api/books/abc`(잘못된 ISBN이라 외부 API를 부르지 않고 400)는 IP당 1분에 60회까지라 61번째부터 429가 난다
    ```bash
    U=https://api.bookok.kr/api/books/abc
