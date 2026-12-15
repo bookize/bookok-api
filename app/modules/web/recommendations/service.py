@@ -40,6 +40,14 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
         queries = candidates.fallback_queries(req.concern)
         degraded.append("search_queries")
     found, partial = await candidates.fetch_candidates(queries)
+    if not found and (broader := candidates.broader_queries(queries, req.concern)):
+        # 검색은 낱말이 모두 들어간 책만 찾아 두 낱말 검색어는 0권이 되기 쉽다.
+        # 한 번만 넓혀 다시 찾는다.
+        try:
+            found, retry_partial = await candidates.fetch_candidates(broader)
+        except UpstreamUnavailable:  # 첫 검색은 됐으니 503 대신 0권으로 돌려준다
+            found, retry_partial = [], True
+        partial = partial or retry_partial
     if partial:
         degraded.append("yes24")  # 일부 검색어만 실패, 남은 검색 결과로 추천
 

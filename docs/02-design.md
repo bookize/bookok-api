@@ -57,6 +57,7 @@ sequenceDiagram
     API->>DB: 요청·책 3행 저장
     API-->>FE: 3권·이유·requestId
     FE->>API: POST /api/recommendations/{id}/profile (성별·연령대·이메일)
+    Note over FE,API: 프로필 저장이 실패해도 결과를 보여 준다
     Note over FE,API: 동네를 입력했고 책의 소장 도서관을 펼칠 때
     FE->>API: GET /api/books/{isbn}/libraries
     API->>D4L: 6. libSrchByBook + bookExist × 5

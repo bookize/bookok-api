@@ -22,8 +22,6 @@ uv run uvicorn app.main:app --reload
 
 ## 현재 상태
 
-구현됨: 추천(후보 조회, 책 정보·분량 필터, 임베딩 순위, 추천 이유), 소장 도서관 조회, 피드백·클릭 기록, 90일 삭제 작업(`jobs/purge.py`).
-
-아직 없음: 조건 완화 제안(`relaxSuggestions`는 항상 빈 배열). 추천 담당은 `docs/05-roles.md`.
+구현됨: 고민만으로 추천(검색어 LLM, 예스24 검색 후보, LLM 재순위, 추천 이유), 결과 확인 전 프로필, 소장 도서관 조회, 피드백·클릭 기록, 90일 삭제 작업(`jobs/purge.py`), 이메일 일괄 삭제(`jobs/purge_emails.py`). 추천 담당은 `docs/05-roles.md`.
 
 진행 중: 로그인·회원·키즈 API 경계(#48). 단계별 엔드포인트는 [docs/03-api-spec.md](docs/03-api-spec.md).

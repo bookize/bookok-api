@@ -98,17 +98,56 @@ def test_search_queries_propagates_llm_failure(llm):
         asyncio.run(candidates.search_queries("고민"))
 
 
-def test_fallback_queries_longest_unique_words():
-    assert candidates.fallback_queries("요즘 집중력이 떨어져서 집중력이 필요해요 a") == [
-        "집중력이",
-        "떨어져서",
-        "필요해요",
-    ]
+@pytest.mark.parametrize(
+    ("concern", "expected"),
+    [
+        # 조사를 떼고, 서술어 꼴("중인데"·"나지"·"않아요")과 불용어("고민")는 뺀다
+        ("이직을 고민 중인데 용기가 나지 않아요", ["이직", "용기"]),
+        ("요즘 집중력이 떨어져서 집중력이 필요해요 a", ["집중력"]),
+        ("아이가 학교에서 친구 관계로 힘들어해요", ["아이", "학교", "친구"]),
+        # 끝 글자가 조사와 같은 명사는 빼거나 자르지 않는다
+        ("대학 진로 선택이 어려워요", ["대학", "진로", "선택"]),
+        ("완벽주의 때문에 힘들어요", ["완벽주의"]),
+        ("회의 결과가 걱정돼요", ["회의", "결과", "걱정"]),
+        ("고양이가 아파서 걱정돼요", ["고양이", "걱정"]),
+        ("짝사랑이 힘들어요", ["짝사랑"]),
+        ("가을이 되면 우울해요", ["가을", "우울"]),
+        ("전문가가 되고 싶어요", ["전문가"]),
+        # 'X하다'는 어미를 떼 명사로, 한 글자 명사+조사("잠을")는 뺀다
+        ("불안해서 잠을 못 자요", ["불안"]),
+        (
+            "첫 직장에서 상사와 동료 눈치를 너무 많이 봐서 거절하는 게 어렵고",
+            ["직장", "상사", "동료"],
+        ),
+    ],
+)
+def test_fallback_queries_content_words(concern, expected):
+    assert candidates.fallback_queries(concern) == expected
+
+
+def test_fallback_queries_strips_doeda_ending_like_hada():
+    # "걱정되면"은 "불안하면"처럼 어미만 떼고 명사를 남긴다. 단독 "되면"은 서술어 꼴로 빠진다.
+    # ("잠이"는 "아이"·"나이"와 구별할 수 없어 남는다)
+    assert candidates.fallback_queries("진로가 걱정되면 잠이 안 와요")[:2] == ["진로", "걱정"]
+    assert candidates.fallback_queries("불안하면 잠이 안 와요")[0] == "불안"
+
+
+def test_fallback_queries_keeps_raw_words_when_nothing_left():
+    assert candidates.fallback_queries("고민 너무 많아요") == ["많아요", "고민", "너무"]
 
 
 def test_fallback_queries_without_words_uses_text():
     assert candidates.fallback_queries("?!") == ["?!"]
     assert candidates.fallback_queries("   ") == []
+
+
+def test_broader_queries_splits_words_then_concern_words():
+    tried = ["커리어 전환", "불안 심리", "퇴사"]
+    concern = "이직을 고민 중인데 용기가 나지 않아요"
+    assert candidates.broader_queries(tried, concern) == ["커리어", "전환", "불안"]
+    # 이미 검색한 낱말은 다시 쓰지 않는다
+    assert candidates.broader_queries(["퇴사", "이직"], concern) == ["용기"]
+    assert candidates.broader_queries(["이직", "용기"], concern) == []
 
 
 # ---- 예스24 후보 ----
@@ -190,3 +229,9 @@ def test_fetch_candidates_no_queries_or_no_results(search):
     search({"a": []})
     assert asyncio.run(candidates.fetch_candidates([])) == ([], False)
     assert asyncio.run(candidates.fetch_candidates(["a"])) == ([], False)
+
+
+def test_fetch_candidates_untitled_books_dedupe_by_isbn_only(search):
+    search({"a": [item(1, title="", author=""), item(2, title="!!", author=""), item(1)]})
+    books, _ = asyncio.run(candidates.fetch_candidates(["a"]))
+    assert [b.isbn13 for b in books] == [item(1).isbn13, item(2).isbn13]

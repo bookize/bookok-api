@@ -85,7 +85,7 @@ def test_search_query_failure_falls_back_to_concern_words(fakes, monkeypatch):
     res = asyncio.run(recommend(RecommendRequest(concern="이직을 고민하는 중")))
     assert len(res.items) == 3
     assert res.concern_applied is True
-    assert fakes["queries"] == ["고민하는", "이직을"]
+    assert fakes["queries"] == ["이직"]
     assert fakes["meta"].degraded == ["search_queries"]
 
 
@@ -214,6 +214,44 @@ def test_no_search_results_skips_rank_and_explain(fakes, monkeypatch):
     assert fakes["meta"].selection is None
     assert fakes["meta"].degraded == []
     assert fakes["meta"].llm_model is None
+
+
+def test_zero_results_retries_once_with_broader_queries(fakes, monkeypatch):
+    calls: list[list[str]] = []
+
+    async def first_empty(queries, k=30):
+        calls.append(list(queries))
+        return ([] if len(calls) == 1 else list(BOOKS)), False
+
+    async def two_word_queries(concern):
+        return ["커리어 전환", "불안 심리"]
+
+    monkeypatch.setattr(candidates, "search_queries", two_word_queries)
+    monkeypatch.setattr(candidates, "fetch_candidates", first_empty)
+    res = asyncio.run(recommend(REQ))
+    assert calls == [["커리어 전환", "불안 심리"], ["커리어", "전환", "불안"]]
+    assert len(res.items) == 3
+    assert fakes["meta"].degraded == []
+
+
+def test_broader_retry_outage_returns_empty_instead_of_503(fakes, monkeypatch):
+    calls = 0
+
+    async def empty_then_down(queries, k=30):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return [], False
+        raise UpstreamUnavailable("yes24")
+
+    async def two_word_queries(concern):
+        return ["커리어 전환"]
+
+    monkeypatch.setattr(candidates, "search_queries", two_word_queries)
+    monkeypatch.setattr(candidates, "fetch_candidates", empty_then_down)
+    res = asyncio.run(recommend(REQ))
+    assert res.items == []
+    assert fakes["meta"].degraded == ["yes24"]
 
 
 def test_template_reason_marks_llm_degraded(fakes, monkeypatch):

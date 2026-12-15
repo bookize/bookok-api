@@ -1,7 +1,8 @@
 """재귀적 추천 품질 개선을 위한 인메모리 라이브 평가 + LLM Judge 스크립트.
 
 특징:
-  - 실제 정보나루(1단계) → 예스24(2단계) → 쪽수 필터(3단계) 풀을 RAM에만 1회 로드한다.
+  - 실제 '고민 → 검색어(LLM) → 예스24 검색' 후보 풀을 RAM에만 1회 로드한다(프로덕션 1단계와 같다).
+    시나리오의 age_group·kdc·page_range는 예전 입력이라 라벨로만 남고 풀에 쓰지 않는다.
   - 독립 상위 모델(기본 gpt-4o)이 필터 통과 풀 전체에 고민 적합도(0/1/2)를 자동 채점한다.
   - 동일한 실데이터 풀·정답 기준으로 여러 전략을 반복 비교할 수 있다.
   - 예스24 원문(소개·목차·표지)과 임베딩 벡터, concern 원문은 파일이나 로그에 남기지 않는다.
@@ -33,8 +34,7 @@ import numpy as np  # noqa: E402
 
 from app.core.errors import UpstreamUnavailable  # noqa: E402
 from app.integrations.llm import client as llm_client  # noqa: E402
-from app.integrations.yes24 import client as yes24  # noqa: E402
-from app.modules.web.recommendations import books, candidates, explain, rank  # noqa: E402
+from app.modules.web.recommendations import candidates, explain, rank  # noqa: E402
 from app.modules.web.recommendations._text import (  # noqa: E402
     INTRO_MAX_CHARS,
     TOC_MAX_CHARS,
@@ -343,15 +343,12 @@ class ScenarioPool:
 
     scenario_id: str
     bucket: str
-    age_group: str
-    kdc: list[str]
-    page_range: str
     concern: str
-    raw_candidate_count: int
-    yes24_fetched_count: int
-    d4l_retries: int
-    filtered_books: list[Book]
-    d4l_title_by_isbn: dict[str, str]
+    search_queries: list[str]
+    search_retries: int
+    partial_search_failure: bool
+    filtered_books: list[Book]  # 검색 결과 순 후보(프로덕션 fetch_candidates 결과 그대로)
+    title_by_isbn: dict[str, str]
     grades: dict[str, int] = field(default_factory=dict)  # isbn13 -> 0 | 1 | 2
 
 
@@ -397,13 +394,22 @@ def _percentile(values: list[int], ratio: float) -> float:
     return float(ordered[idx])
 
 
-async def _fetch_candidates_with_retry(
-    age_group: str, kdc: list[str], *, max_attempts: int = 3
-) -> tuple[candidates.CandidateResult, int]:
+async def _search_pool_with_retry(
+    concern: str, *, max_attempts: int = 3
+) -> tuple[list[str], list[Book], bool, int]:
+    """프로덕션 1단계와 같은 흐름(검색어 LLM 실패 시 고민 낱말)으로 후보를 찾는다.
+
+    예스24 전체 장애면 잠시 쉬고 다시 시도한다. (검색어, 후보, 일부 검색 실패 여부, 재시도 수)
+    """
+    try:
+        queries = await candidates.search_queries(concern)
+    except UpstreamUnavailable:
+        queries = candidates.fallback_queries(concern)
     retries = 0
     for attempt in range(max_attempts):
         try:
-            return await candidates.fetch_candidates(age_group, kdc), retries
+            found, partial = await candidates.fetch_candidates(queries)
+            return queries, found, partial, retries
         except UpstreamUnavailable:
             if attempt + 1 >= max_attempts:
                 raise
@@ -412,36 +418,10 @@ async def _fetch_candidates_with_retry(
     raise AssertionError("unreachable")
 
 
-async def _fetch_books_cached(
-    cands: list[candidates.Candidate],
-    isbn_cache: dict[str, Book | None],
-) -> list[Book]:
-    """세션 메모리 캐시를 활용해 중복 ISBN 예스24 호출을 줄인다(디스크 저장 없음)."""
-    missing = [c for c in cands if c.isbn13 not in isbn_cache]
-    if missing:
-        async with yes24.new_client() as http:
-            tasks = [asyncio.ensure_future(books._fetch_one(http, c)) for c in missing]
-            fetched = await asyncio.gather(*tasks)
-        for cand, book in zip(missing, fetched, strict=True):
-            isbn_cache[cand.isbn13] = book
-
-    out: list[Book] = []
-    seen: set[str] = set()
-    for cand in cands:
-        if cand.isbn13 in seen:
-            continue
-        seen.add(cand.isbn13)
-        cached = isbn_cache.get(cand.isbn13)
-        if cached is not None:
-            out.append(cached.model_copy(update={"loan_count": cand.loan_count}))
-    return out
-
-
 async def load_live_pools(
     scenarios: list[dict[str, Any]],
 ) -> tuple[list[ScenarioPool], dict[str, Any]]:
     """시나리오별 실데이터 풀을 RAM에 1회 로드한다."""
-    isbn_cache: dict[str, Book | None] = {}
     pools: list[ScenarioPool] = []
     skipped: list[str] = []
     t_start = time.monotonic()
@@ -449,35 +429,28 @@ async def load_live_pools(
     for sc in scenarios:
         sc_id = sc["id"]
         try:
-            cand_res, retries = await _fetch_candidates_with_retry(sc["age_group"], list(sc["kdc"]))
-            fetched = await _fetch_books_cached(cand_res.candidates, isbn_cache)
+            queries, found, partial, retries = await _search_pool_with_retry(sc["concern"])
         except UpstreamUnavailable as exc:
             print(f"[warn] {sc_id} skipped: {exc.source} ({exc})", file=sys.stderr)
             skipped.append(sc_id)
             continue
 
-        filtered = books.filter_pages(fetched, sc["page_range"])
-        d4l_titles = {c.isbn13: c.title for c in cand_res.candidates}
         pools.append(
             ScenarioPool(
                 scenario_id=sc_id,
                 bucket=sc["bucket"],
-                age_group=sc["age_group"],
-                kdc=list(sc["kdc"]),
-                page_range=sc["page_range"],
                 concern=sc["concern"],
-                raw_candidate_count=len(cand_res.candidates),
-                yes24_fetched_count=len(fetched),
-                d4l_retries=retries,
-                filtered_books=filtered,
-                d4l_title_by_isbn=d4l_titles,
+                search_queries=queries,
+                search_retries=retries,
+                partial_search_failure=partial,
+                filtered_books=found,
+                title_by_isbn={b.isbn13: b.title for b in found},
             )
         )
 
     meta = {
         "loaded_scenarios": len(pools),
         "skipped_scenarios": skipped,
-        "unique_yes24_calls": len(isbn_cache),
         "load_seconds": round(time.monotonic() - t_start, 2),
     }
     return pools, meta
@@ -593,7 +566,7 @@ async def _rank_by_embedding(concern: str, pool_books: list[Book]) -> list[Pick]
         norm = float(np.linalg.norm(v))
         sim = float(np.clip(np.dot(q_unit, v / norm), -1.0, 1.0)) if norm > 0 else -1.0
         scored.append((sim, idx, book))
-    scored.sort(key=lambda item: (-item[0], -item[2].loan_count, item[1]))
+    scored.sort(key=lambda item: (-item[0], item[1]))  # 동점이면 검색 결과 순
     return [Pick(book=b, score=s) for s, _, b in scored]
 
 
@@ -658,10 +631,8 @@ async def run_prod_strategy(pool: ScenarioPool) -> StrategyRun:
     top_set = set(top_isbns)
     rest_isbns = [
         b.isbn13
-        for b in sorted(
-            (b for b in pool.filtered_books if b.isbn13 not in top_set),
-            key=lambda b: -b.loan_count,
-        )
+        for b in pool.filtered_books  # 검색 결과 순
+        if b.isbn13 not in top_set
     ]
 
     rank_in_tokens = _estimate_tokens(
@@ -776,7 +747,7 @@ async def run_llm_rerank_strategy(pool: ScenarioPool) -> StrategyRun:
                 score_by_idx[idx] = max(0, min(10, raw)) / 10.0
 
     scored = [(score_by_idx.get(idx, 0.0), idx, b) for idx, b in enumerate(pool.filtered_books)]
-    scored.sort(key=lambda item: (-item[0], -item[2].loan_count, item[1]))
+    scored.sort(key=lambda item: (-item[0], item[1]))  # 동점이면 검색 결과 순
     ranked_all = [Pick(book=b, score=s) for s, _, b in scored]
     t1 = time.monotonic()
 
@@ -847,7 +818,7 @@ async def run_llm_rerank_1call_strategy(pool: ScenarioPool) -> StrategyRun:
                 reason_by_idx[idx] = text
 
     scored = [(score_by_idx.get(idx, 0.0), idx, b) for idx, b in enumerate(pool.filtered_books)]
-    scored.sort(key=lambda item: (-item[0], -item[2].loan_count, item[1]))
+    scored.sort(key=lambda item: (-item[0], item[1]))  # 동점이면 검색 결과 순
     ranked_all = [Pick(book=b, score=s) for s, _, b in scored]
     top3_scored = scored[:3]
     top3 = [Pick(book=b, score=s) for s, _, b in top3_scored]
@@ -929,10 +900,8 @@ async def run_llm_rerank_v2_strategy(pool: ScenarioPool) -> StrategyRun:
     picked_order.sort(key=lambda pair: -pair[1])
     rest = [
         (idx, 0.0)
-        for idx in sorted(
-            (i for i in range(n_books) if i not in seen),
-            key=lambda i: (-pool.filtered_books[i].loan_count, i),
-        )
+        for idx in range(n_books)  # 검색 결과 순
+        if idx not in seen
     ]
     full_order = picked_order + rest
     ranked_all = [Pick(book=pool.filtered_books[idx], score=score) for idx, score in full_order]
@@ -1010,10 +979,7 @@ async def run_llm_rerank_v2_1call_strategy(pool: ScenarioPool) -> StrategyRun:
             picked_items.append((idx, _FIT_TO_SCORE[fit], reason_text))
 
     picked_items.sort(key=lambda triple: -triple[1])
-    rest_indices = sorted(
-        (i for i in range(n_books) if i not in seen),
-        key=lambda i: (-pool.filtered_books[i].loan_count, i),
-    )
+    rest_indices = [i for i in range(n_books) if i not in seen]  # 검색 결과 순
     full_items = picked_items + [(idx, 0.0, "") for idx in rest_indices]
     top3_items = full_items[:3]
     top3 = [Pick(book=pool.filtered_books[idx], score=score) for idx, score, _ in top3_items]
@@ -1140,10 +1106,8 @@ async def _run_rerank_v3_core(pool: ScenarioPool, *, use_explain_gate: bool) -> 
     picked_order.sort(key=lambda pair: -pair[1])
     rest = [
         (idx, 0.0)
-        for idx in sorted(
-            (i for i in range(n_books) if i not in seen),
-            key=lambda i: (-pool.filtered_books[i].loan_count, i),
-        )
+        for idx in range(n_books)  # 검색 결과 순
+        if idx not in seen
     ]
     full_order = picked_order + rest
     ranked_all = [Pick(book=pool.filtered_books[idx], score=score) for idx, score in full_order]
@@ -1272,7 +1236,7 @@ def summarize_strategy(pools: list[ScenarioPool], runs: list[StrategyRun]) -> di
             {
                 "rank": idx,
                 "isbn13": isbn,
-                "d4l_title": pool.d4l_title_by_isbn.get(isbn, ""),
+                "title": pool.title_by_isbn.get(isbn, ""),
             }
             for idx, isbn in enumerate(run.ranked_isbns, start=1)
             if pool.grades.get(isbn) == 2
@@ -1289,7 +1253,7 @@ def summarize_strategy(pools: list[ScenarioPool], runs: list[StrategyRun]) -> di
                     {
                         "rank": idx,
                         "isbn13": p.book.isbn13,
-                        "d4l_title": pool.d4l_title_by_isbn.get(p.book.isbn13, ""),
+                        "title": pool.title_by_isbn.get(p.book.isbn13, ""),
                         "score": round(p.score, 4) if p.score is not None else None,
                         "judge_grade": pool.grades.get(p.book.isbn13, 0),
                         "reason_type": r.type,
@@ -1348,7 +1312,7 @@ async def run_session(
                     f"[warn] strategy={name} scenario={pool.scenario_id} fallback: {exc}",
                     file=sys.stderr,
                 )
-                top3 = sorted(pool.filtered_books, key=lambda b: b.loan_count, reverse=True)[:3]
+                top3 = pool.filtered_books[:3]  # 프로덕션 대체와 같은 검색 결과 순
                 picks = [Pick(book=b, score=None) for b in top3]
                 reasons = [explain._template_reason(b.isbn13) for b in top3]
                 return StrategyRun(
@@ -1384,12 +1348,12 @@ async def run_session(
                 "id": p.scenario_id,
                 "bucket": p.bucket,
                 "grade_2": [
-                    {"isbn13": isbn, "d4l_title": p.d4l_title_by_isbn.get(isbn, "")}
+                    {"isbn13": isbn, "title": p.title_by_isbn.get(isbn, "")}
                     for isbn, g in p.grades.items()
                     if g == 2
                 ],
                 "grade_1": [
-                    {"isbn13": isbn, "d4l_title": p.d4l_title_by_isbn.get(isbn, "")}
+                    {"isbn13": isbn, "title": p.title_by_isbn.get(isbn, "")}
                     for isbn, g in p.grades.items()
                     if g == 1
                 ],
