@@ -15,6 +15,7 @@
   - 웹(Neon Postgres, `WEB_DATABASE_URL`): `uv run alembic -n alembic_web upgrade head`
 - 90일 삭제: `uv run python -m jobs.purge` (매일 1회, `WEB_DATABASE_URL` 우선·미설정 시 `DATABASE_URL`의 실제 DB에 적용되니 로컬 실행 주의)
 - 탈퇴 삭제: `uv run python -m jobs.delete_accounts` (매일 1회, 실제 회원·Firebase 계정을 지우니 로컬에서 실행하지 않는다)
+- 키즈 이관: `uv run python -m jobs.migrate_kids --source <복원한 키즈 백업 DB> [--apply]` (1회용, `DATABASE_URL`의 실제 DB에 쓰니 로컬 실행 주의. 기본은 되돌리는 시험 실행)
 
 ## 구조와 의존 규칙
 
