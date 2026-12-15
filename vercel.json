@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "fluid": true,
+  "regions": [
+    "icn1"
+  ],
+  "functions": {
+    "app/web_main.py": {
+      "maxDuration": 60
+    }
+  }
+}

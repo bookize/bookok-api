@@ -4,11 +4,28 @@ version: 0
 selectors:
   entities:
     features:
-      description: Vertical-slice feature modules under app/features/*.
+      description: Subfeature slices under app/modules/<module>/<subfeature>.
       kind: feature
+    module-shared:
+      description: Module-root shared files under app/modules/<module>/*.py.
+      kind: module-shared
+    module-nodes:
+      description: All subfeature and shared components belonging to app/modules/*.
+      kind: [feature, module-shared]
+    web-nodes:
+      description: Components inside the web module (app/modules/web/**).
+      in: module-nodes
+      data: {module: web}
     core-modules:
       description: Shared core modules under app/core/*.
       kind: core-module
+    unified-auth-or-models:
+      description: >-
+        Unified Cloud SQL auth, App Check, user, book, and category modules
+        (core.auth, core.app_check, core.users, core.books, core.categories)
+        and non-web integrations (apple, firebase, supabase).
+      kind: [core-module, integration]
+      where: "(item.kind == 'core-module' && item.data.name in ['auth', 'app_check', 'users', 'books', 'categories']) || (item.kind == 'integration' && item.data.name in ['apple', 'firebase', 'supabase'])"
     integrations:
       description: External API integration clients under app/integrations/*.
       kind: integration
@@ -18,25 +35,41 @@ selectors:
       kind: imports
 
 rules:
-  - id: no-cross-feature-imports
-    description: Features must never import another feature (CLAUDE.md allows only features -> integrations, core).
+  - id: no-cross-module-imports
+    description: Modules (common, web, bookok, kids) must never import across module boundaries.
+    enforcement: required
+    must:
+      select: {from: module-nodes, to: module-nodes, via: module-imports}
+      expression: from.data.module == to.data.module
+      message: >-
+        prose.code(from.id) + ' (module ' + prose.code(from.data.module) + ') imports ' + prose.code(to.id) + ' (module ' + prose.code(to.data.module) + ')'
+
+  - id: no-cross-subfeature-imports
+    description: Subfeatures must never import another subfeature directly (shared module code belongs in module-root files).
     enforcement: required
     never:
       select: {from: features, to: features, via: module-imports}
       reach: direct
 
-  - id: core-never-imports-features
-    description: Shared core modules must never depend upward on feature modules.
+  - id: core-never-imports-modules
+    description: Shared core modules must never depend upward on app/modules/*.
     enforcement: required
     never:
-      select: {from: core-modules, to: features, via: module-imports}
+      select: {from: core-modules, to: module-nodes, via: module-imports}
       reach: direct
 
-  - id: integrations-never-import-features
-    description: External API integration clients must stay feature-agnostic and never import features.
+  - id: integrations-never-import-modules
+    description: External API integration clients must stay module-agnostic and never import app/modules/*.
     enforcement: required
     never:
-      select: {from: integrations, to: features, via: module-imports}
+      select: {from: integrations, to: module-nodes, via: module-imports}
+      reach: direct
+
+  - id: web-never-imports-unified-auth-or-models
+    description: The web module must stay decoupled from unified auth/users/books models (uses Neon WebBase instead).
+    enforcement: required
+    never:
+      select: {from: web-nodes, to: unified-auth-or-models, via: module-imports}
       reach: direct
 
   - id: no-circular-module-imports

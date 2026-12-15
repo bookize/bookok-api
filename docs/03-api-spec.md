@@ -4,49 +4,52 @@
 
 ## 엔드포인트 (구현됨)
 
+정식 경로는 `/api/v1/*`이다. `bookok-web`·`bookok-kids`·`bookok` 클라이언트가 `/api/v1/*`로 옮겨 가는 전환 기간 동안 구버전 `/api/*` 별칭을 함께 열어 두며, 구버전 경로 응답에는 `Deprecation: true` 헤더가 붙고 `openapi.json`에서는 제외된다.
+
 | 메서드·경로 | 역할 |
 | --- | --- |
-| `POST /api/recommendations` | 추천 결과 |
-| `GET /api/books/{isbn}/libraries?region=` | 소장 도서관·대출 가능 여부 |
-| `POST /api/feedback` | 추천 피드백(책별 좋아요/이미 읽었어요/별로예요, 책당 1회) |
-| `POST /api/clicks` | 링크 클릭 기록(예스24 구매 링크) |
+| `POST /api/v1/recommendations` | 추천 결과 |
+| `GET /api/v1/books/{isbn}/libraries?region=` | 소장 도서관·대출 가능 여부 |
+| `POST /api/v1/recommendations/{request_id}/feedback` | 추천 피드백(책별 좋아요/이미 읽었어요/별로예요, 책당 1회) |
+| `POST /api/v1/recommendations/{request_id}/clicks` | 링크 클릭 기록(예스24 구매 링크) |
 
 ## 단계별 엔드포인트
 
-PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이터 이관 → 3단계 일반 앱 디벨롭**. 로그인은 `Authorization: Bearer <Firebase ID 토큰>`(전환기에는 Supabase 토큰도)이고, `/api/kids/*`는 App Check 헤더를 요구할 수 있다(`09-shared-backend.md` 4장).
+PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이터 이관 → 3단계 일반 앱 디벨롭**. 로그인은 `Authorization: Bearer <Firebase ID 토큰>`(전환기에는 Supabase 토큰도)이고, `/api/v1/kids/*`는 App Check 헤더를 요구할 수 있다(`09-shared-backend.md` 4장). 클라이언트 전환 기간 동안 기존 `/api/*` 별칭은 `Deprecation: true` 헤더와 함께 임시 유지된다.
 
 | 단계 | 메서드·경로 | 역할 | 로그인 | 상태 |
 | --- | --- | --- | --- | --- |
-| 1 | `POST /api/recommendations` | 추천 | 아니요 | 구현됨 |
-| 1 | `GET /api/books/{isbn}/libraries` | 소장 도서관 | 아니요 | 구현됨 |
-| 1 | `POST /api/feedback`, `POST /api/clicks` | 피드백·클릭 | 아니요 | 구현됨 |
-| 2 | `GET /api/me` | 내 정보(회원 id, 닉네임, 로그인 제공자, 가입 시각). 처음 호출하면 회원을 만든다 | 예 | 구현됨 #48 |
-| 2 | `PATCH /api/me` | 닉네임 수정(1~20자, 앞뒤 공백 제거). 관심 도서관은 키즈 앱의 형식을 확인한 뒤(#50) | 예 | 구현됨 #48 |
-| 2 | `GET /api/me/consents`, `POST /api/me/consents` | 약관 동의 이력·동의. `consentType`: `terms`·`privacy`·`age14`·`marketing`·`concern_ai`·`kids_terms`, `app`: `kids`·`adult`·`web`. 동의할 때마다 1행을 쌓는다. 재동의가 필요한지 알리는 값과 동의 철회는 약관 버전 관리를 정한 뒤 | 예 | 구현됨 #48 |
-| 2 | `DELETE /api/me` | 탈퇴 요청(7일 유예, 재인증). 응답 `deletedAt`·`purgeAfter`. Apple로 로그인한 적 있는 회원은 본문에 `app`과 `appleAuthorizationCode`(탈퇴 직전 다시 받은 code)를 보내고, 없거나 잘못되면 400 `invalid_input`. Apple 해지가 실패하면 503이고 탈퇴하지 않는다 | 예 | 구현됨 #48 |
-| 2 | `POST /api/me/restore` | 유예 중 복구(탈퇴하지 않은 회원에게는 아무 일도 하지 않음). 유예 중에도 부를 수 있는 유일한 API | 예 | 구현됨 #48 |
-| 2 | `GET /api/kids/children`, `PATCH /api/kids/children/{childId}` | 자녀 목록·수정(`name`·`nickname`, 앞뒤 공백 제거 후 1~30자, 하나 이상). 남의 자녀는 404 `not_found`. 전환기에는 Supabase를 읽고 쓰며 `KIDS_SUPABASE_ENABLED`가 꺼져 있으면 503. App Check 헤더 `X-Firebase-AppCheck`(모드 `APP_CHECK_MODE_KIDS`, 기본 `off`) | 예 | 구현됨 #48 (기본 꺼짐) |
-| 2 | `POST /api/kids/children`, `DELETE /api/kids/children/{childId}` | 자녀 추가(법정대리인 동의)·삭제 | 예 | 예정 #50 |
-| 2 | `/api/kids/read-books`, `/api/kids/reading-goals` | 키즈 독서 기록·목표 | 예 | 예정 #50 |
-| 2 | `/api/kids/scraps`, `/api/kids/reviews` | 찜·서평(`book_scraps` 위치는 `08-shared-db.md` 쟁점 A-3) | 예 | 예정 #50 |
-| 2 | `/api/kids/literacy/*` | 문해력 진단(지문·문항·채점·어휘 퀴즈) | 예 | 예정 #50 |
-| 2 | `/api/kids/posts`, `/api/kids/comments`, `/api/kids/reports` | 키즈 커뮤니티 | 예 | 예정 #50 |
-| 2 | `/api/kids/chat`, `/api/kids/reading-plan` | 키즈 AI 채팅·독서 플랜 | 예 | 예정 #50 |
-| 3 | `GET /api/categories` | 표준 카테고리 15개 | 아니요 | 구현됨 #56 |
-| 3 | `/api/books/search`, `GET /api/books/{isbn}`, `/api/books/bestsellers` | 도서 검색·상세·베스트셀러(예스24 프록시, 키즈 앱도 사용) | 아니요 | 구현됨 #56 |
-| 3 | `GET·POST /api/reading-records`, `GET·PATCH·DELETE /api/reading-records/{id}` | 성인 독서 기록. 책은 `isbn13`(검색해서 고른 책) 또는 `bookId`(직접 입력 도서) 중 하나. 목록은 읽은 날짜 최신순 커서 방식(`limit` 기본 30·최대 50). ISBN 도서의 제목·표지는 응답을 만들 때 예스24에서 채우고, 조회에 실패한 책은 `book.title` 등이 `null`(기록은 그대로). 같은 책·같은 날은 409 `duplicate_record`, 예스24에 없는 ISBN은 404 `book_not_found`, 남의 기록은 404 `not_found`. 등록은 회원당 분당 30회 | 예 | 구현됨 #56 |
-| 3 | `POST /api/manual-books` | 직접 입력 도서 등록(제목 필수 1~300자, 저자·카테고리 선택, 쪽수·표지는 받지 않음). 응답의 `id`를 기록 등록의 `bookId`로 쓴다. 만든 회원만 볼 수 있고 탈퇴하면 함께 지워진다. 회원당 분당 30회 | 예 | 구현됨 #56 |
-| 3 | `GET /api/manual-books`, `PATCH·DELETE /api/manual-books/{bookId}` | 내 직접 입력 도서 관리. `GET`은 내가 만든 도서만 최신순 최대 100권(페이지 없음, 응답 `items`는 등록 응답과 같은 모양)이고, 같은 제목·저자도 막지 않으므로 각각 별도 항목이다. `PATCH`는 `title`·`authors`·`category` 중 보낸 것만 바꾼다(제목·카테고리는 null 불가, 저자는 null·빈 목록으로 지운다, 바꿀 내용이 없으면 400). 이미 기록에 쓰인 도서도 고칠 수 있고 기록 목록의 책 정보와 직접 지정이 없는 기록의 통계 카테고리에 바로 반영된다. `DELETE`는 기록이나 찜이 쓰고 있으면 409 `book_in_use`(그 기록부터 지운다, 기록과 함께 지우지 않는다). 남의 도서·ISBN 도서·없는 id는 모두 404 `not_found`(쓰는 중인지도 알리지 않는다). DB 권한은 마이그레이션 `0008`이 `api_core`에 더한다(수정은 제목·저자·카테고리 컬럼만, 정책은 내가 만든 직접 입력 도서만) | 예 | 구현됨 #72 |
-| 3 | `GET /api/reading-goals`, `PUT·DELETE /api/reading-goals/{year}` | 성인 연간 독서 목표(한 해에 하나, 연도 1900~2100). `GET`은 내 목표를 연도 내림차순 `items`로 주고 `?year=`로 한 해만 볼 수 있다. `PUT`은 `{"targetCount": 1~1000 정수}`로 그 해 목표를 정한다(없으면 만들고 있으면 덮어쓴다, 지난 연도도 가능). 각 항목은 `year`·`targetCount`·`readCount`이고 `readCount`는 그 해 읽은 기록 건수(`GET /api/stats`의 `totalCount`와 같은 기준)다. 진행률은 앱이 `readCount / targetCount`로 계산한다(목표를 넘으면 1을 넘는다). 범위를 벗어나면 400 `invalid_input`(`field`: `year`·`targetCount`), 없는 해를 지우면 404 `not_found`. 키즈 목표(`/api/kids/reading-goals`)와 별개. DB만 쓰고 외부 호출이 없어 호출 제한은 두지 않는다 | 예 | 구현됨 #73 |
-| 3 | `GET /api/stats` | 내 독서 통계. 쿼리 `period`(`all` 기본·`year`·`month`), `year`, `month`. 읽은 책 수, 평균 평점, 기간별 막대(전체=연도, 연=월, 월=일), 카테고리별(기록의 직접 지정 우선)·평점별 분포, 기록이 있는 연도 목록. `period`의 값 없는 `year`·`month`는 생략. 잘못된 기간은 400 `invalid_input`(`field`: `period`·`year`·`month`). 옛 앱의 읽은 쪽수(`totalPages`)는 쪽수를 저장하지 않는 설계라 뺐다. DB만 읽고 예스24를 부르지 않는다 | 예 | 구현됨 #56 |
-| 3 | `/api/librarian/*` | AI 사서 채팅(사용자당 하루 30회)과 독서 기록을 반영한 개인화 추천 | 예 | 예정 #70 |
+| 1 | `POST /api/v1/recommendations` | 추천 | 아니요 | 구현됨 |
+| 1 | `GET /api/v1/books/{isbn}/libraries` | 소장 도서관 | 아니요 | 구현됨 |
+| 1 | `POST /api/v1/recommendations/{request_id}/feedback`, `POST /api/v1/recommendations/{request_id}/clicks` | 피드백·클릭 | 아니요 | 구현됨 |
+| 2 | `GET /api/v1/me` | 내 정보(회원 id, 닉네임, 로그인 제공자, 가입 시각). 처음 호출하면 회원을 만든다 | 예 | 구현됨 #48 |
+| 2 | `PATCH /api/v1/me` | 닉네임 수정(1~20자, 앞뒤 공백 제거). 관심 도서관은 키즈 앱의 형식을 확인한 뒤(#50) | 예 | 구현됨 #48 |
+| 2 | `GET /api/v1/me/consents`, `POST /api/v1/me/consents` | 약관 동의 이력·동의. `consentType`: `terms`·`privacy`·`age14`·`marketing`·`concern_ai`·`kids_terms`, `app`: `kids`·`adult`·`web`. 동의할 때마다 1행을 쌓는다. 재동의가 필요한지 알리는 값과 동의 철회는 약관 버전 관리를 정한 뒤 | 예 | 구현됨 #48 |
+| 2 | `DELETE /api/v1/me` | 탈퇴 요청(7일 유예, 재인증). 응답 `deletedAt`·`purgeAfter`. Apple로 로그인한 적 있는 회원은 본문에 `app`과 `appleAuthorizationCode`(탈퇴 직전 다시 받은 code)를 보내고, 없거나 잘못되면 400 `invalid_input`. Apple 해지가 실패하면 503이고 탈퇴하지 않는다 | 예 | 구현됨 #48 |
+| 2 | `POST /api/v1/me/restore` | 유예 중 복구(탈퇴하지 않은 회원에게는 아무 일도 하지 않음). 유예 중에도 부를 수 있는 유일한 API | 예 | 구현됨 #48 |
+| 2 | `GET /api/v1/kids/children`, `PATCH /api/v1/kids/children/{child_id}` | 자녀 목록·수정(`name`·`nickname`, 앞뒤 공백 제거 후 1~30자, 하나 이상). 남의 자녀는 404 `not_found`. 전환기에는 Supabase를 읽고 쓰며 `KIDS_SUPABASE_ENABLED`가 꺼져 있으면 503. App Check 헤더 `X-Firebase-AppCheck`(모드 `APP_CHECK_MODE_KIDS`, 기본 `off`) | 예 | 구현됨 #48 (기본 꺼짐) |
+| 2 | `POST /api/v1/kids/children`, `DELETE /api/v1/kids/children/{child_id}` | 자녀 추가(법정대리인 동의)·삭제 | 예 | 예정 #50 |
+| 2 | `/api/v1/kids/read-books`, `/api/v1/kids/reading-goals` | 키즈 독서 기록·목표 | 예 | 예정 #50 |
+| 2 | `/api/v1/kids/scraps`, `/api/v1/kids/reviews` | 찜·서평(`book_scraps` 위치는 `08-shared-db.md` 쟁점 A-3) | 예 | 예정 #50 |
+| 2 | `/api/v1/kids/literacy/*` | 문해력 진단(지문·문항·채점·어휘 퀴즈) | 예 | 예정 #50 |
+| 2 | `/api/v1/kids/posts`, `/api/v1/kids/comments`, `/api/v1/kids/reports` | 키즈 커뮤니티 | 예 | 예정 #50 |
+| 2 | `/api/v1/kids/chat`, `/api/v1/kids/reading-plan` | 키즈 AI 채팅·독서 플랜 | 예 | 예정 #50 |
+| 3 | `GET /api/v1/categories` | 표준 카테고리 15개 | 아니요 | 구현됨 #56 |
+| 3 | `GET /api/v1/books`, `GET /api/v1/books/{isbn}`, `GET /api/v1/books/rankings` | 도서 검색(`?q=&page=`, 구 `/api/books/search`)·상세·베스트셀러/신간(`?kind=bestseller\|new`, 구 `/api/books/home`) (예스24 프록시, 키즈 앱도 사용) | 아니요 | 구현됨 #56 |
+| 3 | `GET·POST /api/v1/reading-records`, `GET·PATCH·DELETE /api/v1/reading-records/{record_id}` | 성인 독서 기록. 책은 `isbn13`(검색해서 고른 책) 또는 `bookId`(직접 입력 도서) 중 하나. 목록은 읽은 날짜 최신순 커서 방식(`limit` 기본 30·최대 50). ISBN 도서의 제목·표지는 응답을 만들 때 예스24에서 채우고, 조회에 실패한 책은 `book.title` 등이 `null`(기록은 그대로). 같은 책·같은 날은 409 `duplicate_record`, 예스24에 없는 ISBN은 404 `book_not_found`, 남의 기록은 404 `not_found`. 등록은 회원당 분당 30회 | 예 | 구현됨 #56 |
+| 3 | `POST /api/v1/manual-books` | 직접 입력 도서 등록(제목 필수 1~300자, 저자·카테고리 선택, 쪽수·표지는 받지 않음). 응답의 `id`를 기록 등록의 `bookId`로 쓴다. 만든 회원만 볼 수 있고 탈퇴하면 함께 지워진다. 회원당 분당 30회 | 예 | 구현됨 #56 |
+| 3 | `GET /api/v1/manual-books`, `PATCH·DELETE /api/v1/manual-books/{book_id}` | 내 직접 입력 도서 관리. `GET`은 내가 만든 도서만 최신순 최대 100권(페이지 없음, 응답 `items`는 등록 응답과 같은 모양)이고, 같은 제목·저자도 막지 않으므로 각각 별도 항목이다. `PATCH`는 `title`·`authors`·`category` 중 보낸 것만 바꾼다(제목·카테고리는 null 불가, 저자는 null·빈 목록으로 지운다, 바꿀 내용이 없으면 400). 이미 기록에 쓰인 도서도 고칠 수 있고 기록 목록의 책 정보와 직접 지정이 없는 기록의 통계 카테고리에 바로 반영된다. `DELETE`는 기록이나 찜이 쓰고 있으면 409 `book_in_use`(그 기록부터 지운다, 기록과 함께 지우지 않는다). 남의 도서·ISBN 도서·없는 id는 모두 404 `not_found`(쓰는 중인지도 알리지 않는다). DB 권한은 마이그레이션 `0008`이 `api_core`에 더한다(수정은 제목·저자·카테고리 컬럼만, 정책은 내가 만든 직접 입력 도서만) | 예 | 구현됨 #72 |
+| 3 | `GET /api/v1/reading-goals`, `PUT·DELETE /api/v1/reading-goals/{year}` | 성인 연간 독서 목표(한 해에 하나, 연도 1900~2100). `GET`은 내 목표를 연도 내림차순 `items`로 주고 `?year=`로 한 해만 볼 수 있다. `PUT`은 `{"targetCount": 1~1000 정수}`로 그 해 목표를 정한다(없으면 만들고 있으면 덮어쓴다, 지난 연도도 가능). 각 항목은 `year`·`targetCount`·`readCount`이고 `readCount`는 그 해 읽은 기록 건수(`GET /api/v1/reading-records/stats`의 `totalCount`와 같은 기준)다. 진행률은 앱이 `readCount / targetCount`로 계산한다(목표를 넘으면 1을 넘는다). 범위를 벗어나면 400 `invalid_input`(`field`: `year`·`targetCount`), 없는 해를 지우면 404 `not_found`. 키즈 목표(`/api/v1/kids/reading-goals`)와 별개. DB만 쓰고 외부 호출이 없어 호출 제한은 두지 않는다 | 예 | 구현됨 #73 |
+| 3 | `GET /api/v1/reading-records/stats` | 내 독서 통계(구 `GET /api/stats`). 쿼리 `period`(`all` 기본·`year`·`month`), `year`, `month`. 읽은 책 수, 평균 평점, 기간별 막대(전체=연도, 연=월, 월=일), 카테고리별(기록의 직접 지정 우선)·평점별 분포, 기록이 있는 연도 목록. `period`의 값 없는 `year`·`month`는 생략. 잘못된 기간은 400 `invalid_input`(`field`: `period`·`year`·`month`). 옛 앱의 읽은 쪽수(`totalPages`)는 쪽수를 저장하지 않는 설계라 뺐다. DB만 읽고 예스24를 부르지 않는다 | 예 | 구현됨 #56 |
+| 3 | `POST /api/v1/librarian/messages` | AI 사서 채팅. 요청 `{message(1~1000자), history[{role: user·assistant, content(1~2000자)}](최대 20개, 오래된 것부터, 이번 message 제외)}`, 응답 `{content}`. **서버는 대화를 저장하지 않는다**(앱이 최근 대화를 `history`로 보내고, 서버는 4000자 안의 최근 것만 쓴다). 내 독서 기록 요약(기록 건수·올해 건수·평균 평점·많이 읽은 분야 3개, 제목·후기는 제외)을 대화 맥락으로 쓴다. 책 제목·저자를 지어내지 않도록 특정 책 추천 요청은 앱의 추천 화면으로 안내한다. 회원당 하루 30회(한국 시간 자정 초기화, 형식이 틀린 요청도 센다, 지금은 인스턴스 1개 기준 #54), 초과 시 429 `rate_limited`(`reason`: `daily`). 입력 오류는 400 `invalid_input`(`field`: `message`·`history`·`role`·`content`), AI 장애는 503 `upstream_unavailable`(대체 답을 만들지 않는다). 대화 내용은 로그에 남기지 않는다. `concern_ai` 동의는 아직 확인하지 않는다(앱의 동의 기록 bookok#18 이후) | 예 | 구현됨 #70 |
+| 3 | 추천 API에 독서 기록 반영 | 로그인 회원의 독서 기록을 `POST /api/v1/recommendations` 결과에 반영하는 개인화 추천. 추천 `schemas.py`·단계 함수가 바뀔 수 있어 BE 3명 합의가 필요하다(`CLAUDE.md`, `docs/05-roles.md`). 채팅의 개인화(위 행)와는 별개다 | 예 | 예정 #81 |
 
-- 경로 이름은 구현 이슈에서 확정한다. 키즈 데이터는 `/api/kids/*`에만 두고, 성인 앱 전용 접두어는 두지 않는다.
+- 경로 이름은 구현 이슈에서 확정한다. 정식 경로는 `/api/v1/*`를 쓰며(구버전 `/api/*` 별칭은 `Deprecation: true` 헤더와 함께 전환기 동안만 유지), 키즈 데이터는 `/api/v1/kids/*`에만 두고 성인 앱 전용 접두어는 두지 않는다.
 
 ## 추천
 
 ```json
-// POST /api/recommendations 요청
+// POST /api/v1/recommendations 요청
 {
   "ageGroup": "30",
   "kdc": ["1", "8"],
@@ -110,7 +113,7 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 ## 소장 도서관
 
 ```json
-// GET /api/books/9791100000000/libraries?region=11230 응답 200
+// GET /api/v1/books/9791100000000/libraries?region=11230 응답 200
 {
   "status": "ok",
   "baseDate": "2026-11-23",
@@ -151,9 +154,8 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 ## 추천 피드백
 
 ```json
-// POST /api/feedback 요청
+// POST /api/v1/recommendations/{request_id}/feedback 요청
 {
-  "requestId": "6f1c2e7a-…",
   "isbn": "9791100000000",
   "vote": "like"
 }
@@ -161,19 +163,18 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 
 | 필드 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
-| `requestId` | string(uuid) | 필수 | 추천 응답의 `requestId` |
+| `request_id` (경로) | string(uuid) | 필수 | 추천 응답의 `requestId` |
 | `isbn` | string(13자리) | 필수 | 그 추천에 있던 책 |
 | `vote` | string | 필수 | `like`(좋아요) / `already_read`(이미 읽었어요) / `dislike`(별로예요) |
 
-- 성공하면 204(본문 없음). 책당 1회, 수정·취소 없음(같은 책에 다시 보내면 409). 없는 `requestId`이거나 그 추천에 없던 `isbn`이면 404. 추천 조건은 서버가 저장된 요청에서 찾으므로 보내지 않는다
+- 성공하면 204(본문 없음). 책당 1회, 수정·취소 없음(같은 책에 다시 보내면 409). 없는 `requestId`이거나 그 추천에 없던 `isbn`이면 404. 추천 조건은 서버가 저장된 요청에서 찾으므로 보내지 않는다(구버전 `POST /api/feedback`은 본문에 `requestId` 포함)
 - `already_read`는 추천 품질이 아니라 중복 추천을 보여 주는 값이라, 긍정률에는 넣지 않고 따로 집계한다([기획 > 품질 기준](01-intent.md))
 
 ## 링크 클릭
 
 ```json
-// POST /api/clicks 요청
+// POST /api/v1/recommendations/{request_id}/clicks 요청
 {
-  "requestId": "6f1c2e7a-…",
   "isbn": "9791100000000",
   "target": "buy"
 }
@@ -181,11 +182,11 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 
 | 필드 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
-| `requestId` | string(uuid) | 필수 | 추천 응답의 `requestId` |
+| `request_id` (경로) | string(uuid) | 필수 | 추천 응답의 `requestId` |
 | `isbn` | string(13자리) | 필수 | 누른 링크의 책 |
 | `target` | string | 필수 | `buy`(예스24 구매 링크). 소장 도서관 링크는 이번 범위가 아니라 `library`는 400 |
 
-- 성공하면 204(본문 없음). 같은 책을 여러 번 눌러도 매번 기록한다. 없는 `requestId`이거나 그 추천에 없던 `isbn`이면 404
+- 성공하면 204(본문 없음). 같은 책을 여러 번 눌러도 매번 기록한다. 없는 `requestId`이거나 그 추천에 없던 `isbn`이면 404(구버전 `POST /api/clicks`은 본문에 `requestId` 포함)
 - 프런트는 `navigator.sendBeacon`으로 보내고 응답을 기다리지 않는다. 실패해도 이동은 막지 않는다
 - `sendBeacon(url, JSON.stringify(body))`는 `Content-Type: text/plain`으로 가므로, 이 엔드포인트는 `text/plain` 본문도 JSON으로 읽는다(`application/json`도 그대로 받는다). 피드백은 `application/json`만 받는다
 
@@ -199,7 +200,7 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 | 404 | 피드백·클릭 대상 추천·도서가 없음, 회원 데이터가 없거나 본인 것이 아님 | `{"error": "not_found"}` |
 | 409 | 같은 책에 피드백을 이미 보냄 | `{"error": "already_submitted"}` |
 | 401 | 로그인 토큰이 없거나 잘못됨(`WWW-Authenticate: Bearer`) | `{"error": "unauthorized"}` |
-| 401 | `/api/kids/*`에 App Check 토큰이 없거나 잘못됨, `enforce` 모드만 | `{"error": "app_check_required"}` |
+| 401 | `/api/v1/kids/*`에 App Check 토큰이 없거나 잘못됨, `enforce` 모드만 | `{"error": "app_check_required"}` |
 | 403 | 탈퇴 유예 중인 회원(복구 API만 허용) | `{"error": "account_deleted"}` |
 | 401 | 탈퇴 요청의 로그인이 5분보다 오래됨, 다시 로그인 필요 | `{"error": "reauth_required"}` |
 | 403 | 전환기 Supabase 토큰으로 탈퇴 요청 | `{"error": "firebase_login_required"}` |

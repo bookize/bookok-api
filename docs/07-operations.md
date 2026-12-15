@@ -6,8 +6,9 @@
 
 ```
 클라이언트 ──HTTPS──▶ https://bookok-api-899136641561.asia-northeast3.run.app
-                      Cloud Run bookok-api ──▶ Cloud SQL bookok-prod-db
-Cloud Scheduler(매일 04:00 KST) ▶ Cloud Run Job bookok-api-purge(90일 삭제)
+                      Cloud Run bookok-api ──▶ Cloud SQL bookok-prod-db (공통·성인·키즈)
+                                           └──▶ Neon Postgres (웹 추천·피드백·클릭, WEB_DATABASE_URL)
+Cloud Scheduler(매일 04:00 KST) ▶ Cloud Run Job bookok-api-purge(90일 삭제, WEB_DATABASE_URL 우선)
 Cloud Scheduler(매일, 준비 후) ▶ Cloud Run Job bookok-api-delete-accounts(탈퇴 삭제, #48)
 ```
 
@@ -16,27 +17,28 @@ Cloud Scheduler(매일, 준비 후) ▶ Cloud Run Job bookok-api-delete-accounts
 | 리소스 | 이름 | 비고 |
 |---|---|---|
 | Cloud Run 서비스 | `bookok-api` | 인스턴스 최소·최대 1(호출 제한이 메모리 기반, #54). ingress 전체 허용(`run.app` 직접 호출). `api.bookok.kr` 연결 뒤에는 로드밸런서만 허용 |
-| Cloud Run 작업 | `bookok-api-purge` | 같은 이미지, `python -m jobs.purge` |
-| Cloud Run 작업 | `bookok-api-migrate` | 같은 이미지, `alembic upgrade head` |
+| Cloud Run 작업 | `bookok-api-purge` | 같은 이미지, `python -m jobs.purge` (`WEB_DATABASE_URL` 우선. 코어 `DATABASE_URL`이 다르고 잔여 `recommendation_*` 테이블이 남아 있으면 두 DB 모두 90일 정리) |
+| Cloud Run 작업 | `bookok-api-migrate` | 같은 이미지, `alembic upgrade head` (코어/키즈 Cloud SQL). 웹 Neon DB 스키마는 `uv run alembic -n alembic_web upgrade head` |
 | Cloud Run 작업 | `bookok-api-delete-accounts` | 같은 이미지, `python -m jobs.delete_accounts`(#48, 아직 만들지 않음). 서비스 계정에 `roles/firebaseauth.admin`. 실패가 있으면 종료 코드 1 |
 | Cloud Scheduler | `bookok-api-purge-daily` | `0 4 * * *` Asia/Seoul, 서비스 계정 `purge-scheduler`(작업 실행 권한만) |
 | 이미지 | `asia-northeast3-docker.pkg.dev/bookok-491905/bookok/api:<커밋>-<설명>` | 저장소 루트 `Dockerfile` |
 
 ## 환경변수
 
-시크릿은 Secret Manager에서 연결한다(`DATABASE_URL`, `YES24_KEY`←`YES24_API_KEY`, `DATA4LIBRARY_KEY`←`LIBRARY_API_KEY`, `AI_API_KEY`←`OPENAI_API_KEY`).
+시크릿은 Secret Manager에서 연결한다(`DATABASE_URL`, `WEB_DATABASE_URL`, `YES24_KEY`←`YES24_API_KEY`, `DATA4LIBRARY_KEY`←`LIBRARY_API_KEY`, `AI_API_KEY`←`OPENAI_API_KEY`).
 
 | 이름 | 운영 값 | 뜻 |
 |---|---|---|
+| `WEB_DATABASE_URL` | Secret Manager | 웹(`bookok-web`, `app/modules/web/`) 전용 Neon Postgres 접속 주소. 비어 있으면 `DATABASE_URL`로 폴백한다. `jobs/purge.py`와 `alembic -n alembic_web`도 이 값을 사용하며 `DB_ROLE_SWITCH`는 적용하지 않는다 |
 | `TRUSTED_PROXY_HOPS` | `1` | `X-Forwarded-For`에서 믿을 프록시 수. `run.app` 직접은 1(Cloud Run 앞단이 사용자 IP를 맨 오른쪽에 붙인다). 로드밸런서 경유는 2(`<사용자>, <로드밸런서>`) |
 | `CORS_ORIGINS` | `["https://bookok.kr"]` | 브라우저가 직접 호출하는 웹 출처. 성인 앱(Next.js 웹 + Capacitor WebView)이 `bookok-api`를 직접 부르게 되면(#56) 옛 Hono의 기본값인 `https://app.bookok.kr`, `capacitor://localhost`(iOS), `https://localhost`(Android)도 필요하다. WebView도 브라우저처럼 CORS를 적용한다. 허용 메서드는 `GET`·`POST`·`PATCH`·`DELETE` |
 | `FIREBASE_PROJECT_ID` | `bookok-491905` | Firebase ID 토큰의 aud·iss 검증(#48). 비우면 로그인 API가 모두 401 |
 | `SUPABASE_URL` | `https://<키즈 Supabase 프로젝트>.supabase.co` | 전환기 Supabase 토큰의 iss 검증(#48, #53까지) |
 | `DB_ROLE_SWITCH` | `false` | 트랜잭션마다 DB 역할(`api_core`·`api_kids`)과 RLS 회원 id를 건다. 켜는 순서는 `09-shared-backend.md` 8장. 준비 전에 켜면 모든 쿼리가 실패한다 |
 | `SUPABASE_JWT_SECRET` | Secret Manager | 전환기 Supabase 토큰의 HS256 서명 키. 코드·문서에 값을 적지 않는다 |
-| `KIDS_SUPABASE_ENABLED` | `false` | 전환기 `/api/kids/*`가 Supabase에 연결한다(#52까지). 꺼져 있으면 연결하지 않고 503. 켜는 순서는 `09-shared-backend.md` 5장 |
+| `KIDS_SUPABASE_ENABLED` | `false` | 전환기 `/api/v1/kids/*`(구 `/api/kids/*`)가 Supabase에 연결한다(#52까지). 꺼져 있으면 연결하지 않고 503. 켜는 순서는 `09-shared-backend.md` 5장 |
 | `SUPABASE_DATABASE_URL` | Secret Manager | Supabase Postgres의 Supavisor **세션 모드**(포트 5432) 주소, `postgres` 사용자. `KIDS_SUPABASE_ENABLED`를 켤 때만 필요 |
-| `APP_CHECK_MODE_KIDS` | `off` | `/api/kids/*`의 App Check: `off`·`log`·`enforce`. `enforce`는 키즈 앱 강제 업데이트 뒤(#50) |
+| `APP_CHECK_MODE_KIDS` | `off` | `/api/v1/kids/*`(구 `/api/kids/*`)의 App Check: `off`·`log`·`enforce`. `enforce`는 키즈 앱 강제 업데이트 뒤(#50) |
 | `FIREBASE_PROJECT_NUMBER` | 프로젝트 번호(숫자) | App Check 토큰의 aud·iss 검증. Firebase 콘솔 프로젝트 설정에서 확인. 비우면 App Check 토큰은 모두 무효 |
 | `APPLE_TEAM_ID`, `APPLE_KEY_ID` | Apple Developer 값 | 탈퇴할 때 Sign in with Apple 토큰 해지용 client secret 서명(#48). 비어 있으면 Apple 회원의 탈퇴는 503 |
 | `APPLE_PRIVATE_KEY` | Secret Manager | Sign in with Apple 키(`.p8`) 내용. 코드·문서에 값을 적지 않는다 |
@@ -57,9 +59,20 @@ gcloud run jobs update bookok-api-purge --region asia-northeast3 --image $IMG
 # 스키마가 바뀌면
 gcloud run jobs update bookok-api-migrate --region asia-northeast3 --image $IMG
 gcloud run jobs execute bookok-api-migrate --region asia-northeast3 --wait
+# 웹(Neon) 스키마가 바뀌면 (WEB_DATABASE_URL 필요)
+uv run alembic -n alembic_web upgrade head
 ```
 
 되돌리기: `gcloud run services update-traffic bookok-api --region asia-northeast3 --to-revisions=<이전 리비전>=100`
+
+### 웹 Neon DB 컷오버 절차 (`WEB_DATABASE_URL`)
+
+기존 Cloud SQL에서 웹 DB(Neon)로 전환할 때 90일 보관 삭제와 전환 직전 `request_id`의 피드백·클릭이 끊기지 않도록 아래 순서로 진행한다.
+
+1. **Neon 스키마 생성**: `WEB_DATABASE_URL`을 대상으로 `uv run alembic -n alembic_web upgrade head`를 실행해 `recommendation_request`·`recommendation_item`·`recommendation_feedback`·`recommendation_click` 4개 테이블을 만든다.
+2. **기존 웹 데이터 이관**: Cloud SQL에 있던 최근 90일(또는 전체) `recommendation_*` 4개 테이블 행과 `recommendation_click_click_id_seq` 시퀀스를 Neon으로 복사한다. 이관하지 않고 바로 전환하면 전환 직전 추천 결과(`request_id`)로 들어오는 피드백·클릭이 Neon에서 404가 된다.
+3. **환경변수 적용 및 배포**: `bookok-api` 서비스와 `bookok-api-purge` 작업에 `WEB_DATABASE_URL` 시크릿을 연결해 배포한다.
+4. **잔여 테이블 정리**: 이관 완료 후에도 Cloud SQL에 `recommendation_*` 테이블이 남아 있는 동안에는 `jobs/purge.py`가 Neon과 Cloud SQL 두 DB의 90일 경과 `concern`·`reason`을 함께 지운다. 이관 검증과 안정화가 끝나면 Cloud SQL에서 웹 4개 테이블을 비우거나 제거한다(제거 후에는 `jobs/purge.py`가 코어 DB를 자동으로 건너뛴다).
 
 `bookize/bookok`의 `Deploy API` 워크플로는 같은 서비스 이름으로 배포해 이 서비스를 덮어쓰므로 꺼 두었다(#55). 다시 켜지 않는다.
 
@@ -126,5 +139,5 @@ G forwarding-rules create bookok-api-https --global --load-balancing-scheme=EXTE
 
 ## 비용 상한
 
-- 추천 호출은 서비스 전체 하루 1,000회로 막는다(`app/features/recommendations/quota.py`)
+- 추천 호출은 서비스 전체 하루 1,000회로 막는다(`app/modules/web/recommendations/quota.py`)
 - OpenAI 사용 한도는 OpenAI 대시보드(프로젝트 Limits)에서 정한다

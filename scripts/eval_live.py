@@ -32,8 +32,10 @@ if str(_REPO_ROOT) not in sys.path:
 import numpy as np  # noqa: E402
 
 from app.core.errors import UpstreamUnavailable  # noqa: E402
-from app.features.recommendations import books, candidates, explain, rank  # noqa: E402
-from app.features.recommendations._text import (  # noqa: E402
+from app.integrations.llm import client as llm_client  # noqa: E402
+from app.integrations.yes24 import client as yes24  # noqa: E402
+from app.modules.web.recommendations import books, candidates, explain, rank  # noqa: E402
+from app.modules.web.recommendations._text import (  # noqa: E402
     INTRO_MAX_CHARS,
     TOC_MAX_CHARS,
     clean_text,
@@ -41,9 +43,7 @@ from app.features.recommendations._text import (  # noqa: E402
     normalize_whitespace,
     truncate,
 )
-from app.features.recommendations.schemas import CONCERN_MAX_CHARS, Book, Pick, Reason  # noqa: E402
-from app.integrations.llm import client as llm_client  # noqa: E402
-from app.integrations.yes24 import client as yes24  # noqa: E402
+from app.modules.web.recommendations.schemas import CONCERN_MAX_CHARS, Book, Pick, Reason  # noqa: E402
 
 _DEFAULT_SCENARIOS = Path(__file__).resolve().parent / "live_scenarios.json"
 _DEFAULT_JUDGE_MODEL = "gpt-4o"

@@ -2,7 +2,7 @@ format: projections.rule-tests
 version: 0
 
 cases:
-  - name: compliant kids, account, and public routes pass all isolation rules
+  - name: compliant kids, account, web, and public /api/v1 routes pass all isolation rules
     rules:
       - all-routes-under-api-prefix
       - kids-routes-require-app-check
@@ -13,25 +13,27 @@ cases:
       protocolVersion: 0
       schema: graph/v0
       entities:
-        - id: route:GET /api/kids/children
+        - id: route:GET /api/v1/kids/children
           kind: route
-          label: GET /api/kids/children
+          label: GET /api/v1/kids/children
           data:
             method: GET
-            path: /api/kids/children
-            feature: kids
+            path: /api/v1/kids/children
+            module: kids
+            feature: children
             boundary: kids
             auth: CurrentUser
             appCheck: kids, web
             rateLimit: none
             dbRole: supabase:authenticated (transitional)
             upstreams: [supabase]
-        - id: route:GET /api/me
+        - id: route:GET /api/v1/me
           kind: route
-          label: GET /api/me
+          label: GET /api/v1/me
           data:
             method: GET
-            path: /api/me
+            path: /api/v1/me
+            module: common
             feature: account
             boundary: account
             auth: CurrentUser
@@ -39,12 +41,27 @@ cases:
             rateLimit: none
             dbRole: api_core + RLS
             upstreams: [apple]
-        - id: route:GET /api/categories
+        - id: route:POST /api/v1/recommendations
           kind: route
-          label: GET /api/categories
+          label: POST /api/v1/recommendations
+          data:
+            method: POST
+            path: /api/v1/recommendations
+            module: web
+            feature: recommendations
+            boundary: web
+            auth: public
+            appCheck: none
+            rateLimit: quota (ip + session)
+            dbRole: web-neon (no role switch)
+            upstreams: [data4library, llm, yes24]
+        - id: route:GET /api/v1/categories
+          kind: route
+          label: GET /api/v1/categories
           data:
             method: GET
-            path: /api/categories
+            path: /api/v1/categories
+            module: common
             feature: categories
             boundary: public
             auth: public
@@ -60,18 +77,19 @@ cases:
       account-routes-require-auth: {outcome: pass}
       non-kids-routes-never-use-kids-db: {outcome: pass}
 
-  - name: route outside /api/ violates all-routes-under-api-prefix
+  - name: route outside /api/v1/ violates all-routes-under-api-prefix
     rules: [all-routes-under-api-prefix]
     extraction:
       protocolVersion: 0
       schema: graph/v0
       entities:
-        - id: route:GET /v1/books
+        - id: route:GET /api/books
           kind: route
-          label: GET /v1/books
+          label: GET /api/books
           data:
             method: GET
-            path: /v1/books
+            path: /api/books
+            module: common
             feature: books
             boundary: public
             auth: public
@@ -84,7 +102,7 @@ cases:
       all-routes-under-api-prefix:
         outcome: violation
         violations:
-          - {entity: route:GET /v1/books}
+          - {entity: route:GET /api/books}
 
   - name: unguarded kids route violates app-check and auth rules
     rules: [kids-routes-require-app-check, kids-routes-require-auth]
@@ -92,13 +110,14 @@ cases:
       protocolVersion: 0
       schema: graph/v0
       entities:
-        - id: route:GET /api/kids/children
+        - id: route:GET /api/v1/kids/children
           kind: route
-          label: GET /api/kids/children
+          label: GET /api/v1/kids/children
           data:
             method: GET
-            path: /api/kids/children
-            feature: kids
+            path: /api/v1/kids/children
+            module: kids
+            feature: children
             boundary: kids
             auth: public
             appCheck: none
@@ -110,24 +129,25 @@ cases:
       kids-routes-require-app-check:
         outcome: violation
         violations:
-          - {entity: route:GET /api/kids/children}
+          - {entity: route:GET /api/v1/kids/children}
       kids-routes-require-auth:
         outcome: violation
         violations:
-          - {entity: route:GET /api/kids/children}
+          - {entity: route:GET /api/v1/kids/children}
 
-  - name: unauthenticated /api/me route violates account-routes-require-auth
+  - name: unauthenticated /api/v1/me route violates account-routes-require-auth
     rules: [account-routes-require-auth]
     extraction:
       protocolVersion: 0
       schema: graph/v0
       entities:
-        - id: route:GET /api/me
+        - id: route:GET /api/v1/me
           kind: route
-          label: GET /api/me
+          label: GET /api/v1/me
           data:
             method: GET
-            path: /api/me
+            path: /api/v1/me
+            module: common
             feature: account
             boundary: account
             auth: public
@@ -140,7 +160,7 @@ cases:
       account-routes-require-auth:
         outcome: violation
         violations:
-          - {entity: route:GET /api/me}
+          - {entity: route:GET /api/v1/me}
 
   - name: adult route touching api_kids violates non-kids-routes-never-use-kids-db
     rules: [non-kids-routes-never-use-kids-db]
@@ -148,12 +168,13 @@ cases:
       protocolVersion: 0
       schema: graph/v0
       entities:
-        - id: route:GET /api/reading-records
+        - id: route:GET /api/v1/reading-records
           kind: route
-          label: GET /api/reading-records
+          label: GET /api/v1/reading-records
           data:
             method: GET
-            path: /api/reading-records
+            path: /api/v1/reading-records
+            module: bookok
             feature: records
             boundary: adult
             auth: CurrentUser
@@ -166,4 +187,4 @@ cases:
       non-kids-routes-never-use-kids-db:
         outcome: violation
         violations:
-          - {entity: route:GET /api/reading-records}
+          - {entity: route:GET /api/v1/reading-records}
