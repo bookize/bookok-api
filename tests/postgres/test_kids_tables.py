@@ -218,9 +218,12 @@ def test_item_responses_survive_assessment_deletion(members, owner_engine):
     )
 
 
-@pytest.mark.parametrize("table", COMMUNITY_TABLES)
+@pytest.mark.parametrize("table", ["posts", "comments", "reports"])
 def test_community_tables_closed_until_api(members, owner_engine, table):
-    """구조만 있고 권한은 커뮤니티 API를 옮길 때(#50) 준다. 그 전까지 두 역할 모두 거부된다."""
+    """구조만 있고 권한은 커뮤니티 API를 옮길 때(#50) 준다. 그 전까지 두 역할 모두 거부된다.
+
+    서평(`reviews`)은 키즈 API가 열었다(0011, tests/postgres/test_kids_api.py).
+    """
     a, _ = members
     owner_scalar(owner_engine, f"SELECT count(*) FROM kids.{table}")  # noqa: S608  고정 목록
     for role in ("api_kids", "api_core"):

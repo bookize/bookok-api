@@ -31,6 +31,7 @@ from jobs.migrate_kids.transform import (
     MigrationError,
     SourceBook,
     SourceUser,
+    age_group,
     dedupe_scraps,
     is_book_code,
     is_isbn13,
@@ -45,7 +46,8 @@ LITERACY_COPY = (
     ("public.literacy_questions", "kids.literacy_questions"),
     ("public.literacy_word_answers", "kids.literacy_word_answers"),
 )
-NEVER_COPY = frozenset({"embedding", "type"})  # 결정 4(임베딩), children.type(생년월일에서 계산)
+# 결정 4(임베딩). children.type은 이름이 달라(age_group, 0011) 따로 옮긴다
+NEVER_COPY = frozenset({"embedding", "type"})
 
 
 @dataclass
@@ -297,11 +299,24 @@ async def migrate(source: AsyncConnection, target: AsyncConnection) -> Report:
 
     # 2) 옮길 자녀·기록·찜(옮긴 회원 것만)
     child_cols = await _shared_columns(source, target, "public.children", "kids.children")
+    has_type = "type" in await _columns(source, "public.children")
+    type_col = ', "type"' if has_type else ""
     children = [
         r
-        for r in await _rows(source, f"SELECT {_col_list(child_cols)} FROM public.children")  # noqa: S608
+        for r in await _rows(
+            source,
+            f"SELECT {_col_list(child_cols)}{type_col} FROM public.children",  # noqa: S608
+        )
         if r["parent_id"] and UUID(r["parent_id"]) in migrated
     ]
+    # 연령 구분: 키즈 앱의 네 값만 옮기고, 나머지는 비워 API가 생년월일로 계산한다
+    dropped = 0
+    for r in children:
+        source_type = r.pop("type", None)
+        r["age_group"] = age_group(source_type)
+        dropped += source_type is not None and r["age_group"] is None
+    report.notes["children_age_group_dropped"] = dropped
+    child_cols = [*child_cols, "age_group"]
 
     child_parent = {r["id"]: r["parent_id"] for r in children}
 

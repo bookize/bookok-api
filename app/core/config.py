@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     # Supabase에 연결하지 않는다(운영 중인 키즈 앱에 영향 없음)
     kids_supabase_enabled: bool = False
     supabase_database_url: str | None = None  # Supavisor 세션 모드 접속(Secret Manager)
+    # 키즈 API(/api/v1/kids/*)가 Cloud SQL `kids` 스키마를 쓴다(#50). 켜면 자녀 조회·수정도 Supabase
+    # 대신 Cloud SQL을 읽는다. 꺼져 있으면 Cloud SQL 기반 키즈 API(자녀 추가·삭제, 독서 기록·목표,
+    # 찜, 서평)는 503이다. #52 운영 이관과 키즈 앱 2.0.0 출시 때 켠다
+    kids_cloudsql_enabled: bool = False
     # 탈퇴 삭제 작업이 이관 회원의 Supabase 계정을 지울 때만 쓴다(Secret Manager, #52까지).
     # 비어 있으면 Supabase 계정 삭제는 하지 않고 재시도 목록에 남긴다
     supabase_service_role_key: str | None = None

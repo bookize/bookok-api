@@ -92,6 +92,21 @@ V1_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/v1/books/{isbn}"),
         ("GET", "/api/v1/kids/children"),
         ("PATCH", "/api/v1/kids/children/{child_id}"),
+        # 키즈 Cloud SQL API(#50). 새 경로라 구버전 별칭이 없다
+        ("POST", "/api/v1/kids/children"),
+        ("DELETE", "/api/v1/kids/children/{child_id}"),
+        ("GET", "/api/v1/kids/children/{child_id}/read-books"),
+        ("POST", "/api/v1/kids/children/{child_id}/read-books"),
+        ("GET", "/api/v1/kids/children/{child_id}/read-books/summary"),
+        ("GET", "/api/v1/kids/children/{child_id}/reading-goals"),
+        ("POST", "/api/v1/kids/children/{child_id}/reading-goals"),
+        ("PATCH", "/api/v1/kids/reading-goals/{goal_id}"),
+        ("DELETE", "/api/v1/kids/reading-goals/{goal_id}"),
+        ("GET", "/api/v1/kids/scraps"),
+        ("PUT", "/api/v1/kids/scraps/{isbn13}"),
+        ("DELETE", "/api/v1/kids/scraps/{isbn13}"),
+        ("GET", "/api/v1/kids/books/{isbn13}/reviews"),
+        ("POST", "/api/v1/kids/books/{isbn13}/reviews"),
         ("GET", "/api/v1/reading-records/stats"),
         ("GET", "/api/v1/reading-records"),
         ("POST", "/api/v1/reading-records"),
@@ -131,7 +146,7 @@ def _sample_yes24_book(isbn13: str = "9791141691370") -> Yes24Book:
 
 def test_all_30_legacy_routes_are_hidden_and_v1_routes_are_in_openapi() -> None:
     assert len(LEGACY_ROUTES) == 30
-    assert len(V1_ROUTES) == 31
+    assert len(V1_ROUTES) == 45
 
     found_legacy: set[tuple[str, str]] = set()
     found_v1: set[tuple[str, str]] = set()

@@ -85,7 +85,15 @@ def test_lists_only_my_children(kids_db):
     assert resp.status_code == 200
     body = resp.json()
     assert [c["id"] for c in body] == [1, 2]
-    assert set(body[0]) == {"id", "name", "nickname", "birthdate", "gender", "preferredTopics"}
+    assert set(body[0]) == {
+        "id",
+        "name",
+        "nickname",
+        "birthdate",
+        "gender",
+        "preferredTopics",
+        "ageGroup",
+    }
     assert client.get("/api/v1/kids/children", headers=headers(uuid4())).json() == []
 
 
