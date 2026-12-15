@@ -73,14 +73,80 @@ async def search_queries(concern: str) -> list[str]:
 
 
 def fallback_queries(concern: str) -> list[str]:
-    """LLM 장애 시 대체: 고민의 낱말 중 긴 것부터 최대 3개(형태소 분석 없이 최선)."""
-    tokens = _TOKEN.findall(unicodedata.normalize("NFKC", concern))
-    unique = list(dict.fromkeys(tokens))
-    longest = sorted(unique, key=len, reverse=True)[:MAX_QUERIES]
-    if longest:
-        return longest
+    """LLM 장애 시 대체: 고민에서 고른 명사 같은 낱말 중 긴 것부터 최대 3개.
+
+    서점 검색은 낱말이 모두 들어간 책만 찾으므로 조사·어미가 붙은 채로("이직을", "않아요")
+    검색하면 엉뚱한 책이 나오거나 0권이다. 형태소 분석기 없이 흔한 조사·'하다' 어미를 떼고,
+    서술어 꼴과 너무 흔한 낱말은 뺀다. 남는 낱말이 없으면 원래 낱말, 그것도 없으면 고민 앞부분.
+    """
+    tokens = list(dict.fromkeys(_TOKEN.findall(unicodedata.normalize("NFKC", concern))))
+    words = list(dict.fromkeys(w for w in (_content_word(t) for t in tokens) if w))
+    picked = sorted(words or tokens, key=len, reverse=True)[:MAX_QUERIES]
+    if picked:
+        return picked
     text = truncate(normalize_whitespace(concern), QUERY_MAX_CHARS)
     return [text] if text else []
+
+
+def broader_queries(tried: list[str], concern: str) -> list[str]:
+    """검색 결과가 0권일 때 다시 찾을 검색어: 검색어의 낱말 하나씩, 그다음 고민의 낱말.
+
+    이미 검색한 검색어는 빼고 최대 3개. 더 넓힐 것이 없으면 빈 목록.
+    """
+    words = [w for q in tried for w in q.split() if len(w) >= 2]
+    out: list[str] = []
+    for w in [*words, *fallback_queries(concern)]:
+        if w not in tried and w not in out:
+            out.append(w)
+    return out[:MAX_QUERIES]
+
+
+# 고민 문장에서 검색어로 쓸 수 없는 서술어 꼴(어미). 낱말 끝이 이것이면 뺀다.
+_PREDICATE_ENDINGS = (
+    "아요", "어요", "여요", "워요", "세요", "니다", "네요", "는데", "인데", "은데", "아서", "어서",
+    "져서", "워서", "지만", "면서", "려고", "는지", "나지", "않아", "않은", "않는", "않고", "싶어",
+    "싶은", "싶다", "없어", "없는", "없고", "있어", "있는", "있고", "같아", "같은", "거든", "겠어",
+    "렵고", "럽고", "롭고", "들고", "들어", "들다", "쁘고", "프고", "하며", "으며", "요",
+)  # fmt: skip
+# 'X하다'·'X되다' 꼴은 어미를 떼면 명사가 남는다("필요해요"→"필요", "걱정되는"→"걱정").
+_HADA_ENDINGS = (
+    "했는데", "했어요", "합니다", "하는데", "해요", "해서", "하고", "하는", "했던", "하게", "하면",
+    "하기", "하지", "한데", "돼요", "되는", "되고", "돼서", "되어", "할", "한", "해",
+)  # fmt: skip
+_JOSA = (
+    "에서는", "으로는", "에게서", "이라도", "에서", "으로", "에게", "한테", "부터", "까지", "처럼",
+    "보다", "이나", "이랑", "과", "와", "을", "를", "이", "가", "은", "는", "에", "의", "도", "만",
+    "로", "랑",
+)  # fmt: skip
+# 받침 있는 조사라 앞이 한 글자 명사임이 분명한 것("잠을"). "아이"·"나이"처럼 '이'로 끝나는
+# 두 글자 명사가 있어 이·가·도·만은 넣지 않는다.
+_ONE_SYLLABLE_DROP_JOSA = frozenset({"을", "를", "은", "는", "에", "의", "로", "과", "와"})
+# 고민 문장에 흔하지만 책 검색어로는 너무 넓은 낱말.
+_STOPWORDS = frozenset(
+    "고민 요즘 너무 정말 진짜 그냥 매일 자꾸 항상 어떻게 무엇 무슨 어떤 그런 이런 저런 "
+    "필요 생각 마음 사람 때문 하나 조금 많이 계속 다시 아직 추천 도움 같이 "
+    "후에 전에 위해 대해 통해 때문에 그리고 하지만 그래서".split()
+)
+
+
+def _content_word(token: str) -> str | None:
+    """조사·'하다' 어미를 뗀 낱말. 서술어 꼴·불용어·한 글자면 None."""
+    for suffix in _HADA_ENDINGS:
+        if token.endswith(suffix) and len(token) - len(suffix) >= 2:
+            token = token[: -len(suffix)]
+            break
+    if token.endswith(_PREDICATE_ENDINGS):  # "힘들어해요"처럼 어미를 떼도 서술어 꼴
+        return None
+    for suffix in _JOSA:
+        if token.endswith(suffix):
+            if len(token) - len(suffix) >= 2:
+                token = token[: -len(suffix)]
+            elif suffix in _ONE_SYLLABLE_DROP_JOSA:
+                return None  # "잠을"·"책을": 한 글자 명사는 검색어로 너무 넓다
+            break
+    if len(token) < 2 or token in _STOPWORDS:
+        return None
+    return token
 
 
 async def fetch_candidates(queries: list[str], k: int = 30) -> tuple[list[Book], bool]:
@@ -126,11 +192,15 @@ def interleave(per_query: list[list[Yes24Book]], k: int) -> list[Book]:
             if i >= len(items):
                 continue
             item = items[i]
-            key = (_normalize(item.title), _normalize(item.author))
-            if item.isbn13 in seen_isbn or key in seen_title or _excluded(item):
+            # 제목이 비면 (서명, 저자)로 같은 책인지 알 수 없으니 ISBN으로만 거른다.
+            title = _normalize(item.title)
+            key = (title, _normalize(item.author)) if title else None
+            duplicate = item.isbn13 in seen_isbn or (key is not None and key in seen_title)
+            if duplicate or _excluded(item):
                 continue
             seen_isbn.add(item.isbn13)
-            seen_title.add(key)
+            if key is not None:
+                seen_title.add(key)
             picked.append(_to_book(item))
     return picked
 
