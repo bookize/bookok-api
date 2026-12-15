@@ -13,8 +13,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: projections-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # PR의 새 push는 이전 실행을 취소하되, main push는 커밋별 base artifact가 유실되지 않게 독립 실행한다.
+  group: projections-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   projections:

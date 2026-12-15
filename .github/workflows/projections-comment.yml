@@ -9,6 +9,11 @@ on:
     workflows: [Projections]
     types: [completed]
 
+concurrency:
+  # PR의 새 실행은 이전 비교를 취소해 최신 결과만 반영하고, main push 비교는 커밋별로 독립 실행한다.
+  group: projections-comment-${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.head_sha || format('{0}-{1}', github.event.workflow_run.head_repository.full_name, github.event.workflow_run.head_branch) }}
+  cancel-in-progress: ${{ github.event.workflow_run.event == 'pull_request' }}
+
 permissions: {}
 
 jobs:
