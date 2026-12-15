@@ -9,7 +9,7 @@
                       Cloud Run bookok-api ──▶ Cloud SQL bookok-prod-db (공통·성인·키즈)
                                            └──▶ Neon Postgres (웹 추천·피드백·클릭, WEB_DATABASE_URL)
 Cloud Scheduler(매일 04:00 KST) ▶ Cloud Run Job bookok-api-purge(90일 삭제, WEB_DATABASE_URL 필수)
-Cloud Scheduler(매일, 준비 후) ▶ Cloud Run Job bookok-api-delete-accounts(탈퇴 삭제, #48)
+Cloud Scheduler(매일 04:30 KST) ▶ Cloud Run Job bookok-api-delete-accounts(탈퇴 삭제, #48)
 ```
 
 `api.bookok.kr`(PM 기준서 2026-12-10의 도메인)은 키즈 앱이 이 API를 호출하기 전(#50)에 연결한다. 서울 리전은 Cloud Run 도메인 매핑을 지원하지 않아 로드밸런서(월 약 $18)가 필요하므로, 그전까지는 웹(#49)도 `run.app` 주소를 직접 호출한다(2026-12-10 결정). 앱에 넣은 주소는 바꾸려면 스토어 배포가 필요하니 앱은 처음부터 `api.bookok.kr`을 쓴다(아래 "api.bookok.kr 연결" 참고).
@@ -19,8 +19,10 @@ Cloud Scheduler(매일, 준비 후) ▶ Cloud Run Job bookok-api-delete-accounts
 | Cloud Run 서비스 | `bookok-api` | 인스턴스 최소·최대 1(호출 제한이 메모리 기반, #54). ingress 전체 허용(`run.app` 직접 호출). `api.bookok.kr` 연결 뒤에는 로드밸런서만 허용 |
 | Cloud Run 작업 | `bookok-api-purge` | 같은 이미지, `python -m jobs.purge` (`WEB_DATABASE_URL` 필수. 코어 `DATABASE_URL`이 다르고 잔여 `recommendation_*` 테이블이 남아 있으면 두 DB 모두 90일 정리) |
 | Cloud Run 작업 | `bookok-api-migrate` | 같은 이미지, `alembic upgrade head` (코어/키즈 Cloud SQL). 웹 Neon DB 스키마는 `uv run alembic -n alembic_web upgrade head` |
-| Cloud Run 작업 | `bookok-api-delete-accounts` | 같은 이미지, `python -m jobs.delete_accounts`(#48, 아직 만들지 않음). 서비스 계정에 `roles/firebaseauth.admin`. 실패가 있으면 종료 코드 1 |
+| Cloud Run 작업 | `bookok-api-delete-accounts` | 같은 이미지, `python -m jobs.delete_accounts`(#48, 2026-12-15 생성). 서비스 계정 `account-deleter`(Cloud SQL 접속, `roles/firebaseauth.admin`, 시크릿 `DATABASE_URL_PROD`·`SUPABASE_SERVICE_ROLE_KEY` 읽기만). 설정은 `FIREBASE_PROJECT_ID`, `SUPABASE_URL`, `DATABASE_URL`←`DATABASE_URL_PROD`, `SUPABASE_SERVICE_ROLE_KEY`. 재시도 0회(다음 날 다시 돈다). 실패가 있으면 종료 코드 1 |
 | Cloud Scheduler | `bookok-api-purge-daily` | `0 4 * * *` Asia/Seoul, 서비스 계정 `purge-scheduler`(작업 실행 권한만) |
+| Cloud Scheduler | `bookok-api-delete-accounts-daily` | `30 4 * * *` Asia/Seoul, 같은 `purge-scheduler`(이 작업의 `roles/run.invoker`만) |
+| 서비스 계정 | `api-gateway` | `bookok-api` 서비스와 `bookok-api-purge`의 실행 계정(옛 Hono 때 만든 이름). **지우면 서비스가 멈춘다** |
 | 이미지 | `asia-northeast3-docker.pkg.dev/bookok-491905/bookok/api:<커밋>-<설명>` | 저장소 루트 `Dockerfile` |
 
 ## 환경변수
@@ -90,6 +92,7 @@ gcloud run jobs execute bookok-api-migrate --region asia-northeast3 --wait
 | 업타임 체크 | `run.app` 주소의 `/health`(`api.bookok.kr` 연결 후 그 주소로 바꾼다) |
 | 알림 `bookok-api 5xx (503 제외)` | 503이 아닌 5xx가 5분에 3건 초과 |
 | 알림 `bookok-api 503 지속` | 503이 10분에 20건 초과. 정보나루 지연으로 캐시가 빌 때의 503은 정상 범위라 잠깐은 알리지 않는다 |
+| 알림 `bookok-api 작업 실패 (90일 삭제·탈퇴 삭제)` | `bookok-api-purge`·`bookok-api-delete-accounts` 실행이 실패로 끝남(`run.googleapis.com/job/completed_execution_count`의 `result=failed`). 탈퇴 삭제는 회원이나 외부 계정 삭제가 하나라도 실패하면 실패다. 실패 항목은 다음 날 다시 시도된다 |
 
 알림은 이메일 알림 채널 `bookok-api 알림`으로 간다. 받는 주소는 Monitoring > Alerting > Notification channels에서 바꾼다.
 
