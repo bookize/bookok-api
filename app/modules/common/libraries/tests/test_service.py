@@ -7,9 +7,9 @@ from datetime import date
 import pytest
 
 from app.core.errors import UpstreamUnavailable
-from app.features.libraries import service
-from app.features.libraries.schemas import Holding, Library
 from app.integrations.data4library import client as data4library
+from app.modules.common.libraries import service
+from app.modules.common.libraries.schemas import Holding, Library
 
 ISBN = "9791162544327"
 REGION = "11010"

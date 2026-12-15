@@ -9,15 +9,13 @@ from fastapi.openapi.utils import get_openapi
 from app.core.config import settings
 from app.core.errors import register_error_handlers
 from app.core.logging import install_log_filters
-from app.features.account.router import router as account_router
-from app.features.books.router import router as books_router
-from app.features.categories.router import router as categories_router
 from app.features.goals.router import router as goals_router
 from app.features.kids.router import router as kids_router
-from app.features.libraries.router import router as libraries_router
 from app.features.records.router import router as records_router
 from app.features.stats.router import router as stats_router
 from app.integrations.llm import aclose_clients
+from app.modules.common.router import legacy_router as common_legacy_router
+from app.modules.common.router import v1_router as common_v1_router
 from app.modules.web.router import legacy_router as web_legacy_router
 from app.modules.web.router import v1_router as web_v1_router
 
@@ -55,11 +53,9 @@ if settings.cors_origins:  # 브라우저가 직접 호출하는 웹 출처(book
     add_cors(app, settings.cors_origins)
 app.include_router(web_v1_router)
 app.include_router(web_legacy_router)
-app.include_router(libraries_router)
-app.include_router(account_router)
+app.include_router(common_v1_router)
+app.include_router(common_legacy_router)
 app.include_router(kids_router)
-app.include_router(categories_router)
-app.include_router(books_router)
 app.include_router(records_router)
 app.include_router(stats_router)
 app.include_router(goals_router)

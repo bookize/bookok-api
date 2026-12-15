@@ -1,4 +1,4 @@
-"""GET /api/categories: 15개, 순서, camelCase 응답, Hono 코드표와 같은 값."""
+"""GET /api/v1/categories: 15개, 순서, camelCase 응답, Hono 코드표와 같은 값."""
 
 from fastapi.testclient import TestClient
 
@@ -27,7 +27,7 @@ HONO_CODES = [
 
 
 def test_returns_fifteen_categories_in_display_order() -> None:
-    res = client.get("/api/categories")
+    res = client.get("/api/v1/categories")
     assert res.status_code == 200
     items = res.json()["items"]
     assert [i["code"] for i in items] == HONO_CODES
@@ -40,4 +40,11 @@ def test_names_are_unique_and_codes_set_matches() -> None:
 
 
 def test_no_auth_required() -> None:
-    assert client.get("/api/categories", headers={}).status_code == 200
+    assert client.get("/api/v1/categories", headers={}).status_code == 200
+
+
+def test_legacy_route_returns_deprecation_header() -> None:
+    res = client.get("/api/categories")
+    assert res.status_code == 200
+    assert res.headers["deprecation"] == "true"
+    assert [i["code"] for i in res.json()["items"]] == HONO_CODES

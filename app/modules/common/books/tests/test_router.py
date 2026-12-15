@@ -1,4 +1,4 @@
-"""GET /api/books/search · /home · /{isbn}: 응답 모양(camelCase), 입력 검증 400, 404, 503, 429."""
+"""GET /api/v1/books · /rankings · /{isbn} (+ /api/books/*): 응답(camelCase), 400/404/503/429."""
 
 from typing import Any
 
@@ -6,10 +6,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.errors import UpstreamUnavailable
-from app.features.books import router
 from app.integrations.yes24 import catalog
 from app.integrations.yes24.catalog import SearchPage, Yes24Book
 from app.main import app
+from app.modules.common.books import router
 
 client = TestClient(app)
 ISBN = "9780000000001"
@@ -57,7 +57,7 @@ def upstream(monkeypatch):
 
 
 def test_search_shape_is_camel_case(upstream) -> None:
-    res = client.get("/api/books/search", params={"q": " 소설 ", "page": 2})
+    res = client.get("/api/v1/books", params={"q": " 소설 ", "page": 2})
     assert res.status_code == 200
     body = res.json()
     assert (body["totalResults"], body["page"], body["pageSize"]) == (42, 2, 10)
@@ -88,7 +88,7 @@ def test_search_shape_is_camel_case(upstream) -> None:
     ],
 )
 def test_search_validation_is_400(upstream, params, field) -> None:
-    res = client.get("/api/books/search", params=params)
+    res = client.get("/api/v1/books", params=params)
     assert res.status_code == 400
     assert res.json() == {"error": "invalid_input", "field": field}
     assert upstream["search"] == []
@@ -99,29 +99,29 @@ def test_search_upstream_failure_is_503(monkeypatch) -> None:
         raise UpstreamUnavailable("yes24", "HTTP 503")
 
     monkeypatch.setattr(catalog, "search", boom)
-    res = client.get("/api/books/search", params={"q": "소설"})
+    res = client.get("/api/v1/books", params={"q": "소설"})
     assert res.status_code == 503
     assert res.json() == {"error": "upstream_unavailable"}
 
 
-def test_home_default_is_bestseller_and_not_shadowed_by_isbn(upstream) -> None:
-    res = client.get("/api/books/home")
+def test_rankings_default_is_bestseller_and_not_shadowed_by_isbn(upstream) -> None:
+    res = client.get("/api/v1/books/rankings")
     assert res.status_code == 200
     assert len(res.json()["items"]) == 1
     assert upstream["lookup"] == []
     assert upstream["ranking"] == [("bestseller", "001001", 10)]
 
 
-def test_home_new_and_invalid_kind(upstream) -> None:
-    assert client.get("/api/books/home", params={"kind": "new"}).status_code == 200
+def test_rankings_new_and_invalid_kind(upstream) -> None:
+    assert client.get("/api/v1/books/rankings", params={"kind": "new"}).status_code == 200
     assert upstream["ranking"][-1][0] == "new"
-    res = client.get("/api/books/home", params={"kind": "hot"})
+    res = client.get("/api/v1/books/rankings", params={"kind": "hot"})
     assert res.status_code == 400
     assert res.json()["field"] == "kind"
 
 
 def test_detail_has_description_and_toc(upstream) -> None:
-    res = client.get(f"/api/books/{ISBN}")
+    res = client.get(f"/api/v1/books/{ISBN}")
     assert res.status_code == 200
     body = res.json()
     assert (body["description"], body["toc"]) == ("소개", "1장")
@@ -129,19 +129,19 @@ def test_detail_has_description_and_toc(upstream) -> None:
 
 
 def test_detail_isbn10_is_converted(upstream) -> None:
-    client.get("/api/books/8937460580")
+    client.get("/api/v1/books/8937460580")
     assert upstream["lookup"] == ["9788937460586"]
 
 
 def test_detail_not_found_is_404(upstream) -> None:
-    res = client.get("/api/books/9780000000002")
+    res = client.get("/api/v1/books/9780000000002")
     assert res.status_code == 404
     assert res.json() == {"error": "not_found"}
 
 
 @pytest.mark.parametrize("isbn", ["123", "97800000000011", "abcdefghijklm", "978000000000X"])
 def test_detail_invalid_isbn_is_400(upstream, isbn) -> None:
-    res = client.get(f"/api/books/{isbn}")
+    res = client.get(f"/api/v1/books/{isbn}")
     assert res.status_code == 400
     assert res.json() == {"error": "invalid_input", "field": "isbn"}
     assert upstream["lookup"] == []
@@ -149,7 +149,31 @@ def test_detail_invalid_isbn_is_400(upstream, isbn) -> None:
 
 def test_rate_limit_per_minute(upstream) -> None:
     for _ in range(router.RATE_LIMIT_PER_MINUTE):
-        assert client.get("/api/books/home").status_code == 200
-    res = client.get("/api/books/home")
+        assert client.get("/api/v1/books/rankings").status_code == 200
+    res = client.get("/api/v1/books/rankings")
     assert res.status_code == 429
     assert res.json() == {"error": "rate_limited"}
+
+
+def test_legacy_routes_return_deprecation_header_and_share_limiter(upstream) -> None:
+    search_res = client.get("/api/books/search", params={"q": "불편한", "page": 1})
+    assert search_res.status_code == 200
+    assert search_res.headers["deprecation"] == "true"
+    assert search_res.json()["items"][0]["isbn13"] == ISBN
+
+    home_res = client.get("/api/books/home")
+    assert home_res.status_code == 200
+    assert home_res.headers["deprecation"] == "true"
+    assert len(home_res.json()["items"]) == 1
+
+    detail_res = client.get(f"/api/books/{ISBN}")
+    assert detail_res.status_code == 200
+    assert detail_res.headers["deprecation"] == "true"
+    assert detail_res.json()["isbn13"] == ISBN
+
+    # 이미 3건을 썼으므로 남은 한도를 v1로 소진하면 legacy도 429가 된다
+    for _ in range(router.RATE_LIMIT_PER_MINUTE - 3):
+        assert client.get("/api/v1/books/rankings").status_code == 200
+    limited = client.get("/api/books/home")
+    assert limited.status_code == 429
+    assert limited.json() == {"error": "rate_limited"}

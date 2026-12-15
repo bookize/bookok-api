@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 from app.core.errors import UpstreamUnavailable
-from app.features.libraries.service import find_holdings
 from app.integrations.data4library import client as data4library
+from app.modules.common.libraries.service import find_holdings
 
 FIXTURES = Path(data4library.__file__).parent / "fixtures"
 ISBN = "9791162544327"

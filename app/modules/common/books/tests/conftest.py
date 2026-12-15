@@ -1,6 +1,6 @@
 import pytest
 
-from app.features.books import router, service
+from app.modules.common.books import router, service
 
 
 @pytest.fixture(autouse=True)

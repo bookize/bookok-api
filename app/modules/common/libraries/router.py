@@ -3,13 +3,15 @@ from typing import Annotated
 from fastapi import APIRouter, Path, Query
 from pydantic import AfterValidator
 
+from app.core.deprecation import DeprecatedRoute
 from app.core.errors import InvalidInputError
 from app.integrations.data4library.regions import DTL_REGIONS
 
 from . import service
 from .schemas import LibrariesResponse
 
-router = APIRouter(prefix="/api")
+v1_router = APIRouter(prefix="/api/v1")
+legacy_router = APIRouter(prefix="/api", route_class=DeprecatedRoute, include_in_schema=False)
 
 
 def _check_isbn13(isbn: str) -> str:
@@ -125,7 +127,7 @@ _DESCRIPTION = """\
 """
 
 
-@router.get(
+@v1_router.get(
     "/books/{isbn}/libraries",
     response_model=LibrariesResponse,
     tags=["소장 도서관"],
@@ -141,5 +143,6 @@ _DESCRIPTION = """\
         },
     },
 )
+@legacy_router.get("/books/{isbn}/libraries", response_model=LibrariesResponse)
 async def get_book_libraries(isbn: Isbn13, region: DtlRegion) -> LibrariesResponse:
     return await service.get_libraries(isbn, region)

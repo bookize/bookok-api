@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from pydantic import StringConstraints
 
 from app.core.client_ip import client_ip, ip_bucket
+from app.core.deprecation import DeprecatedRoute
 from app.core.errors import ErrorResponse, InvalidInputError, RateLimited
 from app.core.ratelimit import RateLimiter
 
@@ -22,7 +23,13 @@ async def rate_limit(request: Request) -> None:
         raise RateLimited
 
 
-router = APIRouter(prefix="/api/books", dependencies=[Depends(rate_limit)])
+v1_router = APIRouter(prefix="/api/v1/books", dependencies=[Depends(rate_limit)])
+legacy_router = APIRouter(
+    prefix="/api/books",
+    dependencies=[Depends(rate_limit)],
+    route_class=DeprecatedRoute,
+    include_in_schema=False,
+)
 
 _RESPONSES: dict[int | str, dict[str, Any]] = {
     400: {"model": InvalidInputError, "description": "입력 검증 실패"},
@@ -46,21 +53,22 @@ IsbnPath = Annotated[
 ]
 
 
-@router.get(
-    "/search",
+@v1_router.get(
+    "",
     response_model=BookSearchResponse,
     tags=["도서"],
     summary="도서 검색",
     description="예스24에서 책을 검색한다. ISBN-13이 없는 상품은 결과에서 빠진다. 10분간 캐시한다.",
     responses=_RESPONSES,
 )
+@legacy_router.get("/search", response_model=BookSearchResponse)
 async def search_books(q: SearchQuery, page: PageQuery = 1) -> BookSearchResponse:
     return await service.search(q, page)
 
 
-# 선언 순서 주의: "/{isbn}"보다 먼저 두어야 "home"이 ISBN으로 해석되지 않는다.
-@router.get(
-    "/home",
+# 선언 순서 주의: "/{isbn}"보다 먼저 두어야 "rankings"/"home"이 ISBN으로 해석되지 않는다.
+@v1_router.get(
+    "/rankings",
     response_model=BookListResponse,
     tags=["도서"],
     summary="홈 베스트셀러·신간",
@@ -70,13 +78,14 @@ async def search_books(q: SearchQuery, page: PageQuery = 1) -> BookSearchRespons
     ),
     responses=_RESPONSES,
 )
+@legacy_router.get("/home", response_model=BookListResponse)
 async def home_books(
     kind: Annotated[Literal["bestseller", "new"], Query(description="목록 종류")] = "bestseller",
 ) -> BookListResponse:
     return await service.get_home(kind)
 
 
-@router.get(
+@v1_router.get(
     "/{isbn}",
     response_model=BookDetailItem,
     tags=["도서"],
@@ -84,6 +93,7 @@ async def home_books(
     description="ISBN으로 책 한 권의 정보(소개·목차 포함)를 돌려준다. 6시간 캐시.",
     responses={**_RESPONSES, 404: {"model": ErrorResponse, "description": "도서를 찾을 수 없음"}},
 )
+@legacy_router.get("/{isbn}", response_model=BookDetailItem)
 async def get_book(isbn: IsbnPath) -> BookDetailItem | JSONResponse:
     detail = await service.get_detail(isbn)
     if detail is None:

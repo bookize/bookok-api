@@ -6,9 +6,9 @@ from typing import Any
 import pytest
 
 from app.core.errors import UpstreamUnavailable
-from app.features.books import service
 from app.integrations.yes24 import catalog
 from app.integrations.yes24.catalog import SearchPage, Yes24Book
+from app.modules.common.books import service
 
 
 def book(**over) -> Yes24Book:

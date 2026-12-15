@@ -1,4 +1,4 @@
-"""탈퇴 요청과 복구(DELETE /api/me, POST /api/me/restore). Apple 해지는 가짜로 바꿔 끼운다."""
+"""탈퇴 요청과 복구(DELETE /api/v1/me, POST /api/v1/me/restore). Apple 해지는 가짜로 바꿔 끼운다."""
 
 import asyncio
 import time
@@ -48,48 +48,52 @@ def revoked(monkeypatch) -> list[tuple[str, str]]:
 
 def test_delete_then_blocked_then_restore(memory_db):
     headers = bearer(firebase_token("uidW1"))
-    assert client.get("/api/me", headers=headers).status_code == 200
+    assert client.get("/api/v1/me", headers=headers).status_code == 200
 
-    resp = client.request("DELETE", "/api/me", headers=headers)
+    resp = client.request("DELETE", "/api/v1/me", headers=headers)
     assert resp.status_code == 200
     body = resp.json()
     requested = datetime.fromisoformat(body["deletedAt"])
     assert datetime.fromisoformat(body["purgeAfter"]) - requested == timedelta(days=7)
     assert deleted_at(memory_db, "uidW1") is not None
 
-    for method, path in [("GET", "/api/me"), ("GET", "/api/me/consents"), ("DELETE", "/api/me")]:
+    for method, path in [
+        ("GET", "/api/v1/me"),
+        ("GET", "/api/v1/me/consents"),
+        ("DELETE", "/api/v1/me"),
+    ]:
         blocked = client.request(method, path, headers=headers)
         assert blocked.status_code == 403
         assert blocked.json() == {"error": "account_deleted"}
 
-    restored = client.post("/api/me/restore", headers=headers)
+    restored = client.post("/api/v1/me/restore", headers=headers)
     assert restored.status_code == 200
     assert deleted_at(memory_db, "uidW1") is None
-    assert client.get("/api/me", headers=headers).status_code == 200
+    assert client.get("/api/v1/me", headers=headers).status_code == 200
 
 
 def test_restore_without_deletion_is_noop(memory_db):
-    resp = client.post("/api/me/restore", headers=bearer(firebase_token("uidW2")))
+    resp = client.post("/api/v1/me/restore", headers=bearer(firebase_token("uidW2")))
     assert resp.status_code == 200
     assert deleted_at(memory_db, "uidW2") is None
 
 
 def test_restore_requires_token(memory_db):
-    assert client.post("/api/me/restore").status_code == 401
+    assert client.post("/api/v1/me/restore").status_code == 401
 
 
 def test_supabase_token_cannot_delete(memory_db):
     sub = str(uuid4())
-    resp = client.request("DELETE", "/api/me", headers=bearer(supabase_token(sub)))
+    resp = client.request("DELETE", "/api/v1/me", headers=bearer(supabase_token(sub)))
     assert resp.status_code == 403
     assert resp.json() == {"error": "firebase_login_required"}
-    assert client.get("/api/me", headers=bearer(supabase_token(sub))).status_code == 200
+    assert client.get("/api/v1/me", headers=bearer(supabase_token(sub))).status_code == 200
 
 
 def test_requires_recent_login(memory_db):
     stale = int(time.time()) - 6 * 60
     resp = client.request(
-        "DELETE", "/api/me", headers=bearer(firebase_token("uidW3", auth_time=stale))
+        "DELETE", "/api/v1/me", headers=bearer(firebase_token("uidW3", auth_time=stale))
     )
     assert resp.status_code == 401
     assert resp.json() == {"error": "reauth_required"}
@@ -98,7 +102,7 @@ def test_requires_recent_login(memory_db):
 
 def test_non_apple_member_needs_no_code(memory_db, revoked):
     assert (
-        client.request("DELETE", "/api/me", headers=bearer(firebase_token("uidW4"))).status_code
+        client.request("DELETE", "/api/v1/me", headers=bearer(firebase_token("uidW4"))).status_code
         == 200
     )
     assert revoked == []
@@ -111,7 +115,7 @@ def apple_token(uid: str, **overrides) -> str:
 def test_apple_member_revokes_before_deleting(memory_db, revoked):
     resp = client.request(
         "DELETE",
-        "/api/me",
+        "/api/v1/me",
         json={"app": "kids", "appleAuthorizationCode": " code-1 "},
         headers=bearer(apple_token("uidA1")),
     )
@@ -128,13 +132,13 @@ def test_apple_linked_member_signed_in_with_google_also_revokes(memory_db, revok
             "identities": {"google.com": ["g1"], "apple.com": ["a1"]},
         },
     )
-    resp = client.request("DELETE", "/api/me", headers=bearer(token))
+    resp = client.request("DELETE", "/api/v1/me", headers=bearer(token))
     assert resp.status_code == 400
     assert resp.json() == {"error": "invalid_input", "field": "appleAuthorizationCode"}
 
     resp = client.request(
         "DELETE",
-        "/api/me",
+        "/api/v1/me",
         json={"app": "kids", "appleAuthorizationCode": "c"},
         headers=bearer(token),
     )
@@ -153,7 +157,7 @@ def test_apple_linked_member_signed_in_with_google_also_revokes(memory_db, revok
     ],
 )
 def test_apple_member_input_errors(memory_db, revoked, body, field):
-    resp = client.request("DELETE", "/api/me", json=body, headers=bearer(apple_token("uidA3")))
+    resp = client.request("DELETE", "/api/v1/me", json=body, headers=bearer(apple_token("uidA3")))
     assert resp.status_code == 400
     assert resp.json() == {"error": "invalid_input", "field": field}
     assert revoked == []
@@ -167,7 +171,7 @@ def test_rejected_apple_code_is_400(memory_db, monkeypatch, revoked):
     monkeypatch.setattr(apple, "revoke_with_code", reject)
     resp = client.request(
         "DELETE",
-        "/api/me",
+        "/api/v1/me",
         json={"app": "kids", "appleAuthorizationCode": "expired"},
         headers=bearer(apple_token("uidA4")),
     )
@@ -183,7 +187,7 @@ def test_apple_failure_does_not_delete(memory_db, monkeypatch, revoked):
     monkeypatch.setattr(apple, "revoke_with_code", down)
     resp = client.request(
         "DELETE",
-        "/api/me",
+        "/api/v1/me",
         json={"app": "kids", "appleAuthorizationCode": "c"},
         headers=bearer(apple_token("uidA5")),
     )
@@ -194,10 +198,21 @@ def test_apple_failure_does_not_delete(memory_db, monkeypatch, revoked):
 def test_apple_client_id_missing_for_app_is_503(memory_db, revoked):
     resp = client.request(
         "DELETE",
-        "/api/me",
+        "/api/v1/me",
         json={"app": "adult", "appleAuthorizationCode": "c"},
         headers=bearer(apple_token("uidA6")),
     )
     assert resp.status_code == 503
     assert revoked == []
     assert deleted_at(memory_db, "uidA6") is None
+
+
+def test_legacy_withdrawal_routes_return_deprecation_header(memory_db):
+    headers = bearer(firebase_token("uidWLegacy"))
+    del_res = client.request("DELETE", "/api/me", headers=headers)
+    assert del_res.status_code == 200
+    assert del_res.headers["deprecation"] == "true"
+
+    restore_res = client.post("/api/me/restore", headers=headers)
+    assert restore_res.status_code == 200
+    assert restore_res.headers["deprecation"] == "true"

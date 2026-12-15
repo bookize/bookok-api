@@ -1,13 +1,13 @@
-"""GET /api/books/{isbn}/libraries: 응답 모양(camelCase), 입력 검증 400."""
+"""GET /api/v1/books/{isbn}/libraries: 응답 모양(camelCase), 입력 검증 400."""
 
 from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.features.libraries import service
-from app.features.libraries.schemas import LibrariesResponse, LibraryItem
 from app.main import app
+from app.modules.common.libraries import service
+from app.modules.common.libraries.schemas import LibrariesResponse, LibraryItem
 
 client = TestClient(app)
 ISBN = "9791162544327"
@@ -42,7 +42,7 @@ def calls(monkeypatch):
 
 
 def get(isbn=ISBN, params=None):
-    return client.get(f"/api/books/{isbn}/libraries", params=params)
+    return client.get(f"/api/v1/books/{isbn}/libraries", params=params)
 
 
 def test_ok_response_shape(calls):
@@ -122,3 +122,12 @@ def test_non_ascii_digit_isbn_is_400(calls):
     assert r.status_code == 400
     assert r.json() == {"error": "invalid_input", "field": "isbn"}
     assert recorded == []
+
+
+def test_legacy_route_returns_deprecation_header(calls):
+    recorded, _ = calls
+    r = client.get(f"/api/books/{ISBN}/libraries", params={"region": "11010"})
+    assert r.status_code == 200
+    assert r.headers["deprecation"] == "true"
+    assert r.json()["status"] == "ok"
+    assert recorded == [(ISBN, "11010")]
