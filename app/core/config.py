@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     embedding_model: str = "text-embedding-3-small"
     llm_model: str = "gpt-4o-mini"
     database_url: str | None = None
+    # 웹(bookok-web) 전용 Neon Postgres 접속 주소. 비어 있으면 database_url로 폴백한다
+    web_database_url: str | None = None
     # X-Forwarded-For에서 믿을 프록시 수(app/core/client_ip.py). Cloud Run 직접 1, 로드밸런서 경유 2
     trusted_proxy_hops: int = 0
     # 브라우저가 직접 호출하는 웹 출처. 예: ["https://bookok.kr"]
