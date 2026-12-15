@@ -15,19 +15,19 @@ from sqlalchemy import func, select, update
 
 from app.core.books import Book
 from app.core.errors import InvalidField, UpstreamUnavailable
-from app.core.reading_records import ReadingRecord
 from app.core.users import User
-from app.features.records import service
-from app.features.records.cursor import InvalidCursor
-from app.features.records.errors import BookNotFound, DuplicateRecord, RecordNotFound
-from app.features.records.schemas import (
+from app.integrations.yes24 import catalog
+from app.integrations.yes24.catalog import Yes24Book
+from app.modules.bookok.models import ReadingRecord
+from app.modules.bookok.records import service
+from app.modules.bookok.records.cursor import InvalidCursor
+from app.modules.bookok.records.errors import BookNotFound, DuplicateRecord, RecordNotFound
+from app.modules.bookok.records.schemas import (
     CreateManualBookRequest,
     CreateRecordRequest,
     ListRecordsQuery,
     UpdateRecordRequest,
 )
-from app.integrations.yes24 import catalog
-from app.integrations.yes24.catalog import Yes24Book
 
 ISBN = "9791141691370"
 OTHER_ISBN = "9791141691387"

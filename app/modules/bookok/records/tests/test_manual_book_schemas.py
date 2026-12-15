@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.features.records.schemas import (
+from app.modules.bookok.records.schemas import (
     AUTHOR_MAX_LENGTH,
     AUTHORS_MAX_COUNT,
     TITLE_MAX_LENGTH,

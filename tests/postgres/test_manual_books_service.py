@@ -1,9 +1,9 @@
 """직접 입력 도서 목록·수정·삭제 서비스를 실제 Postgres(api_core 역할, RLS)로 확인한다(#72).
 
-메모리 SQLite 테스트(app/features/records/tests/test_manual_books_service.py)가 보지 못하는 것:
-RLS와 컬럼 권한 아래의 수정·삭제, 최신순(`now()`는 트랜잭션마다 다르다), 확인과 삭제 사이에 다른
-요청이 기록을 만든 경쟁에서 외래 키 오류가 `BookInUse`로 바뀌는 경로. 테스트 데이터는 가짜 uuid·
-ISBN만 쓴다.
+메모리 SQLite 테스트(app/modules/bookok/records/tests/test_manual_books_service.py)가
+보지 못하는 것: RLS와 컬럼 권한 아래의 수정·삭제, 최신순(`now()`는 트랜잭션마다 다르다), 확인과 삭제
+사이에 다른 요청이 기록을 만든 경쟁에서 외래 키 오류가 `BookInUse`로 바뀌는 경로. 테스트 데이터는
+가짜 uuid·ISBN만 쓴다.
 """
 
 import asyncio
@@ -16,9 +16,9 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.features.records import repository, service
-from app.features.records.errors import BookInUse, ManualBookNotFound
-from app.features.records.schemas import (
+from app.modules.bookok.records import repository, service
+from app.modules.bookok.records.errors import BookInUse, ManualBookNotFound
+from app.modules.bookok.records.schemas import (
     CreateManualBookRequest,
     CreateRecordRequest,
     UpdateManualBookRequest,

@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.features.records.schemas import UpdateManualBookRequest
+from app.modules.bookok.records.schemas import UpdateManualBookRequest
 
 
 def update(**body):

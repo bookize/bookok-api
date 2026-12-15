@@ -1,4 +1,4 @@
-"""성인 연간 독서 목표(/api/reading-goals). 로그인이 필요하다.
+"""성인 연간 독서 목표(/api/v1/reading-goals). 로그인이 필요하다.
 
 성인 경로라 App Check는 요구하지 않는다. 한 해에 목표 하나다. `PUT`이 없으면 만들고 있으면
 덮어쓴다(지난 연도도 고칠 수 있다). 목표를 정하는 일은 DB 한 행을 쓰는 것뿐이라 외부 호출이 없고,
@@ -12,13 +12,20 @@ from fastapi import APIRouter, Path, Query, Response
 from fastapi.responses import JSONResponse
 
 from app.core.auth import CurrentUser
+from app.core.deprecation import DeprecatedRoute
 from app.core.errors import ErrorResponse, InvalidInputError
 
 from . import service
 from .errors import GoalNotFound
 from .schemas import YEAR_MAX, YEAR_MIN, GoalItem, GoalListResponse, SetGoalRequest
 
-router = APIRouter(prefix="/api/reading-goals", tags=["reading-goals"])
+v1_router = APIRouter(prefix="/api/v1/reading-goals", tags=["reading-goals"])
+legacy_router = APIRouter(
+    prefix="/api/reading-goals",
+    tags=["reading-goals"],
+    route_class=DeprecatedRoute,
+    include_in_schema=False,
+)
 
 _YEAR_DESCRIPTION = f"목표 연도({YEAR_MIN}~{YEAR_MAX})"
 YearPath = Annotated[int, Path(ge=YEAR_MIN, le=YEAR_MAX, description=_YEAR_DESCRIPTION)]
@@ -32,11 +39,16 @@ _INPUT: dict[int | str, dict[str, Any]] = {
 }
 
 
-@router.get(
+@v1_router.get(
     "",
     response_model=GoalListResponse,
     responses={**_AUTH, **_INPUT},
     summary="내 연간 독서 목표",
+)
+@legacy_router.get(
+    "",
+    response_model=GoalListResponse,
+    responses={**_AUTH, **_INPUT},
 )
 async def list_goals(
     user: CurrentUser,
@@ -49,18 +61,23 @@ async def list_goals(
     return GoalListResponse(items=await service.list_goals(user.id, year))
 
 
-@router.put(
+@v1_router.put(
     "/{year}",
     response_model=GoalItem,
     responses={**_AUTH, **_INPUT},
     summary="연간 독서 목표 정하기",
+)
+@legacy_router.put(
+    "/{year}",
+    response_model=GoalItem,
+    responses={**_AUTH, **_INPUT},
 )
 async def set_goal(year: YearPath, req: SetGoalRequest, user: CurrentUser) -> GoalItem:
     """그 해 목표가 없으면 만들고 있으면 덮어쓴다. 같은 요청을 다시 보내도 결과가 같다."""
     return await service.set_goal(user.id, year, req.target_count)
 
 
-@router.delete(
+@v1_router.delete(
     "/{year}",
     status_code=204,
     response_class=Response,
@@ -70,6 +87,16 @@ async def set_goal(year: YearPath, req: SetGoalRequest, user: CurrentUser) -> Go
         404: {"model": ErrorResponse, "description": "그 해 목표가 없음(not_found)"},
     },
     summary="연간 독서 목표 지우기",
+)
+@legacy_router.delete(
+    "/{year}",
+    status_code=204,
+    response_class=Response,
+    responses={
+        **_AUTH,
+        **_INPUT,
+        404: {"model": ErrorResponse, "description": "그 해 목표가 없음(not_found)"},
+    },
 )
 async def delete_goal(year: YearPath, user: CurrentUser) -> Response:
     try:

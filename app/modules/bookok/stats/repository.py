@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.books import Book
-from app.core.reading_records import ReadingRecord
+from app.modules.bookok.models import ReadingRecord
 
 from .schemas import StatRecord
 

@@ -1,4 +1,4 @@
-"""연간 독서 목표 API(/api/reading-goals): 인증, 정하기·덮어쓰기, 진행 권수, 회원 격리, 입력 검증.
+"""연간 독서 목표 API(/api/v1/reading-goals): 인증, 정하기·덮어쓰기, 진행 권수, 격리, 검증.
 
 메모리 SQLite와 테스트 키를 쓴다. 읽은 기록은 기록 API로 만든다(다른 기능을 import하지 않는다).
 회원은 토큰만으로 만들어진다(첫 호출 때 생성). 요청 제한 카운터가 섞이지 않게 회원마다 새 uid를
@@ -18,7 +18,7 @@ pytestmark = pytest.mark.usefixtures("auth_settings")
 
 client = TestClient(app)
 _uids = count(1)
-URL = "/api/reading-goals"
+URL = "/api/v1/reading-goals"
 
 
 def member() -> dict[str, str]:
@@ -36,12 +36,12 @@ def goals(headers, **params: Any):
 def read(headers, *days: str) -> None:
     """그 날짜들에 읽은 기록을 만든다(책 한 권을 날짜만 바꿔 여러 번 읽은 것으로)."""
     book = client.post(
-        "/api/manual-books", json={"title": "책", "category": "NOVEL"}, headers=headers
+        "/api/v1/manual-books", json={"title": "책", "category": "NOVEL"}, headers=headers
     )
     assert book.status_code == 201, book.text
     for day in days:
         body = {"bookId": book.json()["id"], "readDate": day, "rating": 4}
-        assert client.post("/api/reading-records", json=body, headers=headers).status_code == 201
+        assert client.post("/api/v1/reading-records", json=body, headers=headers).status_code == 201
 
 
 def test_login_is_required(memory_db) -> None:
@@ -194,3 +194,25 @@ def test_target_limits_are_accepted(memory_db) -> None:
     h = member()
     assert put(h, 2025, 1).status_code == 200
     assert put(h, 2026, 1000).status_code == 200
+
+
+def test_legacy_routes_return_deprecation_header(memory_db) -> None:
+    h = member()
+
+    put_res = client.put("/api/reading-goals/2026", json={"targetCount": 12}, headers=h)
+    assert put_res.status_code == 200
+    assert put_res.headers["deprecation"] == "true"
+    assert put_res.json() == {"year": 2026, "targetCount": 12, "readCount": 0}
+
+    get_res = client.get("/api/reading-goals", headers=h)
+    assert get_res.status_code == 200
+    assert get_res.headers["deprecation"] == "true"
+    assert get_res.json() == {"items": [{"year": 2026, "targetCount": 12, "readCount": 0}]}
+
+    del_res = client.delete("/api/reading-goals/2026", headers=h)
+    assert del_res.status_code == 204
+    assert del_res.headers["deprecation"] == "true"
+
+    missing_res = client.delete("/api/reading-goals/2026", headers=h)
+    assert missing_res.status_code == 404
+    assert missing_res.headers["deprecation"] == "true"

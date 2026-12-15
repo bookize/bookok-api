@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.features.goals.schemas import GoalItem, GoalListResponse, SetGoalRequest
+from app.modules.bookok.goals.schemas import GoalItem, GoalListResponse, SetGoalRequest
 
 
 @pytest.mark.parametrize("value", [1, 12, 365, 1000])

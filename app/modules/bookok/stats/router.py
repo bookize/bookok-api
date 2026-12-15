@@ -1,4 +1,4 @@
-"""독서 통계(/api/stats). 로그인이 필요하다. 성인 경로라 App Check는 요구하지 않는다.
+"""독서 통계(/api/v1/reading-records/stats). 로그인이 필요하다. 성인 경로라 App Check는 없다.
 
 통계는 DB의 내 기록만 읽는다. 예스24를 부르지 않으므로 외부 장애와 무관하다. 옛 앱의 "읽은 쪽수"는
 쪽수를 저장하지 않는 설계라 응답에서 뺐다(#56 결정).
@@ -10,12 +10,16 @@ from fastapi import APIRouter, Query
 from pydantic import ValidationError
 
 from app.core.auth import CurrentUser
+from app.core.deprecation import DeprecatedRoute
 from app.core.errors import ErrorResponse, InvalidField, InvalidInputError
 
 from . import service
 from .schemas import StatsResponse
 
-router = APIRouter(prefix="/api/stats", tags=["stats"])
+v1_router = APIRouter(prefix="/api/v1/reading-records", tags=["stats"])
+legacy_router = APIRouter(
+    prefix="/api/stats", tags=["stats"], route_class=DeprecatedRoute, include_in_schema=False
+)
 
 _RESPONSES: dict[int | str, dict[str, Any]] = {
     400: {
@@ -27,7 +31,8 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 
 
-@router.get("", response_model=StatsResponse, responses=_RESPONSES, summary="내 독서 통계")
+@v1_router.get("/stats", response_model=StatsResponse, responses=_RESPONSES, summary="내 독서 통계")
+@legacy_router.get("", response_model=StatsResponse, responses=_RESPONSES)
 async def get_stats(
     user: CurrentUser,
     period: Annotated[

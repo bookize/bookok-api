@@ -5,8 +5,14 @@ from datetime import date
 import pytest
 from pydantic import ValidationError
 
-from app.features.stats.schemas import AllPeriod, MonthPeriod, PeriodInfo, StatRecord, YearPeriod
-from app.features.stats.service import compute_stats, parse_period
+from app.modules.bookok.stats.schemas import (
+    AllPeriod,
+    MonthPeriod,
+    PeriodInfo,
+    StatRecord,
+    YearPeriod,
+)
+from app.modules.bookok.stats.service import compute_stats, parse_period
 
 
 def rec(read_date: str, rating: float, category: str = "NOVEL"):

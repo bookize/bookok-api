@@ -16,11 +16,11 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.books import Book, BookScrap
-from app.core.reading_records import ReadingRecord
 from app.core.users import User
-from app.features.records import service
-from app.features.records.errors import BookInUse, ManualBookNotFound
-from app.features.records.schemas import CreateRecordRequest, UpdateManualBookRequest
+from app.modules.bookok.models import ReadingRecord
+from app.modules.bookok.records import service
+from app.modules.bookok.records.errors import BookInUse, ManualBookNotFound
+from app.modules.bookok.records.schemas import CreateRecordRequest, UpdateManualBookRequest
 
 ISBN = "9791141691370"
 

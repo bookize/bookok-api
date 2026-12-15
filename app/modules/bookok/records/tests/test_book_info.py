@@ -13,10 +13,10 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.core.errors import UpstreamUnavailable
-from app.features.records import service
-from app.features.records.repository import ManualBookRow, RecordRow
 from app.integrations.yes24 import catalog
 from app.integrations.yes24.catalog import Yes24Book
+from app.modules.bookok.records import service
+from app.modules.bookok.records.repository import ManualBookRow, RecordRow
 
 CREATED = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
 

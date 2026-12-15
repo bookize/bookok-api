@@ -13,7 +13,7 @@ from sqlalchemy import delete, extract, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.reading_records import ReadingGoal, ReadingRecord
+from app.modules.bookok.models import ReadingGoal, ReadingRecord
 
 
 @dataclass(frozen=True)

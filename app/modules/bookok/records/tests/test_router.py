@@ -1,4 +1,4 @@
-"""독서 기록·직접 입력 도서 API(/api/reading-records, /api/manual-books).
+"""독서 기록·직접 입력 도서 API(/api/v1/reading-records, /api/v1/manual-books).
 
 메모리 SQLite와 테스트 키를 쓴다. 예스24는 catalog.lookup 대역(실제 호출 없음).
 회원은 토큰만으로 만들어진다(첫 호출 때 생성). 요청 제한 카운터가 섞이지 않게 회원마다
@@ -66,11 +66,11 @@ def record(headers, day: str = "2026-01-10", **fields: Any):
     if "isbn13" not in fields and "bookId" not in fields:
         fields["isbn13"] = ISBN
     body = {"readDate": day, "rating": 4.5, **fields}
-    return client.post("/api/reading-records", json=body, headers=headers)
+    return client.post("/api/v1/reading-records", json=body, headers=headers)
 
 
 def manual_book(headers, title: str = "우리 동네 그림책", **extra: Any) -> str:
-    resp = client.post("/api/manual-books", json={"title": title, **extra}, headers=headers)
+    resp = client.post("/api/v1/manual-books", json={"title": title, **extra}, headers=headers)
     assert resp.status_code == 201, resp.text
     return resp.json()["id"]
 
@@ -81,12 +81,12 @@ def manual_book(headers, title: str = "우리 동네 그림책", **extra: Any) -
 @pytest.mark.parametrize(
     ("method", "path"),
     [
-        ("GET", "/api/reading-records"),
-        ("POST", "/api/reading-records"),
-        ("GET", "/api/reading-records/6f1c2a3e-8b4d-4e5f-9a7b-1c2d3e4f5a6b"),
-        ("PATCH", "/api/reading-records/6f1c2a3e-8b4d-4e5f-9a7b-1c2d3e4f5a6b"),
-        ("DELETE", "/api/reading-records/6f1c2a3e-8b4d-4e5f-9a7b-1c2d3e4f5a6b"),
-        ("POST", "/api/manual-books"),
+        ("GET", "/api/v1/reading-records"),
+        ("POST", "/api/v1/reading-records"),
+        ("GET", "/api/v1/reading-records/6f1c2a3e-8b4d-4e5f-9a7b-1c2d3e4f5a6b"),
+        ("PATCH", "/api/v1/reading-records/6f1c2a3e-8b4d-4e5f-9a7b-1c2d3e4f5a6b"),
+        ("DELETE", "/api/v1/reading-records/6f1c2a3e-8b4d-4e5f-9a7b-1c2d3e4f5a6b"),
+        ("POST", "/api/v1/manual-books"),
     ],
 )
 def test_login_is_required(memory_db, method, path) -> None:
@@ -161,7 +161,7 @@ def test_yes24_outage_blocks_only_new_isbn_records(memory_db, yes24) -> None:
 )
 def test_book_must_be_given_by_exactly_one_of_isbn_and_book_id(memory_db, yes24, book) -> None:
     resp = client.post(
-        "/api/reading-records",
+        "/api/v1/reading-records",
         json={"readDate": "2026-01-10", "rating": 4, **book},
         headers=member(),
     )
@@ -182,7 +182,7 @@ def test_book_must_be_given_by_exactly_one_of_isbn_and_book_id(memory_db, yes24,
 )
 def test_invalid_create_input_is_400_with_field(memory_db, yes24, override, field) -> None:
     body = {"isbn13": ISBN, "readDate": "2026-01-10", "rating": 4, **override}
-    resp = client.post("/api/reading-records", json=body, headers=member())
+    resp = client.post("/api/v1/reading-records", json=body, headers=member())
     assert (resp.status_code, resp.json()) == (400, {"error": "invalid_input", "field": field})
 
 
@@ -192,7 +192,7 @@ def test_invalid_create_input_is_400_with_field(memory_db, yes24, override, fiel
 def test_manual_book_is_created_and_recorded_by_book_id(memory_db, yes24) -> None:
     h = member()
     resp = client.post(
-        "/api/manual-books",
+        "/api/v1/manual-books",
         json={"title": "  우리 동네 그림책 ", "authors": [" 홍길동 "], "category": "CHILD_YA"},
         headers=h,
     )
@@ -221,7 +221,7 @@ def test_manual_book_is_created_and_recorded_by_book_id(memory_db, yes24) -> Non
 
 
 def test_manual_book_defaults_to_etc_without_authors(memory_db) -> None:
-    resp = client.post("/api/manual-books", json={"title": "저자 모름"}, headers=member())
+    resp = client.post("/api/v1/manual-books", json={"title": "저자 모름"}, headers=member())
     assert resp.status_code == 201
     assert (resp.json()["authors"], resp.json()["category"]) == ([], "ETC")
 
@@ -239,7 +239,7 @@ def test_manual_book_defaults_to_etc_without_authors(memory_db) -> None:
     ],
 )
 def test_invalid_manual_book_is_400_with_field(memory_db, body, field) -> None:
-    resp = client.post("/api/manual-books", json=body, headers=member())
+    resp = client.post("/api/v1/manual-books", json=body, headers=member())
     assert (resp.status_code, resp.json()) == (400, {"error": "invalid_input", "field": field})
 
 
@@ -271,7 +271,7 @@ def test_list_is_newest_first_and_paginates_with_cursor(memory_db, yes24) -> Non
     h = member()
     seed_library(h)
 
-    whole = client.get("/api/reading-records", headers=h).json()
+    whole = client.get("/api/v1/reading-records", headers=h).json()
     assert whole["nextCursor"] is None
     assert [i["readDate"] for i in whole["items"]] == [
         "2026-04-01",
@@ -284,7 +284,7 @@ def test_list_is_newest_first_and_paginates_with_cursor(memory_db, yes24) -> Non
     seen, cursor = [], None
     for _ in range(10):
         params: dict[str, Any] = {"limit": 2, **({"cursor": cursor} if cursor else {})}
-        page = client.get("/api/reading-records", params=params, headers=h).json()
+        page = client.get("/api/v1/reading-records", params=params, headers=h).json()
         seen += [i["id"] for i in page["items"]]
         cursor = page["nextCursor"]
         if cursor is None:
@@ -298,14 +298,15 @@ def test_list_filters_and_is_limited_to_my_records(memory_db, yes24) -> None:
     record(other)  # 남의 기록은 보이지 않는다
 
     def count_of(**params: Any) -> int:
-        return len(client.get("/api/reading-records", params=params, headers=mine).json()["items"])
+        res = client.get("/api/v1/reading-records", params=params, headers=mine)
+        return len(res.json()["items"])
 
     assert count_of() == 5
     assert count_of(year=2026) == 4
     assert count_of(year=2026, month=3) == 3
     assert count_of(category="ETC") == 5
     assert count_of(category="NOVEL") == 0
-    assert len(client.get("/api/reading-records", headers=other).json()["items"]) == 1
+    assert len(client.get("/api/v1/reading-records", headers=other).json()["items"]) == 1
 
 
 @pytest.mark.parametrize(
@@ -320,7 +321,7 @@ def test_list_filters_and_is_limited_to_my_records(memory_db, yes24) -> None:
     ],
 )
 def test_invalid_list_query_is_400(memory_db, yes24, params, field) -> None:
-    resp = client.get("/api/reading-records", params=params, headers=member())
+    resp = client.get("/api/v1/reading-records", params=params, headers=member())
     assert (resp.status_code, resp.json()) == (400, {"error": "invalid_input", "field": field})
 
 
@@ -332,7 +333,7 @@ def test_list_survives_a_yes24_outage_with_empty_book_info(memory_db, yes24) -> 
     yes24.down = True
     catalog.clear_cache()
 
-    resp = client.get("/api/reading-records", headers=h)
+    resp = client.get("/api/v1/reading-records", headers=h)
     assert resp.status_code == 200
     by_isbn = {i["book"]["isbn13"]: i for i in resp.json()["items"]}
     assert by_isbn[ISBN]["book"]["title"] is None
@@ -346,7 +347,7 @@ def test_list_survives_a_yes24_outage_with_empty_book_info(memory_db, yes24) -> 
 def test_get_patch_delete_one_record(memory_db, yes24) -> None:
     h = member()
     rid = record(h, review="좋았다", categoryOverride="HISTORY").json()["id"]
-    url = f"/api/reading-records/{rid}"
+    url = f"/api/v1/reading-records/{rid}"
 
     got = client.get(url, headers=h)
     assert (got.status_code, got.json()["id"], got.json()["category"]) == (200, rid, "HISTORY")
@@ -372,20 +373,20 @@ def test_get_patch_delete_one_record(memory_db, yes24) -> None:
 def test_other_members_or_unknown_record_is_404_not_found(memory_db, yes24) -> None:
     owner, other = member(), member()
     rid = record(owner).json()["id"]
-    url = f"/api/reading-records/{rid}"
+    url = f"/api/v1/reading-records/{rid}"
 
     for resp in (
         client.get(url, headers=other),
         client.patch(url, json={"rating": 1}, headers=other),
         client.delete(url, headers=other),
-        client.get("/api/reading-records/6f1c2a3e-8b4d-4e5f-9a7b-1c2d3e4f5a6b", headers=owner),
+        client.get("/api/v1/reading-records/6f1c2a3e-8b4d-4e5f-9a7b-1c2d3e4f5a6b", headers=owner),
     ):
         assert (resp.status_code, resp.json()) == (404, {"error": "not_found"})
     assert client.get(url, headers=owner).json()["rating"] == 4.5  # 남의 시도는 바꾸지 못했다
 
 
 def test_malformed_record_id_is_400(memory_db) -> None:
-    resp = client.get("/api/reading-records/not-a-uuid", headers=member())
+    resp = client.get("/api/v1/reading-records/not-a-uuid", headers=member())
     assert (resp.status_code, resp.json()) == (
         400,
         {"error": "invalid_input", "field": "record_id"},
@@ -406,7 +407,7 @@ def test_malformed_record_id_is_400(memory_db) -> None:
 def test_invalid_patch_is_400(memory_db, yes24, body, field) -> None:
     h = member()
     rid = record(h).json()["id"]
-    resp = client.patch(f"/api/reading-records/{rid}", json=body, headers=h)
+    resp = client.patch(f"/api/v1/reading-records/{rid}", json=body, headers=h)
     assert (resp.status_code, resp.json()["error"]) == (400, "invalid_input")
     assert resp.json().get("field") == field
 
@@ -416,11 +417,11 @@ def test_patch_moving_onto_the_same_book_and_day_is_409(memory_db, yes24) -> Non
     record(h, "2026-01-10")
     second = record(h, "2026-01-11").json()["id"]
     resp = client.patch(
-        f"/api/reading-records/{second}", json={"readDate": "2026-01-10"}, headers=h
+        f"/api/v1/reading-records/{second}", json={"readDate": "2026-01-10"}, headers=h
     )
     assert (resp.status_code, resp.json()) == (409, {"error": "duplicate_record"})
     free = client.patch(
-        f"/api/reading-records/{second}", json={"readDate": "2026-01-12"}, headers=h
+        f"/api/v1/reading-records/{second}", json={"readDate": "2026-01-12"}, headers=h
     )
     assert free.json()["readDate"] == "2026-01-12"
 
@@ -441,7 +442,7 @@ def test_record_creation_is_limited_to_30_per_minute_per_member(memory_db, yes24
     assert int(limited.headers["Retry-After"]) >= 1
     assert record(member(), isbn13=ISBN).status_code == 201  # 다른 회원은 영향이 없다
     # 조회는 제한하지 않는다
-    assert client.get("/api/reading-records", headers=h).status_code == 200
+    assert client.get("/api/v1/reading-records", headers=h).status_code == 200
 
 
 # ---- 옛 앱(Hono) 테스트에서 옮긴 경계 케이스 ----
@@ -450,9 +451,9 @@ def test_record_creation_is_limited_to_30_per_minute_per_member(memory_db, yes24
 @pytest.mark.parametrize(
     ("method", "path"),
     [
-        ("POST", "/api/reading-records"),
-        ("POST", "/api/manual-books"),
-        ("PATCH", "/api/reading-records/6f1c2a3e-8b4d-4e5f-9a7b-1c2d3e4f5a6b"),
+        ("POST", "/api/v1/reading-records"),
+        ("POST", "/api/v1/manual-books"),
+        ("PATCH", "/api/v1/reading-records/6f1c2a3e-8b4d-4e5f-9a7b-1c2d3e4f5a6b"),
     ],
 )
 def test_malformed_json_body_is_400(memory_db, method, path) -> None:
@@ -466,10 +467,10 @@ def test_malformed_json_body_is_400(memory_db, method, path) -> None:
 def test_blank_review_clears_the_review(memory_db, yes24, blank) -> None:
     h = member()
     rid = record(h, review="처음").json()["id"]
-    resp = client.patch(f"/api/reading-records/{rid}", json={"review": blank}, headers=h)
+    resp = client.patch(f"/api/v1/reading-records/{rid}", json={"review": blank}, headers=h)
     assert resp.status_code == 200
     assert resp.json()["review"] is None
-    assert client.get(f"/api/reading-records/{rid}", headers=h).json()["review"] is None
+    assert client.get(f"/api/v1/reading-records/{rid}", headers=h).json()["review"] is None
 
 
 def test_create_trims_the_review_and_blank_review_is_stored_as_none(memory_db, yes24) -> None:
@@ -481,7 +482,7 @@ def test_create_trims_the_review_and_blank_review_is_stored_as_none(memory_db, y
 def test_deleting_twice_is_404_the_second_time(memory_db, yes24) -> None:
     h = member()
     rid = record(h).json()["id"]
-    url = f"/api/reading-records/{rid}"
+    url = f"/api/v1/reading-records/{rid}"
     assert client.delete(url, headers=h).status_code == 204
     again = client.delete(url, headers=h)
     assert (again.status_code, again.json()) == (404, {"error": "not_found"})
@@ -489,3 +490,51 @@ def test_deleting_twice_is_404_the_second_time(memory_db, yes24) -> None:
 
 def test_today_in_kst_can_be_recorded(memory_db, yes24) -> None:
     assert record(member(), today_kst().isoformat()).status_code == 201
+
+
+def test_legacy_routes_return_deprecation_header_and_share_rate_limit(memory_db, yes24) -> None:
+    h = member()
+    book = manual_book(h)
+
+    created = client.post(
+        "/api/reading-records",
+        json={"bookId": book, "readDate": "2026-01-01", "rating": 4},
+        headers=h,
+    )
+    assert created.status_code == 201
+    assert created.headers["deprecation"] == "true"
+    rid = created.json()["id"]
+
+    listed = client.get("/api/reading-records", headers=h)
+    assert listed.status_code == 200
+    assert listed.headers["deprecation"] == "true"
+
+    fetched = client.get(f"/api/reading-records/{rid}", headers=h)
+    assert fetched.status_code == 200
+    assert fetched.headers["deprecation"] == "true"
+
+    patched = client.patch(f"/api/reading-records/{rid}", json={"rating": 5}, headers=h)
+    assert patched.status_code == 200
+    assert patched.headers["deprecation"] == "true"
+
+    deleted = client.delete(f"/api/reading-records/{rid}", headers=h)
+    assert deleted.status_code == 204
+    assert deleted.headers["deprecation"] == "true"
+
+    missing = client.delete(f"/api/reading-records/{rid}", headers=h)
+    assert missing.status_code == 404
+    assert missing.headers["deprecation"] == "true"
+
+    # 구버전 POST 1건을 포함해 총 30회 한도를 v1과 공유한다
+    remaining_days = [f"2026-01-{d:02d}" for d in range(2, 31)]
+    for day in remaining_days:
+        assert record(h, day, bookId=book).status_code == 201
+
+    limited_legacy = client.post(
+        "/api/reading-records",
+        json={"bookId": book, "readDate": "2026-02-01", "rating": 4},
+        headers=h,
+    )
+    assert limited_legacy.status_code == 429
+    assert limited_legacy.json()["error"] == "rate_limited"
+    assert record(h, "2026-02-02", bookId=book).status_code == 429

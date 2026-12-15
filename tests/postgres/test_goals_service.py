@@ -1,8 +1,9 @@
 """연간 독서 목표 서비스를 실제 Postgres(api_core 역할, RLS)로 확인한다(#73).
 
-메모리 SQLite 테스트(app/features/goals/tests/test_router.py)가 보지 못하는 것: 본인 행만 보이는 RLS
-아래의 덮어쓰기(UPDATE ... RETURNING)·삭제, 같은 해를 동시에 처음 정할 때의 기본키 충돌 복구,
-Postgres의 `EXTRACT(year ...)`(numeric)로 센 연도별 기록 수. 테스트 데이터는 가짜 uuid·ISBN만 쓴다.
+메모리 SQLite 테스트(app/modules/bookok/goals/tests/test_router.py)가 보지 못하는 것:
+본인 행만 보이는 RLS 아래의 덮어쓰기(UPDATE ... RETURNING)·삭제, 같은 해를 동시에 처음 정할 때의
+기본키 충돌 복구, Postgres의 `EXTRACT(year ...)`(numeric)로 센 연도별 기록 수. 테스트 데이터는 가짜
+uuid·ISBN만 쓴다.
 """
 
 import asyncio
@@ -16,8 +17,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.features.goals import service
-from app.features.goals.errors import GoalNotFound
+from app.modules.bookok.goals import service
+from app.modules.bookok.goals.errors import GoalNotFound
 
 pytestmark = [pytest.mark.postgres, pytest.mark.usefixtures("app_db")]
 

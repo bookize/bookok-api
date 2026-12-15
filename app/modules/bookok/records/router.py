@@ -1,4 +1,4 @@
-"""성인 독서 기록(/api/reading-records)과 직접 입력 도서(/api/manual-books).
+"""성인 독서 기록(/api/v1/reading-records)과 직접 입력 도서(/api/v1/manual-books).
 
 로그인이 필요하다(CurrentUser). 성인 경로라 App Check는 요구하지 않는다(docs/09-shared-backend.md
 4장). 회원 id와 기록 내용은 로그에 남기지 않는다.
@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from fastapi.responses import JSONResponse
 
 from app.core.auth import CurrentUser
+from app.core.deprecation import DeprecatedRoute
 from app.core.errors import (
     ErrorResponse,
     InvalidField,
@@ -34,7 +35,10 @@ from .schemas import (
     UpdateRecordRequest,
 )
 
-router = APIRouter(prefix="/api", tags=["reading-records"])
+v1_router = APIRouter(prefix="/api/v1", tags=["reading-records"])
+legacy_router = APIRouter(
+    prefix="/api", tags=["reading-records"], route_class=DeprecatedRoute, include_in_schema=False
+)
 
 # 기록 등록은 새 ISBN이면 예스24를 부르므로 회원당 분당 30회로 막는다(옛 앱과 같다).
 # 직접 입력 도서 등록도 같은 한도를 따로 센다. 메모리 기반이라 인스턴스 하나 기준이다(#54)
@@ -78,11 +82,16 @@ def _error(status: int, code: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"error": code})
 
 
-@router.get(
+@v1_router.get(
     "/reading-records",
     response_model=RecordListResponse,
     responses={**_AUTH, **_INPUT, **_UPSTREAM},
     summary="내 독서 기록 목록",
+)
+@legacy_router.get(
+    "/reading-records",
+    response_model=RecordListResponse,
+    responses={**_AUTH, **_INPUT, **_UPSTREAM},
 )
 async def list_records(
     query: Annotated[ListRecordsQuery, Query()], user: CurrentUser
@@ -97,7 +106,7 @@ async def list_records(
     )
 
 
-@router.post(
+@v1_router.post(
     "/reading-records",
     status_code=201,
     response_model=RecordItem,
@@ -112,6 +121,20 @@ async def list_records(
     },
     summary="독서 기록 등록",
 )
+@legacy_router.post(
+    "/reading-records",
+    status_code=201,
+    response_model=RecordItem,
+    dependencies=[_RECORD_CREATE_LIMIT],
+    responses={
+        **_AUTH,
+        **_INPUT,
+        **_LIMITED,
+        **_DUPLICATE,
+        **_UPSTREAM,
+        404: {"model": ErrorResponse, "description": "예스24에 없는 ISBN(book_not_found)"},
+    },
+)
 async def create_record(req: CreateRecordRequest, user: CurrentUser) -> RecordItem | JSONResponse:
     """책은 `isbn13`(검색해서 고른 책) 또는 `bookId`(직접 입력한 책) 중 하나로 지정한다."""
     try:
@@ -123,11 +146,16 @@ async def create_record(req: CreateRecordRequest, user: CurrentUser) -> RecordIt
     return await service.to_item(row)
 
 
-@router.get(
+@v1_router.get(
     "/reading-records/{record_id}",
     response_model=RecordItem,
     responses={**_AUTH, **_INPUT, **_RECORD_NOT_FOUND, **_UPSTREAM},
     summary="독서 기록 하나",
+)
+@legacy_router.get(
+    "/reading-records/{record_id}",
+    response_model=RecordItem,
+    responses={**_AUTH, **_INPUT, **_RECORD_NOT_FOUND, **_UPSTREAM},
 )
 async def get_record(record_id: UUID, user: CurrentUser) -> RecordItem | JSONResponse:
     try:
@@ -137,11 +165,16 @@ async def get_record(record_id: UUID, user: CurrentUser) -> RecordItem | JSONRes
     return await service.to_item(row)
 
 
-@router.patch(
+@v1_router.patch(
     "/reading-records/{record_id}",
     response_model=RecordItem,
     responses={**_AUTH, **_INPUT, **_RECORD_NOT_FOUND, **_DUPLICATE, **_UPSTREAM},
     summary="독서 기록 수정",
+)
+@legacy_router.patch(
+    "/reading-records/{record_id}",
+    response_model=RecordItem,
+    responses={**_AUTH, **_INPUT, **_RECORD_NOT_FOUND, **_DUPLICATE, **_UPSTREAM},
 )
 async def update_record(
     record_id: UUID, req: UpdateRecordRequest, user: CurrentUser
@@ -156,12 +189,18 @@ async def update_record(
     return await service.to_item(row)
 
 
-@router.delete(
+@v1_router.delete(
     "/reading-records/{record_id}",
     status_code=204,
     response_class=Response,
     responses={**_AUTH, **_INPUT, **_RECORD_NOT_FOUND},
     summary="독서 기록 삭제",
+)
+@legacy_router.delete(
+    "/reading-records/{record_id}",
+    status_code=204,
+    response_class=Response,
+    responses={**_AUTH, **_INPUT, **_RECORD_NOT_FOUND},
 )
 async def delete_record(record_id: UUID, user: CurrentUser) -> Response:
     try:
@@ -171,7 +210,7 @@ async def delete_record(record_id: UUID, user: CurrentUser) -> Response:
     return Response(status_code=204)
 
 
-@router.post(
+@v1_router.post(
     "/manual-books",
     status_code=201,
     response_model=ManualBookResponse,
@@ -179,17 +218,29 @@ async def delete_record(record_id: UUID, user: CurrentUser) -> Response:
     responses={**_AUTH, **_INPUT, **_LIMITED},
     summary="직접 입력 도서 등록",
 )
+@legacy_router.post(
+    "/manual-books",
+    status_code=201,
+    response_model=ManualBookResponse,
+    dependencies=[_MANUAL_BOOK_CREATE_LIMIT],
+    responses={**_AUTH, **_INPUT, **_LIMITED},
+)
 async def create_manual_book(req: CreateManualBookRequest, user: CurrentUser) -> ManualBookResponse:
     """검색에 없는 책을 직접 만든다. 만든 회원만 볼 수 있고, 응답의 `id`를 기록 등록의
     `bookId`로 쓴다."""
     return service.manual_book_response(await service.create_manual_book(user.id, req))
 
 
-@router.get(
+@v1_router.get(
     "/manual-books",
     response_model=ManualBookListResponse,
     responses=_AUTH,
     summary="내 직접 입력 도서 목록",
+)
+@legacy_router.get(
+    "/manual-books",
+    response_model=ManualBookListResponse,
+    responses=_AUTH,
 )
 async def list_manual_books(user: CurrentUser) -> ManualBookListResponse:
     """내가 만든 직접 입력 도서를 최신순으로(최대 100권, 페이지 없음)."""
@@ -197,11 +248,16 @@ async def list_manual_books(user: CurrentUser) -> ManualBookListResponse:
     return ManualBookListResponse(items=[service.manual_book_response(r) for r in rows])
 
 
-@router.patch(
+@v1_router.patch(
     "/manual-books/{book_id}",
     response_model=ManualBookResponse,
     responses={**_AUTH, **_INPUT, **_MANUAL_BOOK_NOT_FOUND},
     summary="직접 입력 도서 수정",
+)
+@legacy_router.patch(
+    "/manual-books/{book_id}",
+    response_model=ManualBookResponse,
+    responses={**_AUTH, **_INPUT, **_MANUAL_BOOK_NOT_FOUND},
 )
 async def update_manual_book(
     book_id: UUID, req: UpdateManualBookRequest, user: CurrentUser
@@ -215,7 +271,7 @@ async def update_manual_book(
     return service.manual_book_response(row)
 
 
-@router.delete(
+@v1_router.delete(
     "/manual-books/{book_id}",
     status_code=204,
     response_class=Response,
@@ -229,6 +285,20 @@ async def update_manual_book(
         },
     },
     summary="직접 입력 도서 삭제",
+)
+@legacy_router.delete(
+    "/manual-books/{book_id}",
+    status_code=204,
+    response_class=Response,
+    responses={
+        **_AUTH,
+        **_INPUT,
+        **_MANUAL_BOOK_NOT_FOUND,
+        409: {
+            "model": ErrorResponse,
+            "description": "기록이나 찜이 쓰고 있어 지울 수 없음(book_in_use). 그 기록부터 지운다",
+        },
+    },
 )
 async def delete_manual_book(book_id: UUID, user: CurrentUser) -> Response:
     try:

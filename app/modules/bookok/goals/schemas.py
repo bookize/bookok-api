@@ -1,6 +1,6 @@
-"""성인 연간 독서 목표 계약(/api/reading-goals, 이슈 #73).
+"""성인 연간 독서 목표 계약(/api/v1/reading-goals, 이슈 #73).
 
-API 스키마는 CamelModel. 연도·권수의 범위는 DB의 CHECK(`app/core/reading_records.py`의
+API 스키마는 CamelModel. 연도·권수의 범위는 DB의 CHECK(`app/modules/bookok/models.py`의
 `ReadingGoal`, 마이그레이션 `0007`)와 같고, 이 값들이 어긋나지 않는지는 `tests/postgres`가 본다.
 """
 

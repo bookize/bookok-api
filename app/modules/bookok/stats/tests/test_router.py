@@ -1,4 +1,4 @@
-"""독서 통계 API(/api/stats): 인증, 기간, 회원 격리, 예스24를 부르지 않음.
+"""독서 통계 API(/api/v1/reading-records/stats): 인증, 기간, 회원 격리, 예스24를 부르지 않음.
 
 메모리 SQLite와 테스트 키를 쓴다. 기록은 기록 API로 만들고, 통계가 그것을 올바르게 읽는지 본다.
 """
@@ -27,7 +27,7 @@ def member() -> dict[str, str]:
 
 def manual_book(headers, category: str = "NOVEL") -> str:
     resp = client.post(
-        "/api/manual-books", json={"title": "책", "category": category}, headers=headers
+        "/api/v1/manual-books", json={"title": "책", "category": category}, headers=headers
     )
     assert resp.status_code == 201, resp.text
     return resp.json()["id"]
@@ -35,11 +35,11 @@ def manual_book(headers, category: str = "NOVEL") -> str:
 
 def add(headers, book_id: str, day: str, rating: float, **extra: Any) -> None:
     body = {"bookId": book_id, "readDate": day, "rating": rating, **extra}
-    assert client.post("/api/reading-records", json=body, headers=headers).status_code == 201
+    assert client.post("/api/v1/reading-records", json=body, headers=headers).status_code == 201
 
 
 def stats(headers, **params: Any):
-    return client.get("/api/stats", params=params, headers=headers)
+    return client.get("/api/v1/reading-records/stats", params=params, headers=headers)
 
 
 @pytest.fixture
@@ -56,7 +56,7 @@ def library(memory_db):
 
 
 def test_login_is_required(memory_db) -> None:
-    resp = client.get("/api/stats")
+    resp = client.get("/api/v1/reading-records/stats")
     assert (resp.status_code, resp.json()) == (401, {"error": "unauthorized"})
 
 
@@ -126,7 +126,7 @@ def test_stats_never_call_yes24(memory_db, monkeypatch) -> None:
     monkeypatch.setattr(catalog, "lookup", working)
     h = member()
     body = {"isbn13": ISBN, "readDate": "2026-01-10", "rating": 4}
-    assert client.post("/api/reading-records", json=body, headers=h).status_code == 201
+    assert client.post("/api/v1/reading-records", json=body, headers=h).status_code == 201
 
     async def forbidden(isbn13: str) -> None:
         raise AssertionError("통계가 예스24를 불렀다")
@@ -164,3 +164,14 @@ def test_empty_member_still_gets_full_bucket_axes_for_year_and_month(memory_db) 
     assert (len(feb_leap), feb_leap[-1]["key"]) == (29, "29")  # 윤년 2월 29일
     assert len(stats(h, period="month", year=2026, month=2).json()["buckets"]) == 28
     assert len(stats(h, period="month", year=2026, month=4).json()["buckets"]) == 30
+
+
+def test_stats_precedes_record_id_route_and_legacy_returns_deprecation(library) -> None:
+    v1_resp = stats(library)
+    assert v1_resp.status_code == 200
+    assert v1_resp.json()["totalCount"] == 5
+
+    legacy_resp = client.get("/api/stats", headers=library)
+    assert legacy_resp.status_code == 200
+    assert legacy_resp.headers["deprecation"] == "true"
+    assert legacy_resp.json() == v1_resp.json()

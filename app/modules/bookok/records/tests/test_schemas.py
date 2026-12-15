@@ -7,9 +7,13 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.dates import today_kst
-from app.features.records import schemas
-from app.features.records.cursor import InvalidCursor, decode_cursor, encode_cursor
-from app.features.records.schemas import CreateRecordRequest, ListRecordsQuery, UpdateRecordRequest
+from app.modules.bookok.records import schemas
+from app.modules.bookok.records.cursor import InvalidCursor, decode_cursor, encode_cursor
+from app.modules.bookok.records.schemas import (
+    CreateRecordRequest,
+    ListRecordsQuery,
+    UpdateRecordRequest,
+)
 
 ISBN = "9791141691370"
 

@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.books import Book, BookScrap
-from app.core.reading_records import ReadingRecord
+from app.modules.bookok.models import ReadingRecord
 
 from .errors import BookInUse, DuplicateRecord
 

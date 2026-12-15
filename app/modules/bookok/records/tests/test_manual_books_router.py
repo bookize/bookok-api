@@ -1,4 +1,4 @@
-"""직접 입력 도서 목록·수정·삭제 API(/api/manual-books, #72).
+"""직접 입력 도서 목록·수정·삭제 API(/api/v1/manual-books, #72).
 
 인증, 입력 검증, 회원 격리, 기록과의 관계를 본다.
 
@@ -20,7 +20,7 @@ pytestmark = pytest.mark.usefixtures("auth_settings")
 
 client = TestClient(app)
 _uids = count(1)
-URL = "/api/manual-books"
+URL = "/api/v1/manual-books"
 UNKNOWN = "6f1c2a3e-8b4d-4e5f-9a7b-1c2d3e4f5a6b"
 
 
@@ -40,7 +40,7 @@ def patch(headers, book_id: str, **body: Any):
 
 def record(headers, book_id: str, day: str = "2026-01-10") -> str:
     body = {"bookId": book_id, "readDate": day, "rating": 4}
-    resp = client.post("/api/reading-records", json=body, headers=headers)
+    resp = client.post("/api/v1/reading-records", json=body, headers=headers)
     assert resp.status_code == 201, resp.text
     return resp.json()["id"]
 
@@ -116,7 +116,7 @@ def test_patch_of_a_used_book_shows_up_in_the_record(memory_db) -> None:
 
     assert patch(h, book["id"], title="새 제목", category="SCIENCE").status_code == 200
 
-    shown = client.get(f"/api/reading-records/{record_id}", headers=h).json()
+    shown = client.get(f"/api/v1/reading-records/{record_id}", headers=h).json()
     assert shown["book"]["title"] == "새 제목"
     assert shown["category"] == "SCIENCE"  # 직접 지정이 없는 기록은 책의 카테고리를 따른다
 
@@ -184,7 +184,7 @@ def test_delete_of_a_book_with_a_record_is_a_conflict_until_the_record_is_gone(m
     assert (resp.status_code, resp.json()) == (409, {"error": "book_in_use"})
     assert titles(h) == ["우리 동네 그림책"]
 
-    assert client.delete(f"/api/reading-records/{record_id}", headers=h).status_code == 204
+    assert client.delete(f"/api/v1/reading-records/{record_id}", headers=h).status_code == 204
     assert client.delete(f"{URL}/{book['id']}", headers=h).status_code == 204
     assert titles(h) == []
 
@@ -210,3 +210,37 @@ def test_delete_twice_is_not_found(memory_db) -> None:
 def test_delete_with_a_malformed_id_is_rejected(memory_db) -> None:
     resp = client.delete(f"{URL}/not-a-uuid", headers=member())
     assert (resp.status_code, resp.json()) == (400, {"error": "invalid_input", "field": "book_id"})
+
+
+def test_legacy_routes_return_deprecation_header_and_share_rate_limit(memory_db) -> None:
+    h = member()
+
+    created = client.post("/api/manual-books", json={"title": "구버전 책"}, headers=h)
+    assert created.status_code == 201
+    assert created.headers["deprecation"] == "true"
+    book_id = created.json()["id"]
+
+    listed = client.get("/api/manual-books", headers=h)
+    assert listed.status_code == 200
+    assert listed.headers["deprecation"] == "true"
+
+    patched = client.patch(f"/api/manual-books/{book_id}", json={"title": "수정한 책"}, headers=h)
+    assert patched.status_code == 200
+    assert patched.headers["deprecation"] == "true"
+
+    deleted = client.delete(f"/api/manual-books/{book_id}", headers=h)
+    assert deleted.status_code == 204
+    assert deleted.headers["deprecation"] == "true"
+
+    missing = client.delete(f"/api/manual-books/{book_id}", headers=h)
+    assert missing.status_code == 404
+    assert missing.headers["deprecation"] == "true"
+
+    # 구버전 POST 1건을 포함해 분당 30회 한도를 v1과 공유한다
+    for i in range(29):
+        create(h, title=f"도서 {i}")
+
+    limited_legacy = client.post("/api/manual-books", json={"title": "한도 초과"}, headers=h)
+    assert limited_legacy.status_code == 429
+    assert limited_legacy.json()["error"] == "rate_limited"
+    assert client.post(URL, json={"title": "v1도 초과"}, headers=h).status_code == 429
