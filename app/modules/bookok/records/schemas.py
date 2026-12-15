@@ -107,7 +107,7 @@ CategoryCode = Annotated[
     str,
     AfterValidator(_known_category),
     Field(
-        description="표준 카테고리 코드(`GET /api/categories`)",
+        description="표준 카테고리 코드(`GET /api/v1/categories`)",
         json_schema_extra={"enum": _CATEGORY_ENUM},
     ),
 ]

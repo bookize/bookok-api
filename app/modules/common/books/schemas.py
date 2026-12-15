@@ -23,7 +23,7 @@ class BookSummaryItem(CamelModel):
         description="출간일 YYYY-MM-DD. 모르면 빈 문자열", examples=["2026-10-21"]
     )
     category_code: str = Field(
-        description="표준 카테고리 코드(`GET /api/categories`)", examples=["NOVEL"]
+        description="표준 카테고리 코드(`GET /api/v1/categories`)", examples=["NOVEL"]
     )
     source_category: str = Field(
         description="예스24 원본 분류. 매핑 규칙이 바뀌어도 다시 분류하는 데 쓴다"

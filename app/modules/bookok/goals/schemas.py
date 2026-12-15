@@ -36,8 +36,11 @@ class GoalItem(CamelModel):
     year: int = Field(description=f"목표 연도({YEAR_MIN}~{YEAR_MAX})")
     target_count: int
     read_count: int = Field(
-        description="그 해에 읽은 기록 건수(읽은 날짜 기준, `GET /api/stats`의 `totalCount`와 같은 "
-        "기준). 진행률은 앱이 `readCount / targetCount`로 계산한다(목표를 넘으면 1을 넘는다)"
+        description=(
+            "그 해에 읽은 기록 건수(읽은 날짜 기준, `GET /api/v1/reading-records/stats`의 "
+            "`totalCount`와 같은 기준). 진행률은 앱이 `readCount / targetCount`로 계산한다"
+            "(목표를 넘으면 1을 넘는다)"
+        )
     )
 
 

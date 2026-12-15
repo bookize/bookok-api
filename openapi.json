@@ -11,7 +11,7 @@
           "추천"
         ],
         "summary": "고민 맞춤 도서 추천",
-        "description": "연령·분야·분량·고민을 받아 정보나루 인기 대출 도서 중 고민에 맞는 책 3권과 추천 이유를 돌려준다.\n\n**처리 흐름**\n1. 후보: 분야마다 연령별 최근 1년 인기 대출(정보나루)을 받아 학습참고서(초등이 아니면 아동 도서도)와\n   같은 책의 다른 권을 빼고 30권. 거른 뒤 후보가 적은 분야만 고르면 30권보다 적을 수 있다\n2. 책 정보: 후보마다 예스24에서 제목·표지·소개·목차·쪽수를 받는다\n3. 분량 필터: `pageRange` 밖의 책을 뺀다\n4. 순위: 고민과 책 소개의 임베딩 유사도 상위 3권\n5. 추천 이유: LLM이 책마다 이유를 만들고, 입력에 없는 고유명사·숫자가 있으면 정해진 문장으로 바꾼다\n\n**장애 시 동작** (가능하면 200으로 돌려주고 필드로 알린다)\n- 임베딩 장애: 대출 많은 순 3권, `concernApplied: false`, 추천 이유는 `reasonType: \"template\"`\n- LLM 장애·생성 결과 검사 실패·고민과의 유사도가 기준 미만인 책:\n  고른 책은 그대로, 해당 책의 `reasonType: \"template\"`\n- 예스24에서 정보를 못 받은 책: 빼고 추천\n- 정보나루 일부 분야만 실패: 남은 분야로 추천\n- 정보나루 전체 실패 또는 예스24 전체 실패: 503\n\n**호출 제한** (비로그인)\n- IP·세션(`X-Session-Id`)마다 하루 10회, 1분에 3회. 둘 다 한도 안이어야 받는다\n- 서비스 전체 하루 1,000회\n- 하루는 한국 시간 자정에 초기화. 입력 검증을 통과한 요청만 센다\n- 넘으면 429와 `reason`(`minute`·`daily`·`global`), `Retry-After` 헤더(초)\n\n조건에 맞는 책이 3권보다 적으면 있는 만큼(0~2권) 돌려준다.\n소장 도서관은 이 응답에 없다. 사용자가 책을 펼칠 때\n`GET /api/books/{isbn}/libraries`로 따로 조회한다.",
+        "description": "연령·분야·분량·고민을 받아 정보나루 인기 대출 도서 중 고민에 맞는 책 3권과 추천 이유를 돌려준다.\n\n**처리 흐름**\n1. 후보: 분야마다 연령별 최근 1년 인기 대출(정보나루)을 받아 학습참고서(초등이 아니면 아동 도서도)와\n   같은 책의 다른 권을 빼고 30권. 거른 뒤 후보가 적은 분야만 고르면 30권보다 적을 수 있다\n2. 책 정보: 후보마다 예스24에서 제목·표지·소개·목차·쪽수를 받는다\n3. 분량 필터: `pageRange` 밖의 책을 뺀다\n4. 순위: 고민과 책 소개의 임베딩 유사도 상위 3권\n5. 추천 이유: LLM이 책마다 이유를 만들고, 입력에 없는 고유명사·숫자가 있으면 정해진 문장으로 바꾼다\n\n**장애 시 동작** (가능하면 200으로 돌려주고 필드로 알린다)\n- 임베딩 장애: 대출 많은 순 3권, `concernApplied: false`, 추천 이유는 `reasonType: \"template\"`\n- LLM 장애·생성 결과 검사 실패·고민과의 유사도가 기준 미만인 책:\n  고른 책은 그대로, 해당 책의 `reasonType: \"template\"`\n- 예스24에서 정보를 못 받은 책: 빼고 추천\n- 정보나루 일부 분야만 실패: 남은 분야로 추천\n- 정보나루 전체 실패 또는 예스24 전체 실패: 503\n\n**호출 제한** (비로그인)\n- IP·세션(`X-Session-Id`)마다 하루 10회, 1분에 3회. 둘 다 한도 안이어야 받는다\n- 서비스 전체 하루 1,000회\n- 하루는 한국 시간 자정에 초기화. 입력 검증을 통과한 요청만 센다\n- 넘으면 429와 `reason`(`minute`·`daily`·`global`), `Retry-After` 헤더(초)\n\n조건에 맞는 책이 3권보다 적으면 있는 만큼(0~2권) 돌려준다.\n소장 도서관은 이 응답에 없다. 사용자가 책을 펼칠 때\n`GET /api/v1/books/{isbn}/libraries`로 따로 조회한다.",
         "operationId": "create_recommendation_api_v1_recommendations_post",
         "parameters": [
           {
@@ -1494,7 +1494,7 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "description": "표준 카테고리 코드(`GET /api/categories`)",
+                  "description": "표준 카테고리 코드(`GET /api/v1/categories`)",
                   "enum": [
                     "ART",
                     "CHILD_YA",
@@ -2546,7 +2546,7 @@
           "categoryCode": {
             "type": "string",
             "title": "Categorycode",
-            "description": "표준 카테고리 코드(`GET /api/categories`)",
+            "description": "표준 카테고리 코드(`GET /api/v1/categories`)",
             "examples": [
               "NOVEL"
             ]
@@ -2713,7 +2713,7 @@
           "categoryCode": {
             "type": "string",
             "title": "Categorycode",
-            "description": "표준 카테고리 코드(`GET /api/categories`)",
+            "description": "표준 카테고리 코드(`GET /api/v1/categories`)",
             "examples": [
               "NOVEL"
             ]
@@ -3176,7 +3176,7 @@
                   "SOCIETY",
                   "TRAVEL_HOBBY"
                 ],
-                "description": "표준 카테고리 코드(`GET /api/categories`)"
+                "description": "표준 카테고리 코드(`GET /api/v1/categories`)"
               },
               {
                 "type": "null"
@@ -3277,7 +3277,7 @@
           "readCount": {
             "type": "integer",
             "title": "Readcount",
-            "description": "그 해에 읽은 기록 건수(읽은 날짜 기준, `GET /api/stats`의 `totalCount`와 같은 기준). 진행률은 앱이 `readCount / targetCount`로 계산한다(목표를 넘으면 1을 넘는다)"
+            "description": "그 해에 읽은 기록 건수(읽은 날짜 기준, `GET /api/v1/reading-records/stats`의 `totalCount`와 같은 기준). 진행률은 앱이 `readCount / targetCount`로 계산한다(목표를 넘으면 1을 넘는다)"
           }
         },
         "type": "object",
@@ -3518,7 +3518,7 @@
               "TRAVEL_HOBBY"
             ],
             "title": "Category",
-            "description": "표준 카테고리 코드(`GET /api/categories`)"
+            "description": "표준 카테고리 코드(`GET /api/v1/categories`)"
           }
         },
         "type": "object",
@@ -3649,7 +3649,7 @@
           "isbn": {
             "type": "string",
             "title": "Isbn",
-            "description": "ISBN-13. 피드백·클릭과 소장 도서관 조회(`/api/books/{isbn}/libraries`)에 쓴다",
+            "description": "ISBN-13. 피드백·클릭과 소장 도서관 조회(`/api/v1/books/{isbn}/libraries`)에 쓴다",
             "examples": [
               "9791162544327"
             ]
@@ -3809,7 +3809,7 @@
             "type": "string",
             "format": "uuid",
             "title": "Requestid",
-            "description": "추천 요청 ID. 피드백(`/api/feedback`)·클릭(`/api/clicks`)에 그대로 보낸다"
+            "description": "추천 요청 ID. 피드백(`/api/v1/recommendations/{request_id}/feedback`)·클릭(`/api/v1/recommendations/{request_id}/clicks`)에 그대로 보낸다"
           },
           "concernApplied": {
             "type": "boolean",
@@ -4064,7 +4064,7 @@
                   "SOCIETY",
                   "TRAVEL_HOBBY"
                 ],
-                "description": "표준 카테고리 코드(`GET /api/categories`)"
+                "description": "표준 카테고리 코드(`GET /api/v1/categories`)"
               },
               {
                 "type": "null"
@@ -4338,7 +4338,7 @@
                   "SOCIETY",
                   "TRAVEL_HOBBY"
                 ],
-                "description": "표준 카테고리 코드(`GET /api/categories`)"
+                "description": "표준 카테고리 코드(`GET /api/v1/categories`)"
               },
               {
                 "type": "null"
@@ -4436,7 +4436,7 @@
                   "SOCIETY",
                   "TRAVEL_HOBBY"
                 ],
-                "description": "표준 카테고리 코드(`GET /api/categories`)"
+                "description": "표준 카테고리 코드(`GET /api/v1/categories`)"
               },
               {
                 "type": "null"

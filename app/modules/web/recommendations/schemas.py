@@ -139,7 +139,9 @@ class RecommendItem(CamelModel):
     """추천 책 1권."""
 
     isbn: str = Field(
-        description="ISBN-13. 피드백·클릭과 소장 도서관 조회(`/api/books/{isbn}/libraries`)에 쓴다",
+        description=(
+            "ISBN-13. 피드백·클릭과 소장 도서관 조회(`/api/v1/books/{isbn}/libraries`)에 쓴다"
+        ),
         examples=["9791162544327"],
     )
     title: str = Field(description="제목(예스24)")
@@ -169,7 +171,11 @@ class RecommendResponse(CamelModel):
     """추천 결과."""
 
     request_id: UUID = Field(
-        description="추천 요청 ID. 피드백(`/api/feedback`)·클릭(`/api/clicks`)에 그대로 보낸다"
+        description=(
+            "추천 요청 ID. "
+            "피드백(`/api/v1/recommendations/{request_id}/feedback`)·"
+            "클릭(`/api/v1/recommendations/{request_id}/clicks`)에 그대로 보낸다"
+        )
     )
     concern_applied: bool = Field(
         description=(

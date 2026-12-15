@@ -42,7 +42,7 @@ _DESCRIPTION = """\
 
 조건에 맞는 책이 3권보다 적으면 있는 만큼(0~2권) 돌려준다.
 소장 도서관은 이 응답에 없다. 사용자가 책을 펼칠 때
-`GET /api/books/{isbn}/libraries`로 따로 조회한다.
+`GET /api/v1/books/{isbn}/libraries`로 따로 조회한다.
 """
 
 _REQUEST_EXAMPLES: dict[str, Example] = {

@@ -20,9 +20,12 @@ selectors:
       description: Shared core modules under app/core/*.
       kind: core-module
     unified-auth-or-models:
-      description: Unified Cloud SQL auth, user, and book ORM modules (core.auth, core.users, core.books).
-      kind: core-module
-      where: "item.data.name in ['auth', 'users', 'books']"
+      description: >-
+        Unified Cloud SQL auth, App Check, user, book, and category modules
+        (core.auth, core.app_check, core.users, core.books, core.categories)
+        and non-web integrations (apple, firebase, supabase).
+      kind: [core-module, integration]
+      where: "(item.kind == 'core-module' && item.data.name in ['auth', 'app_check', 'users', 'books', 'categories']) || (item.kind == 'integration' && item.data.name in ['apple', 'firebase', 'supabase'])"
     integrations:
       description: External API integration clients under app/integrations/*.
       kind: integration

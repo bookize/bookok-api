@@ -197,6 +197,18 @@ cases:
           kind: core-module
           label: core.books
           data: {name: books, layer: core, path: app/core/books.py}
+        - id: core:app_check
+          kind: core-module
+          label: core.app_check
+          data: {name: app_check, layer: core, path: app/core/app_check.py}
+        - id: core:categories
+          kind: core-module
+          label: core.categories
+          data: {name: categories, layer: core, path: app/core/categories.py}
+        - id: integration:apple
+          kind: integration
+          label: apple
+          data: {name: apple, layer: integrations, path: app/integrations/apple}
       relationships:
         - id: imports:feature:web.recommendations->core:auth
           kind: imports
@@ -206,12 +218,27 @@ cases:
           kind: imports
           from: feature:web.recommendations
           to: core:books
+        - id: imports:feature:web.recommendations->core:app_check
+          kind: imports
+          from: feature:web.recommendations
+          to: core:app_check
+        - id: imports:feature:web.recommendations->core:categories
+          kind: imports
+          from: feature:web.recommendations
+          to: core:categories
+        - id: imports:feature:web.recommendations->integration:apple
+          kind: imports
+          from: feature:web.recommendations
+          to: integration:apple
     expect:
       web-never-imports-unified-auth-or-models:
         outcome: violation
         violations:
           - {from: feature:web.recommendations, to: core:auth}
           - {from: feature:web.recommendations, to: core:books}
+          - {from: feature:web.recommendations, to: core:app_check}
+          - {from: feature:web.recommendations, to: core:categories}
+          - {from: feature:web.recommendations, to: integration:apple}
 
   - name: circular import violates no-circular-module-imports
     rules: [no-circular-module-imports]
