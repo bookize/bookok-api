@@ -193,6 +193,12 @@ def describe_dep_expr(
                     window = const_num(inner.args[2]) if len(inner.args) >= 3 else None
                     if limit is not None and window == 60:
                         return (None, f"user ({int(limit)}/min)")
+                    if limit is not None and window == 3600:
+                        return (None, f"user ({int(limit)}/hr)")
+                    if limit is not None and window == 86400:
+                        return (None, f"user ({int(limit)}/day)")
+                    if limit is not None and window is not None:
+                        return (None, f"user ({int(limit)}/{int(window)}s)")
                     if limit is not None:
                         return (None, f"user ({int(limit)})")
                     return (None, "user")
@@ -560,6 +566,18 @@ def main() -> None:
         module_router_info[mod] = parse_module_router(msource)
 
     entities: dict[str, dict[str, Any]] = {}
+    relationships: list[dict[str, Any]] = []
+
+    def ensure_node(node_id: str, kind: str, label: str, data: dict[str, Any]) -> None:
+        if node_id not in entities:
+            entities[node_id] = {"kind": kind, "label": label, "data": data}
+
+    auth_labels = {
+        "CurrentUser": "CurrentUser",
+        "CurrentUserIncludingDeleted": "CurrentUser (incl. deleted)",
+        "public": "public (anonymous)",
+    }
+
     for (mod, sub), router_path in sorted(routers_by_subfeature.items()):
         db_role, upstreams = extract_feature_db_and_upstreams(
             root, files_by_subfeature.get((mod, sub), []), mod
@@ -582,8 +600,71 @@ def main() -> None:
         ):
             eid = route_entity.pop("id")
             entities[eid] = route_entity
+            data = route_entity["data"]
 
-    result(schema="graph/v0", entities=entities, relationships=[])
+            auth = data["auth"]
+            auth_id = f"auth:{auth}"
+            ensure_node(auth_id, "auth", auth_labels.get(auth, auth), {"name": auth})
+            relationships.append(
+                {
+                    "id": f"requires:{eid}->{auth_id}",
+                    "kind": "requires",
+                    "from": eid,
+                    "to": auth_id,
+                }
+            )
+
+            app_check = data["appCheck"]
+            if app_check != "none":
+                ac_id = f"app-check:{app_check}"
+                ensure_node(ac_id, "app-check", f"App Check ({app_check})", {"apps": app_check})
+                relationships.append(
+                    {
+                        "id": f"app-check:{eid}->{ac_id}",
+                        "kind": "app-check",
+                        "from": eid,
+                        "to": ac_id,
+                    }
+                )
+
+            rate_limit = data["rateLimit"]
+            if rate_limit != "none":
+                rl_id = f"rate-limit:{rate_limit}"
+                ensure_node(rl_id, "rate-limit", rate_limit, {"policy": rate_limit})
+                relationships.append(
+                    {
+                        "id": f"rate-limit:{eid}->{rl_id}",
+                        "kind": "rate-limit",
+                        "from": eid,
+                        "to": rl_id,
+                    }
+                )
+
+            if db_role != "none":
+                db_id = f"db-role:{db_role}"
+                ensure_node(db_id, "db-role", db_role, {"role": db_role})
+                relationships.append(
+                    {
+                        "id": f"db-role:{eid}->{db_id}",
+                        "kind": "db-role",
+                        "from": eid,
+                        "to": db_id,
+                    }
+                )
+
+            for upstream in upstreams:
+                up_id = f"upstream:{upstream}"
+                ensure_node(up_id, "upstream", upstream, {"name": upstream})
+                relationships.append(
+                    {
+                        "id": f"calls:{eid}->{up_id}",
+                        "kind": "calls",
+                        "from": eid,
+                        "to": up_id,
+                    }
+                )
+
+    result(schema="graph/v0", entities=entities, relationships=relationships)
 
 
 if __name__ == "__main__":
