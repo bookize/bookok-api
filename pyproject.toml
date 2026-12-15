@@ -64,3 +64,7 @@ exclude_also = [
     "@abstractmethod",
     "raise NotImplementedError",
 ]
+
+# Vercel(웹 전용 배포)은 app.web_main:app만 띄운다. Cloud Run은 Dockerfile의 app.main:app(전체 앱).
+[tool.vercel]
+entrypoint = "app.web_main:app"

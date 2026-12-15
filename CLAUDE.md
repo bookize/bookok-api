@@ -22,7 +22,7 @@
 - `app/modules/{common,web,bookok,kids}/`: 모듈별 하위 기능(`<기능>/router, schemas, service, 단계 파일, tests`)을 한 폴더에 둔다
   - `common`: `account`, `books`, `categories`, `libraries`
   - `web`: `recommendations`, `engagement` (`app/modules/web/db.py`가 `WEB_DATABASE_URL` Neon DB 연결을 담당하며 미설정 시 `app.core.db`로 폴백)
-  - `bookok`: `records`, `stats`, `goals`
+  - `bookok`: `records`, `stats`, `goals`, `librarian`
   - `kids`: `children`
 - `app/integrations/<외부 API>/`: 모듈끼리 공유하는 외부 API 클라이언트와 `fixtures/`
 - `app/core/`: 설정, 공통 스키마(`CamelModel`), 오류(`UpstreamUnavailable`), 공통 인증·DB(`docs/09-shared-backend.md`)
