@@ -6,7 +6,7 @@
 
 ```
 클라이언트 ──HTTPS──▶ https://bookok-api-899136641561.asia-northeast3.run.app
-                      Cloud Run bookok-api ──▶ Cloud SQL bookok-dev-db
+                      Cloud Run bookok-api ──▶ Cloud SQL bookok-prod-db
 Cloud Scheduler(매일 04:00 KST) ▶ Cloud Run Job bookok-api-purge(90일 삭제)
 Cloud Scheduler(매일, 준비 후) ▶ Cloud Run Job bookok-api-delete-accounts(탈퇴 삭제, #48)
 ```
@@ -15,7 +15,7 @@ Cloud Scheduler(매일, 준비 후) ▶ Cloud Run Job bookok-api-delete-accounts
 
 | 리소스 | 이름 | 비고 |
 |---|---|---|
-| Cloud Run 서비스 | `bookok-api` | 인스턴스 최소·최대 1(호출 제한이 메모리 기반, #54). ingress 전체 허용(`run.app` 직접 호출) |
+| Cloud Run 서비스 | `bookok-api` | 인스턴스 최소·최대 1(호출 제한이 메모리 기반, #54). ingress 전체 허용(`run.app` 직접 호출). `api.bookok.kr` 연결 뒤에는 로드밸런서만 허용 |
 | Cloud Run 작업 | `bookok-api-purge` | 같은 이미지, `python -m jobs.purge` |
 | Cloud Run 작업 | `bookok-api-migrate` | 같은 이미지, `alembic upgrade head` |
 | Cloud Run 작업 | `bookok-api-delete-accounts` | 같은 이미지, `python -m jobs.delete_accounts`(#48, 아직 만들지 않음). 서비스 계정에 `roles/firebaseauth.admin`. 실패가 있으면 종료 코드 1 |
@@ -102,15 +102,27 @@ G forwarding-rules create bookok-api-https --global --load-balancing-scheme=EXTE
   --address=bookok-api-ip --target-https-proxy=bookok-api-https-proxy --ports=443
 ```
 
-1. 위 리소스를 만들고, Cloudflare(`bookok.kr` 네임서버)에 `api` A 레코드 → 고정 IP를 **DNS only**로 추가한다. 프록시(주황 구름)를 켜면 인증서 발급과 IP 판별이 깨진다
-2. `gcloud compute ssl-certificates describe bookok-api-cert --global`이 `ACTIVE`가 될 때까지 기다린다(15~60분)
-3. 웹이 `https://api.bookok.kr`을 호출하도록 배포한 직후(앱은 처음부터 이 주소를 쓴다), 서비스 설정 두 개를 함께 바꾼다
+1~3은 새 리소스를 더하기만 하므로 `run.app` 호출에 영향이 없다. 4는 `run.app`을 막으므로 남은 호출자를 모두 옮긴 뒤에 한다.
+
+1. 위 리소스를 만들고(고정 IP는 `G addresses describe bookok-api-ip --global --format='value(address)'`), Cloudflare(`bookok.kr` 네임서버)에 `api` A 레코드 → 고정 IP를 **DNS only**로 추가한다. 프록시(주황 구름)를 켜면 인증서 발급과 IP 판별이 깨진다. 기존 `@`·`www`·`app` 레코드는 건드리지 않는다
+2. `gcloud compute ssl-certificates describe bookok-api-cert --global --format='value(managed.status)'`가 `ACTIVE`가 될 때까지 기다린 뒤(15~60분), `curl https://api.bookok.kr/health`가 응답하는지 본다
+3. 업타임 체크 주소를 `https://api.bookok.kr/health`로 바꾼다. 4보다 먼저 해야 `run.app` 체크가 실패해 알림이 가지 않는다
+4. `run.app`을 부르는 곳이 남지 않으면(웹의 호출 주소, 성인 앱의 `NEXT_PUBLIC_API_BASE_URL`, 수동 스크립트. 키즈 앱은 처음부터 `api.bookok.kr`을 쓴다) 서비스 설정 두 개를 함께 바꾼다
    ```bash
    gcloud run services update bookok-api --region asia-northeast3 \
      --update-env-vars TRUSTED_PROXY_HOPS=2 --ingress internal-and-cloud-load-balancing
    ```
-   ingress를 막지 않으면 `run.app`으로 위조한 `X-Forwarded-For`를 보내 호출 제한을 피할 수 있다
-4. 업타임 체크 주소를 `https://api.bookok.kr/health`로 바꾼다
+   ingress를 막지 않으면 `run.app`으로 위조한 `X-Forwarded-For`를 보내 호출 제한을 피할 수 있다. 되돌리기는 `--update-env-vars TRUSTED_PROXY_HOPS=1 --ingress all`
+5. IP 판별을 확인한다. `/api/books/abc`(잘못된 ISBN이라 외부 API를 부르지 않고 400)는 IP당 1분에 60회까지라 61번째부터 429가 난다
+   ```bash
+   U=https://api.bookok.kr/api/books/abc
+   for i in $(seq 61); do curl -s -o /dev/null -w '%{http_code}\n' ${U}; done | sort | uniq -c  # 400 60, 429 1
+   curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: 203.0.113.7' ${U}             # 429여야 한다
+   curl -s -o /dev/null -w '%{http_code}\n' ${U/api.bookok.kr/bookok-api-899136641561.asia-northeast3.run.app}  # 403·404(막힘)
+   ```
+   위조 헤더로 429가 풀리면 `TRUSTED_PROXY_HOPS`가 너무 크다. 1분 안에 다른 회선(휴대폰 데이터)에서 같은 주소가 400이면 사용자마다 따로 센다는 뜻이다. 다른 회선도 429면 값이 너무 작아 모두가 로드밸런서 주소 하나로 세어진다
+
+웹(`bookok-web`)이 Next.js rewrite로 `/api/*`를 서버에서 중계하면 백엔드에는 사용자 대신 Vercel 서버 주소가 보여, 웹 사용자 전체가 몇 개의 IP로 묶여 호출 제한을 함께 쓴다. 웹은 브라우저에서 `https://api.bookok.kr`을 직접 부르고 `CORS_ORIGINS`에 웹 출처를 넣는다(`03-api-spec.md`, #49).
 
 ## 비용 상한
 
