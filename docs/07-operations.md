@@ -60,6 +60,7 @@ docker buildx build --platform linux/amd64 -t $IMG --push .
 uv run alembic -n alembic_web upgrade head
 gcloud run deploy bookok-api --region asia-northeast3 --image $IMG
 gcloud run jobs update bookok-api-purge --region asia-northeast3 --image $IMG
+gcloud run jobs update bookok-api-delete-accounts --region asia-northeast3 --image $IMG
 # 스키마가 바뀌면
 gcloud run jobs update bookok-api-migrate --region asia-northeast3 --image $IMG
 gcloud run jobs execute bookok-api-migrate --region asia-northeast3 --wait
