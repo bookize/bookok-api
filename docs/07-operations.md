@@ -46,7 +46,7 @@ Cloud Scheduler(매일, 준비 후) ▶ Cloud Run Job bookok-api-delete-accounts
 | `APPLE_CLIENT_IDS` | `{}` | 앱 종류 → Apple client_id(JSON). 앱은 번들 ID, 웹은 Services ID. 예: `{"kids": "<번들 ID>"}` |
 | `APP_CHECK_APP_IDS` | `{}` | Firebase 앱 ID → `kids`·`adult`·`web` 대응(JSON). 예: `{"1:123:ios:abc": "kids"}` |
 
-`TRUSTED_PROXY_HOPS`가 실제 경로와 다르면 모든 사용자가 같은 IP로 세어지거나(값이 너무 큼) 위조 IP를 믿게 된다(값이 너무 작음). 로드밸런서를 바꾸거나 앞에 프록시(Cloudflare 등)를 더하면 함께 바꾼다.
+`TRUSTED_PROXY_HOPS`가 실제 경로와 다르면 모든 사용자가 같은 IP로 세어지거나(값이 너무 작음, 로드밸런서 주소를 쓴다) 위조 IP를 믿게 된다(값이 너무 큼, 클라이언트가 넣은 왼쪽 값을 쓴다). 로드밸런서를 바꾸거나 앞에 프록시(Cloudflare 등)를 더하면 함께 바꾼다.
 
 ## 배포
 
@@ -115,12 +115,14 @@ G forwarding-rules create bookok-api-https --global --load-balancing-scheme=EXTE
   --address=bookok-api-ip --target-https-proxy=bookok-api-https-proxy --ports=443
 ```
 
-1~3은 새 리소스를 더하기만 하므로 `run.app` 호출에 영향이 없다. 4는 `run.app`을 막으므로 남은 호출자를 모두 옮긴 뒤에 한다.
+`TRUSTED_PROXY_HOPS`는 서비스 전체에 값 하나라, 두 경로를 동시에 맞게 셀 수 없다. 값이 1인 동안(1~3) `api.bookok.kr`로 오는 요청은 모두 맨 오른쪽 값인 로드밸런서 주소로 세어져, 그 경로의 사용자 전체가 1분 60회 같은 IP 한도를 나눠 쓴다(`app/core/client_ip.py`). 4에서 값을 2로 바꾸면서 ingress도 막으므로, 그 뒤 `run.app`에 남은 호출자는 잘못 세어지는 대신 끊긴다.
+
+그래서 1~3은 새 리소스를 더하기만 하고 **실제 사용자 트래픽은 보내지 않는다**(`/health` 확인과 업타임 체크만). 호출자의 주소 전환은 4 직전에 몰아서 배포하고 곧바로 4를 적용한다. 순서는 "모든 호출자 전환 준비 → 배포 → 즉시 4"다. 스토어 배포가 필요해 바로 옮길 수 없는 호출자가 있으면 4를 그 호출자가 옮겨질 때까지 미뤄야 하고, 그동안 먼저 옮긴 호출자의 사용자는 로드밸런서 주소 하나로 함께 세어진다. 이 위험을 받아들이지 않으면 다른 호출자의 전환도 함께 미룬다. 키즈 앱 테스트 빌드는 1~3 동안 `api.bookok.kr`을 불러도 되지만, 소수 테스트용일 때만이다.
 
 1. 위 리소스를 만들고(고정 IP는 `G addresses describe bookok-api-ip --global --format='value(address)'`), Cloudflare(`bookok.kr` 네임서버)에 `api` A 레코드 → 고정 IP를 **DNS only**로 추가한다. 프록시(주황 구름)를 켜면 인증서 발급과 IP 판별이 깨진다. 기존 `@`·`www`·`app` 레코드는 건드리지 않는다
 2. `gcloud compute ssl-certificates describe bookok-api-cert --global --format='value(managed.status)'`가 `ACTIVE`가 될 때까지 기다린 뒤(15~60분), `curl https://api.bookok.kr/health`가 응답하는지 본다
 3. 업타임 체크 주소를 `https://api.bookok.kr/health`로 바꾼다. 4보다 먼저 해야 `run.app` 체크가 실패해 알림이 가지 않는다
-4. `run.app`을 부르는 곳이 남지 않으면(웹의 호출 주소, 성인 앱의 `NEXT_PUBLIC_API_BASE_URL`, 수동 스크립트. 키즈 앱은 처음부터 `api.bookok.kr`을 쓴다) 서비스 설정 두 개를 함께 바꾼다
+4. `run.app`을 부르는 곳(웹의 호출 주소, 성인 앱의 `NEXT_PUBLIC_API_BASE_URL`, 수동 스크립트. 키즈 앱은 처음부터 `api.bookok.kr`을 쓴다)을 `api.bookok.kr`로 바꿔 배포한 **직후** 서비스 설정 두 개를 함께 바꾼다
    ```bash
    gcloud run services update bookok-api --region asia-northeast3 \
      --update-env-vars TRUSTED_PROXY_HOPS=2 --ingress internal-and-cloud-load-balancing
