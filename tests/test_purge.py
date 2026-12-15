@@ -259,3 +259,115 @@ def test_run_fails_clearly_without_database_url(monkeypatch):
         asyncio.run(purge_job.run())
     web_db.clear_cache()
     core_db.get_engine.cache_clear()
+
+
+def _seed_sqlite_file(
+    url: str, *, create_tables: bool, expired_days: float | None = None
+) -> UUID | None:
+    engine = core_db.make_engine(url)
+    try:
+        if create_tables:
+
+            async def create_all() -> None:
+                async with engine.begin() as conn:
+                    await conn.run_sync(WebBase.metadata.create_all)
+
+            asyncio.run(create_all())
+        if expired_days is not None:
+            maker = async_sessionmaker(engine, expire_on_commit=False)
+            return seed(maker, expired_days)
+        return None
+    finally:
+        asyncio.run(engine.dispose())
+
+
+def _read_concern(url: str, request_id: UUID) -> str | None:
+    engine = core_db.make_engine(url)
+    try:
+        maker = async_sessionmaker(engine, expire_on_commit=False)
+        return state(maker, request_id)["concern"]
+    finally:
+        asyncio.run(engine.dispose())
+
+
+def test_run_purges_both_web_and_distinct_core_db_during_cutover(tmp_path, monkeypatch):
+    from jobs import purge as purge_job
+
+    web_url = f"sqlite+aiosqlite:///{tmp_path / 'web.db'}"
+    core_url = f"sqlite+aiosqlite:///{tmp_path / 'core.db'}"
+    web_req = _seed_sqlite_file(web_url, create_tables=True, expired_days=RETENTION_DAYS + 1)
+    core_req = _seed_sqlite_file(core_url, create_tables=True, expired_days=RETENTION_DAYS + 5)
+    assert web_req is not None
+    assert core_req is not None
+
+    web_db.clear_cache()
+    core_db.get_engine.cache_clear()
+    core_db.get_sessionmaker.cache_clear()
+    monkeypatch.setattr(settings, "web_database_url", web_url)
+    monkeypatch.setattr(settings, "database_url", core_url)
+
+    try:
+        result = asyncio.run(purge_job.run())
+        assert result == PurgeResult(concerns=2, reasons=4)
+        assert _read_concern(web_url, web_req) is None
+        assert _read_concern(core_url, core_req) is None
+    finally:
+        monkeypatch.undo()
+        web_db.clear_cache()
+        core_db.get_engine.cache_clear()
+        core_db.get_sessionmaker.cache_clear()
+
+
+def test_run_skips_distinct_core_db_when_legacy_tables_are_dropped(tmp_path, monkeypatch):
+    from jobs import purge as purge_job
+
+    web_url = f"sqlite+aiosqlite:///{tmp_path / 'web.db'}"
+    core_url = f"sqlite+aiosqlite:///{tmp_path / 'core_without_web_tables.db'}"
+    web_req = _seed_sqlite_file(web_url, create_tables=True, expired_days=RETENTION_DAYS + 1)
+    _seed_sqlite_file(core_url, create_tables=False)
+    assert web_req is not None
+
+    web_db.clear_cache()
+    core_db.get_engine.cache_clear()
+    core_db.get_sessionmaker.cache_clear()
+    monkeypatch.setattr(settings, "web_database_url", web_url)
+    monkeypatch.setattr(settings, "database_url", core_url)
+
+    try:
+        result = asyncio.run(purge_job.run())
+        assert result == PurgeResult(concerns=1, reasons=2)
+        assert _read_concern(web_url, web_req) is None
+    finally:
+        monkeypatch.undo()
+        web_db.clear_cache()
+        core_db.get_engine.cache_clear()
+        core_db.get_sessionmaker.cache_clear()
+
+
+def test_run_does_not_double_purge_when_web_and_core_urls_match(tmp_path, monkeypatch):
+    from jobs import purge as purge_job
+
+    shared_url = f"sqlite+aiosqlite:///{tmp_path / 'shared.db'}"
+    shared_req = _seed_sqlite_file(shared_url, create_tables=True, expired_days=RETENTION_DAYS + 1)
+    assert shared_req is not None
+
+    web_db.clear_cache()
+    core_db.get_engine.cache_clear()
+    core_db.get_sessionmaker.cache_clear()
+    monkeypatch.setattr(settings, "web_database_url", shared_url)
+    monkeypatch.setattr(settings, "database_url", shared_url)
+
+    def _unexpected_core_engine():
+        raise AssertionError("core_db.get_engine should not be called when URLs match")
+
+    monkeypatch.setattr(core_db, "get_engine", _unexpected_core_engine)
+
+    try:
+        result = asyncio.run(purge_job.run())
+        assert result == PurgeResult(concerns=1, reasons=2)
+        assert _read_concern(shared_url, shared_req) is None
+    finally:
+        monkeypatch.undo()
+        web_db.clear_cache()
+        core_db.get_engine.cache_clear()
+        core_db.get_sessionmaker.cache_clear()
