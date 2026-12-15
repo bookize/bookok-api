@@ -1,8 +1,9 @@
 """Extractor for bookok-api's API Access & Isolation Matrix.
 
-Maps every FastAPI route across app/features/*/router.py to its client boundary
-(kids / account / adult / public), authentication dependency, Firebase App Check
-gate, rate limiter, PostgreSQL transaction role/RLS mode, and external upstreams.
+Maps every active /api/v1 FastAPI route across app/modules/**/router.py to its
+client boundary (kids / account / web / adult / public), authentication dependency,
+Firebase App Check gate, rate limiter, PostgreSQL transaction role/RLS mode
+(including Neon WebBase without role switch), and external upstreams.
 
 Pure AST extraction (stdlib only, works across Python 3.9+ and 3.12+ commits).
 """
@@ -37,6 +38,12 @@ def const_str(node: ast.AST | None) -> str | None:
     return None
 
 
+def const_bool(node: ast.AST | None) -> bool | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, bool):
+        return node.value
+    return None
+
+
 def const_num(node: ast.AST | None) -> int | float | None:
     if (
         isinstance(node, ast.Constant)
@@ -57,8 +64,10 @@ def join_path(prefix: str, suffix: str) -> str:
     return prefix + suffix
 
 
-def extract_feature_db_and_upstreams(root: Path, feature_files: list[str]) -> tuple[str, list[str]]:
-    """Inspect a feature's non-test Python files for DB role and external upstreams."""
+def extract_feature_db_and_upstreams(
+    root: Path, feature_files: list[str], module_name: str
+) -> tuple[str, list[str]]:
+    """Inspect a subfeature's non-test Python files for DB role and external upstreams."""
     roles: set[str] = set()
     upstreams: set[str] = set()
 
@@ -66,13 +75,19 @@ def extract_feature_db_and_upstreams(root: Path, feature_files: list[str]) -> tu
         source = (root / rel_path).read_text(encoding="utf-8")
         tree = parse_python(source)
 
+        uses_web_db = module_name == "web"
+        web_db_aliases: set[str] = set()
+
         for node in ast.walk(tree):
-            # External integrations imported by this feature
+            # External integrations and web db module imported by this subfeature
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     parts = alias.name.split(".")
                     if len(parts) >= 3 and parts[0] == "app" and parts[1] == "integrations":
                         upstreams.add(parts[2])
+                    elif alias.name == "app.modules.web.db":
+                        uses_web_db = True
+                        web_db_aliases.add(alias.asname or "db")
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 parts = node.module.split(".")
                 if len(parts) >= 3 and parts[0] == "app" and parts[1] == "integrations":
@@ -80,6 +95,13 @@ def extract_feature_db_and_upstreams(root: Path, feature_files: list[str]) -> tu
                 elif node.module == "app.integrations":
                     for alias in node.names:
                         upstreams.add(alias.name)
+                elif node.module == "app.modules.web":
+                    for alias in node.names:
+                        if alias.name == "db":
+                            uses_web_db = True
+                            web_db_aliases.add(alias.asname or "db")
+                elif node.module == "app.modules.web.db":
+                    uses_web_db = True
 
             # DB transaction calls
             if isinstance(node, ast.Call):
@@ -88,6 +110,18 @@ def extract_feature_db_and_upstreams(root: Path, feature_files: list[str]) -> tu
                     roles.add("supabase:authenticated (transitional)")
                     upstreams.add("supabase")
                 elif isinstance(fn, ast.Attribute) and fn.attr == "transaction":
+                    receiver_name = fn.value.id if isinstance(fn.value, ast.Name) else ""
+                    if uses_web_db and (
+                        receiver_name in web_db_aliases
+                        or (
+                            receiver_name in ("web_db", "db")
+                            and not node.args
+                            and not node.keywords
+                        )
+                    ):
+                        roles.add("web-neon (no role switch)")
+                        continue
+
                     # db.transaction(role="api_core", user_id=...) or positional args
                     role_name = "api_core"
                     has_user_id = False
@@ -195,32 +229,132 @@ def func_uses_quota(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     return False
 
 
-def boundary_for_route(full_path: str, auth: str) -> str:
-    if full_path.startswith("/api/kids"):
+def boundary_for_route(full_path: str, auth: str, module_name: str = "") -> str:
+    if full_path.startswith("/api/v1/kids") or full_path.startswith("/api/kids"):
         return "kids"
-    if full_path == "/api/me" or full_path.startswith("/api/me/"):
+    if (
+        full_path in ("/api/v1/me", "/api/me")
+        or full_path.startswith("/api/v1/me/")
+        or full_path.startswith("/api/me/")
+    ):
         return "account"
+    if module_name == "web":
+        return "web"
     if auth != "public":
         return "adult"
     return "public"
 
 
+def _is_api_router_call(node: ast.AST) -> bool:
+    if not isinstance(node, ast.Call):
+        return False
+    fn = node.func
+    name = fn.id if isinstance(fn, ast.Name) else fn.attr if isinstance(fn, ast.Attribute) else ""
+    return name == "APIRouter"
+
+
+def _is_legacy_router_call(name: str, call: ast.Call) -> bool:
+    if name == "legacy_router":
+        return True
+    for kw in call.keywords:
+        if kw.arg == "include_in_schema" and const_bool(kw.value) is False:
+            return True
+    return False
+
+
+def parse_module_router(
+    source: str,
+) -> dict[str, tuple[str, str | None, str | None, str]]:
+    """Inspect app/modules/<module>/router.py for v1_router prefix, deps, and included subrouters.
+
+    Returns mapping: subfeature -> (module_prefix, module_app_check, module_rate_limit, router_var).
+    """
+    tree = parse_python(source)
+    alias_to_subrouter: dict[str, tuple[str, str]] = {}
+    const_nums: dict[str, int | float] = {}
+    var_defs: dict[str, str] = {}
+    v1_prefix = ""
+    v1_app_check: str | None = None
+    v1_rate_limit: str | None = None
+    included: dict[str, tuple[str, str | None, str | None, str]] = {}
+
+    for stmt in tree.body:
+        if isinstance(stmt, ast.ImportFrom) and stmt.level == 1 and stmt.module:
+            parts = stmt.module.split(".")
+            if len(parts) == 2 and parts[1] == "router":
+                subfeature = parts[0]
+                for alias in stmt.names:
+                    local_name = alias.asname or alias.name
+                    alias_to_subrouter[local_name] = (subfeature, alias.name)
+        elif (
+            isinstance(stmt, ast.Assign)
+            and len(stmt.targets) == 1
+            and isinstance(stmt.targets[0], ast.Name)
+        ):
+            name = stmt.targets[0].id
+            num = const_num(stmt.value)
+            if num is not None:
+                const_nums[name] = num
+                continue
+            ac, rl = describe_dep_expr(stmt.value, var_defs, const_nums)
+            if ac:
+                var_defs[name] = f"app_check:{ac}"
+            elif rl:
+                var_defs[name] = f"rate_limit:{rl}"
+
+            if (
+                name == "v1_router"
+                and _is_api_router_call(stmt.value)
+                and isinstance(stmt.value, ast.Call)
+            ):
+                for kw in stmt.value.keywords:
+                    if kw.arg == "prefix" and (p := const_str(kw.value)) is not None:
+                        v1_prefix = p
+                    elif kw.arg == "dependencies" and isinstance(kw.value, (ast.List, ast.Tuple)):
+                        for dep in kw.value.elts:
+                            ac2, rl2 = describe_dep_expr(dep, var_defs, const_nums)
+                            if ac2:
+                                v1_app_check = ac2
+                            if rl2:
+                                v1_rate_limit = rl2
+        elif isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call):
+            call = stmt.value
+            if (
+                isinstance(call.func, ast.Attribute)
+                and isinstance(call.func.value, ast.Name)
+                and call.func.value.id == "v1_router"
+                and call.func.attr == "include_router"
+                and call.args
+                and isinstance(call.args[0], ast.Name)
+            ):
+                target = alias_to_subrouter.get(call.args[0].id)
+                if target is not None:
+                    subfeature, router_var = target
+                    included[subfeature] = (v1_prefix, v1_app_check, v1_rate_limit, router_var)
+
+    return included
+
+
 def parse_router_file(
     rel_path: str,
     source: str,
+    module_name: str,
     feature: str,
     db_role: str,
     upstreams: list[str],
+    module_prefix: str = "",
+    module_app_check: str | None = None,
+    module_rate_limit: str | None = None,
+    target_router_var: str | None = None,
 ) -> list[dict[str, Any]]:
     tree = parse_python(source)
 
     const_nums: dict[str, int | float] = {}
     var_defs: dict[str, str] = {}
-    router_prefix = ""
-    router_app_check: str | None = None
-    router_rate_limit: str | None = None
+    router_configs: dict[str, tuple[str, str | None, str | None]] = {}
+    legacy_routers: set[str] = {"legacy_router"}
 
-    # Pass 1: collect constants, dependency variables, and APIRouter(...) config
+    # Pass 1: collect constants, dependency variables, and APIRouter(...) configs
     for stmt in tree.body:
         if (
             isinstance(stmt, ast.Assign)
@@ -238,19 +372,45 @@ def parse_router_file(
             elif rl:
                 var_defs[name] = f"rate_limit:{rl}"
 
-            if name == "router" and isinstance(stmt.value, ast.Call):
+            if _is_api_router_call(stmt.value) and isinstance(stmt.value, ast.Call):
+                if _is_legacy_router_call(name, stmt.value):
+                    legacy_routers.add(name)
+                    continue
+                sub_prefix = ""
+                sub_app_check: str | None = None
+                sub_rate_limit: str | None = None
                 for kw in stmt.value.keywords:
                     if kw.arg == "prefix" and (p := const_str(kw.value)) is not None:
-                        router_prefix = p
+                        sub_prefix = p
                     elif kw.arg == "dependencies" and isinstance(kw.value, (ast.List, ast.Tuple)):
                         for dep in kw.value.elts:
                             ac2, rl2 = describe_dep_expr(dep, var_defs, const_nums)
                             if ac2:
-                                router_app_check = ac2
+                                sub_app_check = ac2
                             if rl2:
-                                router_rate_limit = rl2
+                                sub_rate_limit = rl2
+                router_configs[name] = (sub_prefix, sub_app_check, sub_rate_limit)
 
-    # Map function definitions by name so router.add_api_route(...) can inspect them too
+    if target_router_var and target_router_var in router_configs:
+        active_router = target_router_var
+    elif "v1_router" in router_configs:
+        active_router = "v1_router"
+    elif "router" in router_configs:
+        active_router = "router"
+    elif router_configs:
+        active_router = next(iter(router_configs))
+    else:
+        return []
+
+    if active_router in legacy_routers:
+        return []
+
+    sub_prefix, sub_app_check, sub_rate_limit = router_configs[active_router]
+    router_prefix = join_path(module_prefix, sub_prefix) if module_prefix else sub_prefix
+    router_app_check = sub_app_check or module_app_check
+    router_rate_limit = sub_rate_limit or module_rate_limit
+
+    # Map function definitions by name so add_api_route(...) can inspect them too
     funcs_by_name: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] = {}
     for stmt in tree.body:
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -280,10 +440,11 @@ def parse_router_file(
         if rate_limit == "none" and func_uses_quota(fn):
             rate_limit = "quota (ip + session)"
 
-        boundary = boundary_for_route(full_path, auth)
+        boundary = boundary_for_route(full_path, auth, module_name)
         data: dict[str, Any] = {
             "method": method,
             "path": full_path,
+            "module": module_name,
             "feature": feature,
             "boundary": boundary,
             "auth": auth,
@@ -304,13 +465,15 @@ def parse_router_file(
             "evidence": [{"kind": "file", "source": rel_path}],
         }
 
-    # Pass 2: decorated handlers (@router.get, @router.post, ...)
+    # Pass 2: decorated handlers (@v1_router.get, @router.post, ...)
     for stmt in tree.body:
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
             for dec in stmt.decorator_list:
                 if not isinstance(dec, ast.Call) or not isinstance(dec.func, ast.Attribute):
                     continue
-                if not (isinstance(dec.func.value, ast.Name) and dec.func.value.id == "router"):
+                if not (
+                    isinstance(dec.func.value, ast.Name) and dec.func.value.id == active_router
+                ):
                     continue
                 attr = dec.func.attr.lower()
                 if attr not in HTTP_METHODS:
@@ -327,13 +490,13 @@ def parse_router_file(
                         summary = const_str(kw.value)
                 routes.append(build_route(attr.upper(), subpath, stmt, dep_nodes, summary))
 
-        # Pass 3: imperative router.add_api_route("/clicks", post_click, methods=["POST"], ...)
+        # Pass 3: imperative v1_router.add_api_route("/clicks", ...)
         elif isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call):
             call = stmt.value
             if (
                 isinstance(call.func, ast.Attribute)
                 and isinstance(call.func.value, ast.Name)
-                and call.func.value.id == "router"
+                and call.func.value.id == active_router
                 and call.func.attr == "add_api_route"
                 and len(call.args) >= 2
             ):
@@ -365,31 +528,58 @@ def parse_router_file(
 
 def main() -> None:
     root = Path(request.root)
-    if not request.subject_matches("app/features/**/router.py"):
+    if not request.subject_matches("app/modules/**/router.py"):
         result(schema="graph/v0")
         return
 
     all_files = request.files()
-    files_by_feature: dict[str, list[str]] = {}
-    routers_by_feature: dict[str, str] = {}
+    files_by_subfeature: dict[tuple[str, str], list[str]] = {}
+    routers_by_subfeature: dict[tuple[str, str], str] = {}
+    module_routers: dict[str, str] = {}
 
     for rel_path in sorted(all_files):
         if not rel_path.endswith(".py"):
             continue
         parts = rel_path.split("/")
-        if len(parts) >= 4 and parts[0] == "app" and parts[1] == "features":
-            if "tests" in parts or parts[-1].startswith("test_"):
-                continue
-            feat = parts[2]
-            files_by_feature.setdefault(feat, []).append(rel_path)
-            if len(parts) == 4 and parts[3] == "router.py":
-                routers_by_feature[feat] = rel_path
+        if len(parts) < 4 or parts[0] != "app" or parts[1] != "modules":
+            continue
+        if "tests" in parts or parts[-1].startswith("test_"):
+            continue
+        mod = parts[2]
+        if len(parts) == 4 and parts[3] == "router.py":
+            module_routers[mod] = rel_path
+        elif len(parts) >= 5:
+            sub = parts[3]
+            files_by_subfeature.setdefault((mod, sub), []).append(rel_path)
+            if len(parts) == 5 and parts[4] == "router.py":
+                routers_by_subfeature[(mod, sub)] = rel_path
+
+    module_router_info: dict[str, dict[str, tuple[str, str | None, str | None, str]]] = {}
+    for mod, mrouter_path in sorted(module_routers.items()):
+        msource = (root / mrouter_path).read_text(encoding="utf-8")
+        module_router_info[mod] = parse_module_router(msource)
 
     entities: dict[str, dict[str, Any]] = {}
-    for feat, router_path in sorted(routers_by_feature.items()):
-        db_role, upstreams = extract_feature_db_and_upstreams(root, files_by_feature.get(feat, []))
+    for (mod, sub), router_path in sorted(routers_by_subfeature.items()):
+        db_role, upstreams = extract_feature_db_and_upstreams(
+            root, files_by_subfeature.get((mod, sub), []), mod
+        )
+        mod_prefix, mod_ac, mod_rl, target_var = module_router_info.get(mod, {}).get(
+            sub, ("", None, None, "v1_router")
+        )
         source = (root / router_path).read_text(encoding="utf-8")
-        for route_entity in parse_router_file(router_path, source, feat, db_role, upstreams):
+        for route_entity in parse_router_file(
+            router_path,
+            source,
+            mod,
+            sub,
+            db_role,
+            upstreams,
+            module_prefix=mod_prefix,
+            module_app_check=mod_ac,
+            module_rate_limit=mod_rl,
+            target_router_var=target_var,
+        ):
             eid = route_entity.pop("id")
             entities[eid] = route_entity
 

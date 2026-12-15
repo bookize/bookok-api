@@ -19,10 +19,12 @@
   },
   "relevance": [
     "app/main.py",
-    "app/features/**/router.py",
-    "app/features/**/service.py",
-    "app/features/**/repository.py",
-    "app/features/**/supabase.py"
+    "app/modules/**/router.py",
+    "app/modules/**/service.py",
+    "app/modules/**/repository.py",
+    "app/modules/**/supabase.py",
+    "app/modules/**/deps.py",
+    "app/modules/web/db.py"
   ],
   "renderer": {
     "sources": [

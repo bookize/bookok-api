@@ -2,78 +2,135 @@ format: projections.rule-tests
 version: 0
 
 cases:
-  - name: compliant feature-slice imports pass all boundary rules
+  - name: compliant 4-module imports pass all boundary rules
     rules:
-      - no-cross-feature-imports
-      - core-never-imports-features
-      - integrations-never-import-features
+      - no-cross-module-imports
+      - no-cross-subfeature-imports
+      - core-never-imports-modules
+      - integrations-never-import-modules
+      - web-never-imports-unified-auth-or-models
       - no-circular-module-imports
     extraction:
       protocolVersion: 0
       schema: architecture/v0
       entities:
-        - id: feature:records
+        - id: feature:bookok.records
           kind: feature
-          label: records
-          data: {name: records, layer: features, path: app/features/records}
-        - id: feature:kids
+          label: bookok.records
+          data: {name: bookok.records, layer: modules, path: app/modules/bookok/records, module: bookok, subfeature: records}
+        - id: module-shared:bookok.models
+          kind: module-shared
+          label: bookok.models
+          data: {name: bookok.models, layer: modules, path: app/modules/bookok/models.py, module: bookok, shared: models}
+        - id: feature:kids.children
           kind: feature
-          label: kids
-          data: {name: kids, layer: features, path: app/features/kids}
+          label: kids.children
+          data: {name: kids.children, layer: modules, path: app/modules/kids/children, module: kids, subfeature: children}
+        - id: module-shared:kids.supabase
+          kind: module-shared
+          label: kids.supabase
+          data: {name: kids.supabase, layer: modules, path: app/modules/kids/supabase.py, module: kids, shared: supabase}
+        - id: feature:web.recommendations
+          kind: feature
+          label: web.recommendations
+          data: {name: web.recommendations, layer: modules, path: app/modules/web/recommendations, module: web, subfeature: recommendations}
+        - id: module-shared:web.db
+          kind: module-shared
+          label: web.db
+          data: {name: web.db, layer: modules, path: app/modules/web/db.py, module: web, shared: db}
         - id: core:db
           kind: core-module
           label: core.db
           data: {name: db, layer: core, path: app/core/db.py}
+        - id: core:auth
+          kind: core-module
+          label: core.auth
+          data: {name: auth, layer: core, path: app/core/auth.py}
         - id: integration:yes24
           kind: integration
           label: yes24
           data: {name: yes24, layer: integrations, path: app/integrations/yes24}
       relationships:
-        - id: imports:feature:records->core:db
+        - id: imports:feature:bookok.records->module-shared:bookok.models
           kind: imports
-          from: feature:records
-          to: core:db
-        - id: imports:feature:records->integration:yes24
+          from: feature:bookok.records
+          to: module-shared:bookok.models
+        - id: imports:feature:bookok.records->integration:yes24
           kind: imports
-          from: feature:records
+          from: feature:bookok.records
           to: integration:yes24
-        - id: imports:feature:kids->core:db
+        - id: imports:feature:kids.children->module-shared:kids.supabase
           kind: imports
-          from: feature:kids
+          from: feature:kids.children
+          to: module-shared:kids.supabase
+        - id: imports:feature:web.recommendations->module-shared:web.db
+          kind: imports
+          from: feature:web.recommendations
+          to: module-shared:web.db
+        - id: imports:module-shared:web.db->core:db
+          kind: imports
+          from: module-shared:web.db
           to: core:db
     expect:
-      no-cross-feature-imports: {outcome: pass}
-      core-never-imports-features: {outcome: pass}
-      integrations-never-import-features: {outcome: pass}
+      no-cross-module-imports: {outcome: pass}
+      no-cross-subfeature-imports: {outcome: pass}
+      core-never-imports-modules: {outcome: pass}
+      integrations-never-import-modules: {outcome: pass}
+      web-never-imports-unified-auth-or-models: {outcome: pass}
       no-circular-module-imports: {outcome: pass}
 
-  - name: cross-feature import violates no-cross-feature-imports
-    rules: [no-cross-feature-imports]
+  - name: cross-module import violates no-cross-module-imports
+    rules: [no-cross-module-imports]
     extraction:
       protocolVersion: 0
       schema: architecture/v0
       entities:
-        - id: feature:records
+        - id: feature:bookok.records
           kind: feature
-          label: records
-          data: {name: records, layer: features, path: app/features/records}
-        - id: feature:kids
-          kind: feature
-          label: kids
-          data: {name: kids, layer: features, path: app/features/kids}
+          label: bookok.records
+          data: {name: bookok.records, layer: modules, path: app/modules/bookok/records, module: bookok, subfeature: records}
+        - id: module-shared:kids.models
+          kind: module-shared
+          label: kids.models
+          data: {name: kids.models, layer: modules, path: app/modules/kids/models.py, module: kids, shared: models}
       relationships:
-        - id: imports:feature:records->feature:kids
+        - id: imports:feature:bookok.records->module-shared:kids.models
           kind: imports
-          from: feature:records
-          to: feature:kids
+          from: feature:bookok.records
+          to: module-shared:kids.models
     expect:
-      no-cross-feature-imports:
+      no-cross-module-imports:
         outcome: violation
         violations:
-          - {from: feature:records, to: feature:kids}
+          - {from: feature:bookok.records, to: module-shared:kids.models}
 
-  - name: upward core-to-feature import violates core-never-imports-features
-    rules: [core-never-imports-features]
+  - name: cross-subfeature import within a module violates no-cross-subfeature-imports
+    rules: [no-cross-subfeature-imports]
+    extraction:
+      protocolVersion: 0
+      schema: architecture/v0
+      entities:
+        - id: feature:bookok.records
+          kind: feature
+          label: bookok.records
+          data: {name: bookok.records, layer: modules, path: app/modules/bookok/records, module: bookok, subfeature: records}
+        - id: feature:bookok.goals
+          kind: feature
+          label: bookok.goals
+          data: {name: bookok.goals, layer: modules, path: app/modules/bookok/goals, module: bookok, subfeature: goals}
+      relationships:
+        - id: imports:feature:bookok.records->feature:bookok.goals
+          kind: imports
+          from: feature:bookok.records
+          to: feature:bookok.goals
+    expect:
+      no-cross-subfeature-imports:
+        outcome: violation
+        violations:
+          - {from: feature:bookok.records, to: feature:bookok.goals}
+
+  - name: upward core-to-module import violates core-never-imports-modules
+    rules: [core-never-imports-modules]
     extraction:
       protocolVersion: 0
       schema: architecture/v0
@@ -82,23 +139,23 @@ cases:
           kind: core-module
           label: core.auth
           data: {name: auth, layer: core, path: app/core/auth.py}
-        - id: feature:account
+        - id: feature:common.account
           kind: feature
-          label: account
-          data: {name: account, layer: features, path: app/features/account}
+          label: common.account
+          data: {name: common.account, layer: modules, path: app/modules/common/account, module: common, subfeature: account}
       relationships:
-        - id: imports:core:auth->feature:account
+        - id: imports:core:auth->feature:common.account
           kind: imports
           from: core:auth
-          to: feature:account
+          to: feature:common.account
     expect:
-      core-never-imports-features:
+      core-never-imports-modules:
         outcome: violation
         violations:
-          - {from: core:auth, to: feature:account}
+          - {from: core:auth, to: feature:common.account}
 
-  - name: integration importing a feature violates integrations-never-import-features
-    rules: [integrations-never-import-features]
+  - name: integration importing a module violates integrations-never-import-modules
+    rules: [integrations-never-import-modules]
     extraction:
       protocolVersion: 0
       schema: architecture/v0
@@ -107,20 +164,54 @@ cases:
           kind: integration
           label: yes24
           data: {name: yes24, layer: integrations, path: app/integrations/yes24}
-        - id: feature:books
+        - id: feature:common.books
           kind: feature
-          label: books
-          data: {name: books, layer: features, path: app/features/books}
+          label: common.books
+          data: {name: common.books, layer: modules, path: app/modules/common/books, module: common, subfeature: books}
       relationships:
-        - id: imports:integration:yes24->feature:books
+        - id: imports:integration:yes24->feature:common.books
           kind: imports
           from: integration:yes24
-          to: feature:books
+          to: feature:common.books
     expect:
-      integrations-never-import-features:
+      integrations-never-import-modules:
         outcome: violation
         violations:
-          - {from: integration:yes24, to: feature:books}
+          - {from: integration:yes24, to: feature:common.books}
+
+  - name: web importing unified auth or books model violates web-never-imports-unified-auth-or-models
+    rules: [web-never-imports-unified-auth-or-models]
+    extraction:
+      protocolVersion: 0
+      schema: architecture/v0
+      entities:
+        - id: feature:web.recommendations
+          kind: feature
+          label: web.recommendations
+          data: {name: web.recommendations, layer: modules, path: app/modules/web/recommendations, module: web, subfeature: recommendations}
+        - id: core:auth
+          kind: core-module
+          label: core.auth
+          data: {name: auth, layer: core, path: app/core/auth.py}
+        - id: core:books
+          kind: core-module
+          label: core.books
+          data: {name: books, layer: core, path: app/core/books.py}
+      relationships:
+        - id: imports:feature:web.recommendations->core:auth
+          kind: imports
+          from: feature:web.recommendations
+          to: core:auth
+        - id: imports:feature:web.recommendations->core:books
+          kind: imports
+          from: feature:web.recommendations
+          to: core:books
+    expect:
+      web-never-imports-unified-auth-or-models:
+        outcome: violation
+        violations:
+          - {from: feature:web.recommendations, to: core:auth}
+          - {from: feature:web.recommendations, to: core:books}
 
   - name: circular import violates no-circular-module-imports
     rules: [no-circular-module-imports]
