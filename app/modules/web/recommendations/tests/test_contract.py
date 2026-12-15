@@ -11,11 +11,9 @@ from fastapi.testclient import TestClient
 from app.core.errors import UpstreamUnavailable
 from app.integrations.llm import client as llm_client
 from app.main import app
-from app.modules.web.recommendations import books, candidates, explain, rank, repository
+from app.modules.web.recommendations import candidates, explain, rank, repository
 from app.modules.web.recommendations.schemas import (
     Book,
-    Candidate,
-    CandidateResult,
     Pick,
     Reason,
     RecommendRequest,
@@ -31,33 +29,23 @@ BOOKS = [
         cover_url="c",
         buy_url="b",
         pages=200,
-        loan_count=100 - i,
     )
     for i in range(5)
 ]
-REQ = RecommendRequest(age_group="30", kdc=["1", "8"], page_range="any", concern="이직 고민")
+REQ = RecommendRequest(concern="이직 고민")
 
 
 @pytest.fixture
 def fakes(monkeypatch):
     saved = {}
 
-    async def fetch_candidates(age, kdc, k=30):
-        return CandidateResult(
-            candidates=[
-                Candidate(
-                    isbn13=b.isbn13,
-                    title=b.title,
-                    authors="저자",
-                    loan_count=b.loan_count,
-                    ranking=i + 1,
-                )
-                for i, b in enumerate(BOOKS)
-            ]
-        )
+    async def search_queries(concern):
+        saved["queries_from"] = concern
+        return ["이직", "용기"]
 
-    async def fetch_books(cands):
-        return BOOKS
+    async def fetch_candidates(queries, k=30):
+        saved["queries"] = queries
+        return list(BOOKS), False
 
     async def rank_(concern, books_, n=3):
         return [Pick(book=b, score=0.9 - i / 10) for i, b in enumerate(reversed(books_))][:n]
@@ -70,9 +58,8 @@ def fakes(monkeypatch):
     async def save(request_id, req, picks, reasons, meta):
         saved.update(request_id=request_id, meta=meta, picks=picks, reasons=reasons)
 
+    monkeypatch.setattr(candidates, "search_queries", search_queries)
     monkeypatch.setattr(candidates, "fetch_candidates", fetch_candidates)
-    monkeypatch.setattr(books, "fetch_books", fetch_books)
-    monkeypatch.setattr(books, "filter_pages", lambda b, r: b)
     monkeypatch.setattr(rank, "rank", rank_)
     monkeypatch.setattr(explain, "explain", explain_)
     monkeypatch.setattr(repository, "save_recommendation", save)
@@ -84,12 +71,25 @@ def test_normal_flow_uses_llm_rerank(fakes):
     assert [i.isbn for i in res.items] == [BOOKS[4].isbn13, BOOKS[3].isbn13, BOOKS[2].isbn13]
     assert res.concern_applied is True
     assert fakes["meta"].selection == "llm_rerank"
-    assert fakes["meta"].embedding_model is None
     assert fakes["meta"].llm_model is not None
     assert fakes["request_id"] == res.request_id
+    assert fakes["queries_from"] == "이직 고민"
+    assert fakes["queries"] == ["이직", "용기"]
 
 
-def test_rank_failure_falls_back_to_loan_order(fakes, monkeypatch):
+def test_search_query_failure_falls_back_to_concern_words(fakes, monkeypatch):
+    async def broken(concern):
+        raise UpstreamUnavailable("llm")
+
+    monkeypatch.setattr(candidates, "search_queries", broken)
+    res = asyncio.run(recommend(RecommendRequest(concern="이직을 고민하는 중")))
+    assert len(res.items) == 3
+    assert res.concern_applied is True
+    assert fakes["queries"] == ["이직"]
+    assert fakes["meta"].degraded == ["search_queries"]
+
+
+def test_rank_failure_falls_back_to_search_order(fakes, monkeypatch):
     async def broken(concern, books_, n=3):
         raise UpstreamUnavailable("llm")
 
@@ -97,24 +97,20 @@ def test_rank_failure_falls_back_to_loan_order(fakes, monkeypatch):
     res = asyncio.run(recommend(REQ))
     assert [i.isbn for i in res.items] == [b.isbn13 for b in BOOKS[:3]]
     assert res.concern_applied is False
-    assert fakes["meta"].selection == "loan_order"
+    assert fakes["meta"].selection == "search_order"
     assert fakes["meta"].degraded == ["llm_rerank"]
     assert all(p.score is None for p in fakes["picks"])
 
 
-def test_partial_candidate_failure_marks_data4library_degraded(fakes, monkeypatch):
-    async def partial(age, kdc, k=30):
-        cands = [
-            Candidate(isbn13=b.isbn13, title=b.title, authors="저자", loan_count=1, ranking=1)
-            for b in BOOKS
-        ]
-        return CandidateResult(candidates=cands, failed_kdc=["8"])
+def test_partial_search_failure_marks_yes24_degraded(fakes, monkeypatch):
+    async def partial(queries, k=30):
+        return list(BOOKS), True
 
     monkeypatch.setattr(candidates, "fetch_candidates", partial)
     res = asyncio.run(recommend(REQ))
     assert len(res.items) == 3
     assert res.concern_applied is True
-    assert fakes["meta"].degraded == ["data4library"]
+    assert fakes["meta"].degraded == ["yes24"]
 
 
 def test_save_failure_still_returns_result(fakes, monkeypatch):
@@ -131,11 +127,11 @@ def test_api_is_camel_case(fakes):
         TestClient(app)
         .post(
             "/api/v1/recommendations",
-            json={"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "고민"},
+            json={"concern": "고민"},
         )
         .json()
     )
-    assert set(body) == {"requestId", "concernApplied", "items", "relaxSuggestions"}
+    assert set(body) == {"requestId", "concernApplied", "items"}
     assert set(body["items"][0]) == {
         "isbn",
         "title",
@@ -151,41 +147,38 @@ def test_api_is_camel_case(fakes):
 def test_legacy_recommendations_route_sets_deprecation_header(fakes):
     res = TestClient(app).post(
         "/api/recommendations",
-        json={"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "고민"},
+        json={"concern": "고민"},
     )
     assert res.status_code == 200
     assert res.headers["Deprecation"] == "true"
-    assert set(res.json()) == {"requestId", "concernApplied", "items", "relaxSuggestions"}
+    assert set(res.json()) == {"requestId", "concernApplied", "items"}
 
 
-@pytest.mark.parametrize("age", ["8", "14"])
-def test_child_and_teen_ages_are_accepted(fakes, age):
-    res = TestClient(app).post(
-        "/api/v1/recommendations",
-        json={"ageGroup": age, "kdc": ["1"], "pageRange": "any", "concern": "고민"},
-    )
-    assert res.status_code == 200
-
-
-@pytest.mark.parametrize("age", ["0", "6"])
-def test_infant_ages_are_rejected(age):
-    payload = {"ageGroup": age, "kdc": ["1"], "pageRange": "any", "concern": "고민"}
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"concern": "고민"},
+        # 예전 웹이 보내는 조건은 값이 무엇이든 무시한다(전환기 호환)
+        {"ageGroup": "30", "kdc": ["1", "8"], "pageRange": "any", "concern": "고민"},
+        {"ageGroup": "6", "kdc": ["1", "1"], "pageRange": "?", "concern": "고민"},
+    ],
+)
+def test_old_condition_fields_are_ignored(fakes, payload):
     res = TestClient(app).post("/api/v1/recommendations", json=payload)
-    assert res.status_code == 400
-    assert res.json() == {"error": "invalid_input", "field": "ageGroup"}
+    assert res.status_code == 200
+    assert fakes["queries_from"] == "고민"
 
 
 @pytest.mark.parametrize(
     ("payload", "field"),
     [
-        ({"ageGroup": "30s", "kdc": ["1"], "pageRange": "any", "concern": "x"}, "ageGroup"),
-        ({"ageGroup": "30", "kdc": ["1", "1"], "pageRange": "any", "concern": "x"}, "kdc"),
-        ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": ""}, "concern"),
-        ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "   "}, "concern"),
-        ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "\u00a0"}, "concern"),
+        ({}, "concern"),
+        ({"concern": ""}, "concern"),
+        ({"concern": "   "}, "concern"),
+        ({"concern": "\u00a0"}, "concern"),
         # pydantic trim(Unicode White_Space)은 못 지우지만 rank의 \s는 지우는 구분자 문자
-        ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "\u001c"}, "concern"),
-        ({"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "가" * 501}, "concern"),
+        ({"concern": "\u001c"}, "concern"),
+        ({"concern": "가" * 501}, "concern"),
     ],
 )
 def test_invalid_input_is_400(payload, field):
@@ -195,23 +188,23 @@ def test_invalid_input_is_400(payload, field):
 
 
 def test_upstream_failure_is_503(fakes, monkeypatch):
-    async def broken(age, kdc, k=30):
-        raise UpstreamUnavailable("data4library")
+    async def broken(queries, k=30):
+        raise UpstreamUnavailable("yes24")
 
     monkeypatch.setattr(candidates, "fetch_candidates", broken)
-    res = TestClient(app).post(
-        "/api/v1/recommendations",
-        json={"ageGroup": "30", "kdc": ["1"], "pageRange": "any", "concern": "고민"},
-    )
+    res = TestClient(app).post("/api/v1/recommendations", json={"concern": "고민"})
     assert res.status_code == 503
     assert res.json() == {"error": "upstream_unavailable"}
 
 
-def test_empty_filtered_books_skips_rank_and_explain(fakes, monkeypatch):
+def test_no_search_results_skips_rank_and_explain(fakes, monkeypatch):
     async def should_not_run(*args, **kwargs):
-        raise AssertionError("rank/explain must not be called when filtered books is empty")
+        raise AssertionError("rank/explain must not be called when there are no candidates")
 
-    monkeypatch.setattr(books, "filter_pages", lambda b, r: [])
+    async def empty(queries, k=30):
+        return [], False
+
+    monkeypatch.setattr(candidates, "fetch_candidates", empty)
     monkeypatch.setattr(rank, "rank", should_not_run)
     monkeypatch.setattr(explain, "explain", should_not_run)
 
@@ -220,8 +213,45 @@ def test_empty_filtered_books_skips_rank_and_explain(fakes, monkeypatch):
     assert res.concern_applied is True
     assert fakes["meta"].selection is None
     assert fakes["meta"].degraded == []
-    assert fakes["meta"].embedding_model is None
     assert fakes["meta"].llm_model is None
+
+
+def test_zero_results_retries_once_with_broader_queries(fakes, monkeypatch):
+    calls: list[list[str]] = []
+
+    async def first_empty(queries, k=30):
+        calls.append(list(queries))
+        return ([] if len(calls) == 1 else list(BOOKS)), False
+
+    async def two_word_queries(concern):
+        return ["커리어 전환", "불안 심리"]
+
+    monkeypatch.setattr(candidates, "search_queries", two_word_queries)
+    monkeypatch.setattr(candidates, "fetch_candidates", first_empty)
+    res = asyncio.run(recommend(REQ))
+    assert calls == [["커리어 전환", "불안 심리"], ["커리어", "전환", "불안"]]
+    assert len(res.items) == 3
+    assert fakes["meta"].degraded == []
+
+
+def test_broader_retry_outage_returns_empty_instead_of_503(fakes, monkeypatch):
+    calls = 0
+
+    async def empty_then_down(queries, k=30):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return [], False
+        raise UpstreamUnavailable("yes24")
+
+    async def two_word_queries(concern):
+        return ["커리어 전환"]
+
+    monkeypatch.setattr(candidates, "search_queries", two_word_queries)
+    monkeypatch.setattr(candidates, "fetch_candidates", empty_then_down)
+    res = asyncio.run(recommend(REQ))
+    assert res.items == []
+    assert fakes["meta"].degraded == ["yes24"]
 
 
 def test_template_reason_marks_llm_degraded(fakes, monkeypatch):
@@ -277,22 +307,11 @@ def test_save_failure_does_not_log_concern(fakes, monkeypatch, caplog):
 def test_html_like_concern_does_not_degrade_rank(monkeypatch):
     saved = {}
 
-    async def fetch_candidates(age, kdc, k=30):
-        return CandidateResult(
-            candidates=[
-                Candidate(
-                    isbn13=b.isbn13,
-                    title=b.title,
-                    authors="저자",
-                    loan_count=b.loan_count,
-                    ranking=i + 1,
-                )
-                for i, b in enumerate(BOOKS)
-            ]
-        )
+    async def search_queries(concern):
+        return ["검색어"]
 
-    async def fetch_books(cands):
-        return BOOKS
+    async def fetch_candidates(queries, k=30):
+        return list(BOOKS), False
 
     async def fake_chat_json(system_prompt: str, user_prompt: str, **kwargs):
         return {"top_picks": [{"idx": 0, "fit": 3}, {"idx": 1, "fit": 2}, {"idx": 2, "fit": 2}]}
@@ -305,20 +324,18 @@ def test_html_like_concern_does_not_degrade_rank(monkeypatch):
     async def save(request_id, req, picks, reasons, meta):
         saved.update(meta=meta)
 
+    monkeypatch.setattr(candidates, "search_queries", search_queries)
     monkeypatch.setattr(candidates, "fetch_candidates", fetch_candidates)
-    monkeypatch.setattr(books, "fetch_books", fetch_books)
-    monkeypatch.setattr(books, "filter_pages", lambda b, r: b)
     monkeypatch.setattr(llm_client, "chat_json", fake_chat_json)
     monkeypatch.setattr(explain, "explain", explain_)
     monkeypatch.setattr(repository, "save_recommendation", save)
 
-    req = RecommendRequest(age_group="30", kdc=["1", "8"], page_range="any", concern="<b>")
+    req = RecommendRequest(concern="<b>")
     res = asyncio.run(recommend(req))
 
     assert res.concern_applied is True
     assert len(res.items) == 3
     assert saved["meta"].selection == "llm_rerank"
-    assert saved["meta"].embedding_model is None
     assert saved["meta"].degraded == []
 
 
@@ -359,6 +376,6 @@ def test_rank_failure_with_template_reason_only_marks_llm_rerank_degraded(fakes,
 
     res = asyncio.run(recommend(REQ))
     assert res.concern_applied is False
-    assert fakes["meta"].selection == "loan_order"
+    assert fakes["meta"].selection == "search_order"
     assert fakes["meta"].degraded == ["llm_rerank"]
     assert fakes["meta"].llm_model is None

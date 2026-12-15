@@ -2,7 +2,7 @@
 
 필터 통과 후보 도서(최대 30권)를 LLM 1회 호출로 고민 적합도(0~3) 판정·재순위한다.
 실패하거나 유효한 선택 결과가 없으면 UpstreamUnavailable("llm")을 던지며,
-대체(대출순 3권)는 service.py에서만 수행한다.
+대체(검색 결과 순 3권)는 service.py에서만 수행한다.
 """
 
 import json
@@ -133,12 +133,8 @@ async def rank(concern: str, books: list[Book], n: int = 3) -> list[Pick]:
     picked_order.sort(key=lambda entry: (-entry[1], entry[2]))
     chosen = [(idx, score) for idx, score, _ in picked_order]
 
-    # LLM이 n권보다 적게 반환한 경우에만 남은 후보를 대출순(score=0.0)으로 보충한다.
+    # LLM이 n권보다 적게 반환한 경우에만 남은 후보를 검색 결과 순(score=0.0)으로 보충한다.
     if len(chosen) < min(n, n_books):
-        rest = sorted(
-            (i for i in range(n_books) if i not in seen),
-            key=lambda i: (-books[i].loan_count, i),
-        )
-        chosen.extend((idx, 0.0) for idx in rest)
+        chosen.extend((i, 0.0) for i in range(n_books) if i not in seen)
 
     return [Pick(book=books[idx], score=score) for idx, score in chosen[:n]]

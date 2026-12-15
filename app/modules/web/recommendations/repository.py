@@ -19,19 +19,15 @@ async def save_recommendation(
 
     SQLAlchemy 비동기 엔진은 hide_parameters=True로 만들어(core/db.py) DB 예외 메시지/로그에
     바인딩 파라미터(concern 원문)가 노출되지 않게 한다.
-    저장하는 것은 요청 조건과 ISBN·순위·점수·이유뿐이다. 예스24 데이터와 임베딩은 저장하지 않는다.
+    저장하는 것은 고민과 ISBN·순위·점수·이유뿐이다. 예스24 데이터와 임베딩은 저장하지 않는다.
     """
     reason_by_isbn = {r.isbn13: r for r in reasons}
     async with db.transaction() as session:
         session.add(
             RecommendationRequest(
                 request_id=request_id,
-                age_group=req.age_group,
-                kdc=list(req.kdc),
-                page_range=req.page_range,
                 concern=req.concern,
                 selection=meta.selection,
-                embedding_model=meta.embedding_model,
                 llm_model=meta.llm_model,
                 result_count=len(picks),
                 latency_ms=meta.latency_ms,

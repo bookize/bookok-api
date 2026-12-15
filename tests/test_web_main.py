@@ -6,9 +6,11 @@ import sys
 import tomllib
 from pathlib import Path
 
+import pytest
 from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.testclient import TestClient
 
+from app.core.config import settings
 from app.main import app as full_app
 from app.web_main import app as web_app
 
@@ -19,10 +21,12 @@ EXPECTED_PATHS = {
     "/api/recommendations",
     "/api/feedback",
     "/api/clicks",
+    "/api/recommendations/{request_id}/profile",
     "/api/books/{isbn}/libraries",
     "/api/v1/recommendations",
     "/api/v1/recommendations/{request_id}/feedback",
     "/api/v1/recommendations/{request_id}/clicks",
+    "/api/v1/recommendations/{request_id}/profile",
     "/api/v1/books/{isbn}/libraries",
     "/health",
 }
@@ -82,3 +86,18 @@ def test_vercel_config_points_at_web_app() -> None:
     vercel = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
     module_file = entrypoint.split(":")[0].replace(".", "/") + ".py"
     assert set(vercel["functions"]) == {module_file}
+
+
+@pytest.mark.parametrize("app", [full_app, web_app], ids=["full", "web"])
+def test_app_refuses_to_start_without_web_database_url(app, monkeypatch):
+    """웹 경로를 여는 앱은 WEB_DATABASE_URL 없이 시작하지 않는다(코어 DB 폴백 금지, #94)."""
+    monkeypatch.setattr(settings, "web_database_url", None)
+    with pytest.raises(RuntimeError, match="WEB_DATABASE_URL not set"), TestClient(app):
+        pass
+
+
+@pytest.mark.parametrize("app", [full_app, web_app], ids=["full", "web"])
+def test_app_starts_with_web_database_url(app, monkeypatch):
+    monkeypatch.setattr(settings, "web_database_url", "postgresql://u:p@localhost/webdb")
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 200

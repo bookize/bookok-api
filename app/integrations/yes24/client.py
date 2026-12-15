@@ -1,7 +1,7 @@
 """예스24 Open API 클라이언트 (BE-2). 호출 규칙은 docs/05-roles.md.
 
-책 한 권 조회(`get_item`)를 경계로 둔다. 나중에 캐시를 `get_item`과 `books.fetch_books`
-사이에 끼운다. 이 모듈은 책을 Book으로 바꾸지 않는다(Book은 features의 타입이라 import 금지).
+책 한 권 조회(`get_item`)를 경계로 둔다. 이 모듈은 책을 Book으로 바꾸지 않는다(Book은 modules의
+타입이라 import 금지). 웹 추천 후보는 `catalog.search`(itemList, detail=Y)를 쓴다.
 
 오류 처리
 - 그 책만 건너뛴다(None): 없는 책(GOODS_001·002), 검색 장애(SEARCH_002), ISBN 형식 오류(PARAM_004),
@@ -10,7 +10,7 @@
   5xx·타임아웃·연결 오류·JSON이 아닌 응답
 - 호출 전체를 중단: 일 한도 소진(RATE_002), 키 오류(AUTH_*, 401·403), 키 미설정
   → UpstreamUnavailable("yes24")
-  (전부 건너뛰었을 때 UpstreamUnavailable을 던지는 것은 fetch_books의 몫)
+  (전부 건너뛰었을 때 UpstreamUnavailable을 던질지는 부르는 쪽이 정한다)
 
 초당 10회 제한은 프로세스 전역으로 여기서 한 번만 건다. 한도는 계정 단위라 개발·테스트·운영이
 함께 쓴다. 워커가 여러 개면 워커마다 제한기가 따로 돌아 한도를 넘길 수 있다(워커 1개 전제).

@@ -38,7 +38,6 @@ def _make_pick(
             intro=intro,
             toc=toc,
             pages=pages,
-            loan_count=100 - idx,
         ),
         score=score,
     )

@@ -28,23 +28,7 @@ BE-1의 `service.py`가 아래 함수를 차례로 부른다. 0일차에 타입�
 **타입** (`recommendations/schemas.py`)
 
 ```python
-class Candidate(BaseModel):  # 정보나루 loanItemSrch doc 1건
-    isbn13: str
-    title: str  # bookname
-    authors: str
-    vol: str | None  # 권차, 시리즈가 아니면 None
-    class_no: str | None  # KDC, 빈 값 있음
-    addition_symbol: str | None  # ISBN 부가기호(첫 자리 5·6·7 = 학습참고서·아동)
-    loan_count: int
-    ranking: int  # 동순위 있음
-
-
-class CandidateResult(BaseModel):  # fetch_candidates 결과
-    candidates: list[Candidate]
-    failed_kdc: list[str]  # 실패한 분야(남은 분야로 k권을 채움), 없으면 []
-
-
-class Book(BaseModel):  # 예스24 itemDetail(detail=Y) 1건 + 대출 정보
+class Book(BaseModel):  # 예스24 검색(itemList, detail=Y) 결과 1건. 후보 순서는 검색 순서
     isbn13: str
     title: str  # title
     author: str  # author
@@ -54,12 +38,11 @@ class Book(BaseModel):  # 예스24 itemDetail(detail=Y) 1건 + 대출 정보
     intro: str | None  # contentDetail.bookIntroduction
     toc: str | None  # contentDetail.tableOfContents
     pages: int | None  # pages (detail=Y에서만 옴)
-    loan_count: int  # Candidate에서 이어받음(대출순 대체용)
 
 
 class Pick(BaseModel):
     book: Book
-    score: float | None  # 대출순 대체면 None
+    score: float | None  # 검색순 대체면 None
 
 
 class Reason(BaseModel):
@@ -89,10 +72,10 @@ class Holding(BaseModel):
 # integrations/data4library/client.py (BE-1)
 async def call(endpoint: str, params: dict) -> dict
 # candidates.py (BE-1)
-async def fetch_candidates(age: str, kdc: list[str], k: int = 30) -> CandidateResult
-# books.py (BE-2)
-async def fetch_books(cands: list[Candidate]) -> list[Book]
-def filter_pages(books: list[Book], page_range: str) -> list[Book]
+async def search_queries(concern: str) -> list[str]  # 고민 → 예스24 검색어 1~3개(LLM)
+def fallback_queries(concern: str) -> list[str]  # 검색어 LLM 장애 시 고민의 낱말
+def broader_queries(tried: list[str], concern: str) -> list[str]  # 0권이면 넓힐 검색어
+async def fetch_candidates(queries: list[str], k: int = 30) -> tuple[list[Book], bool]
 # rank.py (BE-3)
 async def rank(concern: str, books: list[Book], n: int = 3) -> list[Pick]
 # explain.py (BE-3)
@@ -108,23 +91,24 @@ async def find_holdings(isbn13: str, dtl_region: str, limit: int = 5) -> list[Ho
 
 | 함수 | 실패하면 | service.py의 처리 |
 | --- | --- | --- |
-| `fetch_candidates` | 일부 분야 실패면 남은 분야로 채우고 `failed_kdc`에 적음, 전부 실패면 예외 | `failed_kdc`가 있으면 `degraded`에 `data4library`, 예외면 503 |
-| `fetch_books` | 실패한 책은 빼고 반환, 전부 실패면 예외 | 예외면 503 |
-| `rank` | 예외(`UpstreamUnavailable("llm")`) | 대출순 3권(`score=None`), `degraded`에 `llm_rerank` |
-| `explain` | 예외 없음. LLM 실패·검사 실패·관련도 미달(`score < MIN_RELEVANCE_SCORE`)·대출순 대체(`score=None`)는 내부에서 `template` | LLM 대상(`score >= MIN_RELEVANCE_SCORE`) 중 `template`이 있으면 `degraded`에 `llm` (관련도 미달·대출순 대체로 인한 `template`은 제외) |
-| `save_recommendation` | 예외 | 로그만 남기고 응답은 그대로(그 요청의 피드백·클릭만 404) |
+| `search_queries` | 예외(`UpstreamUnavailable("llm")`) | `fallback_queries`로 검색, `degraded`에 `search_queries` |
+| `fetch_candidates` | 일부 검색 실패면 남은 결과와 `True`, 전부 실패면 예외(`yes24`) | `True`면 `degraded`에 `yes24`, 예외면 503. 0권이면 `broader_queries`로 한 번 더 찾고, 이때의 전체 실패는 503 대신 0권·`degraded`에 `yes24` |
+| `rank` | 예외(`UpstreamUnavailable("llm")`) | 검색 결과 순 3권(`score=None`), `degraded`에 `llm_rerank` |
+| `explain` | 예외 없음. LLM 실패·검사 실패·관련도 미달(`score < MIN_RELEVANCE_SCORE`)·검색순 대체(`score=None`)는 내부에서 `template` | LLM 대상(`score >= MIN_RELEVANCE_SCORE`) 중 `template`이 있으면 `degraded`에 `llm` (관련도 미달·검색순 대체로 인한 `template`은 제외) |
+| `save_recommendation` | 예외 | 로그만 남기고 응답은 그대로(그 요청의 피드백·클릭·프로필은 404. 웹은 프로필이 실패해도 결과를 보여 준다) |
 
 - `request_id`는 `service.py`가 먼저 만든다. 저장이 실패해도 응답에 넣기 위해서다
-- `RunMeta`는 `selection`(`embedding`/`llm_rerank`/`loan_order`, 0권이면 `None`), `embedding_model`(임베딩 미사용으로 현재 `None`), `llm_model`(`llm_rerank` 성공 또는 LLM 이유 생성 시 기록), `latency_ms`, `degraded`를 담는다(데이터 모델의 요청 행)
+- `RunMeta`는 `selection`(`llm_rerank`/`search_order`, 0권이면 `None`. `embedding`·`loan_order`는 고민만 받기 전의 예전 행에만 있다), `llm_model`(`llm_rerank` 성공 또는 LLM 이유 생성 시 기록), `latency_ms`, `degraded`를 담는다(데이터 모델의 요청 행)
 - 정보나루 `call`은 `authKey`와 `format=json`(기본은 XML)을 붙이고, 3초 타임아웃. 재시도는 타임아웃·연결 오류에만 1회(호출 한도를 아끼려고). HTTP 200이어도 본문이 오류면 예외(`errCode`를 예외·경고 로그에 남김, URL·키는 남기지 않음)
-- 예스24는 `searchType=ISBN13&detail=Y`로 부른다(쪽수는 detail=Y에서만). 404 `GOODS_002`는 그 책만 제외, 502·504는 1회 재시도
-- 소개·목차를 입력 길이에 맞게 자르는 것은 BE-3, `fetch_books`는 원문 그대로 넘긴다
+- 예스24 후보는 검색(`itemList`, `detail=Y`, 검색어마다 15권)으로 받는다. 소개·목차·쪽수가 함께 와서 책별 상세 조회를 하지 않는다. 검색은 낱말이 모두 들어간 책만 찾는다
+- 소개·목차를 입력 길이에 맞게 자르는 것은 BE-3, `fetch_candidates`는 원문 그대로 넘긴다
 
 **정보나루 호출 규칙** (매뉴얼 v20260620, 인기대출 CSV 예시 기준)
 
+> 추천 후보는 고민만 받게 되면서(#94) 정보나루 인기 대출 대신 예스24 검색으로 찾는다. 아래 `loanItemSrch`·`Candidate`·하루 캐시·거르기 내용은 예전 후보 조회의 기록이고, 지금 정보나루는 소장 조회(`find_holdings`)에만 쓴다.
+
 | 함수 | 호출 | 파라미터 |
 | --- | --- | --- |
-| `fetch_candidates` | 분야마다 `loanItemSrch` 1회(최대 3회) | `age`(연령 코드), `kdc`(1개), `startDt`(1년 전), `pageSize=60` |
 | `find_holdings` | `libSrchByBook` 1회 + 도서관마다 `bookExist`(최대 5회, 병렬) | `isbn`(isbn13 아님), `region`(세부지역 앞 2자리, 필수), `dtl_region`, `pageSize=5` / `libCode`, `isbn13` |
 
 | CSV 열 | API 키 | `Candidate` |

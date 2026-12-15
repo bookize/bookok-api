@@ -12,6 +12,7 @@
 | `GET /api/v1/books/{isbn}/libraries?region=` | 소장 도서관·대출 가능 여부 |
 | `POST /api/v1/recommendations/{request_id}/feedback` | 추천 피드백(책별 좋아요/이미 읽었어요/별로예요, 책당 1회) |
 | `POST /api/v1/recommendations/{request_id}/clicks` | 링크 클릭 기록(예스24 구매 링크) |
+| `POST /api/v1/recommendations/{request_id}/profile` | 결과 확인 전 성별·연령대(필수)와 앱 출시 안내 이메일(선택), 추천당 1회 |
 
 ## 단계별 엔드포인트
 
@@ -22,6 +23,7 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 | 1 | `POST /api/v1/recommendations` | 추천 | 아니요 | 구현됨 |
 | 1 | `GET /api/v1/books/{isbn}/libraries` | 소장 도서관 | 아니요 | 구현됨 |
 | 1 | `POST /api/v1/recommendations/{request_id}/feedback`, `POST /api/v1/recommendations/{request_id}/clicks` | 피드백·클릭 | 아니요 | 구현됨 |
+| 1 | `POST /api/v1/recommendations/{request_id}/profile` | 결과 확인 전 프로필 | 아니요 | 구현됨 |
 | 2 | `GET /api/v1/me` | 내 정보(회원 id, 닉네임, 로그인 제공자, 가입 시각). 처음 호출하면 회원을 만든다 | 예 | 구현됨 #48 |
 | 2 | `PATCH /api/v1/me` | 닉네임 수정(1~20자, 앞뒤 공백 제거). 관심 도서관은 키즈 앱의 형식을 확인한 뒤(#50) | 예 | 구현됨 #48 |
 | 2 | `GET /api/v1/me/consents`, `POST /api/v1/me/consents` | 약관 동의 이력·동의. `consentType`: `terms`·`privacy`·`age14`·`marketing`·`concern_ai`·`kids_terms`, `app`: `kids`·`adult`·`web`. 동의할 때마다 1행을 쌓는다. 재동의가 필요한지 알리는 값과 동의 철회는 약관 버전 관리를 정한 뒤 | 예 | 구현됨 #48 |
@@ -51,9 +53,6 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 ```json
 // POST /api/v1/recommendations 요청
 {
-  "ageGroup": "30",
-  "kdc": ["1", "8"],
-  "pageRange": "201-350",
   "concern": "이직을 고민 중인데 용기가 나지 않아요"
 }
 ```
@@ -74,9 +73,6 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
       "reasonType": "llm",
       "buyUrl": "…"
     }
-  ],
-  "relaxSuggestions": [
-    { "field": "pageRange", "value": "any", "extraCount": 4 }
   ]
 }
 ```
@@ -85,17 +81,16 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 
 | 필드 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
-| `ageGroup` | string | 필수 | 정보나루 연령 코드: 8(초등) / 14(청소년) / 20 / 30 / 40 / 50 / 60(60세 이상) |
-| `kdc` | string\[\] (1\~3개) | 필수 | KDC 대주제 코드 0\~9, 중복 없이 |
-| `pageRange` | string | 필수 | `0-200` / `201-350` / `351+` / `any` |
 | `concern` | string | 필수 | 고민. 빈 문자열 불가, 최대 500자 |
+
+연령·분야·분량은 받지 않는다. 예전 웹이 보내는 `ageGroup`·`kdc`·`pageRange`는 보내도 무시한다(전환기 호환). 고민에서 LLM이 검색어 1\~3개를 뽑아 예스24 검색으로 후보(최대 30권)를 모으고, LLM이 고민과의 적합도로 3권을 고른다.
 
 **응답 필드**
 
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `requestId` | string(uuid) | 추천 요청 ID. 피드백·클릭에 씀 |
-| `concernApplied` | boolean | `false`면 임베딩 장애로 대출순 3권(프런트는 고민 미반영을 알림) |
+| `concernApplied` | boolean | `false`면 재순위 LLM 장애로 검색 결과 순 3권(프런트는 고민 미반영을 알림) |
 | `items` | Item\[\] (0\~3개) | 추천 책, 순위 순 |
 | `items[].isbn` | string(13자리) | ISBN-13 |
 | `items[].title` | string | 제목 |
@@ -105,10 +100,24 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 | `items[].reason` | string | 추천 이유 |
 | `items[].reasonType` | string | `llm` / `template`(LLM 장애·검사 실패 시 템플릿 문장) |
 | `items[].buyUrl` | string(URL) | 예스24 상품 상세 링크. 출처 표기와 함께 표시 |
-| `relaxSuggestions` | RelaxSuggestion\[\] | 결과가 3권 미만일 때만 채움, 아니면 빈 배열 |
-| `relaxSuggestions[].field` | string | 넓힐 입력 필드 이름(예: `pageRange`) |
-| `relaxSuggestions[].value` | string | 바꿀 값 |
-| `relaxSuggestions[].extraCount` | integer | 그렇게 바꾸면 늘어나는 권수 |
+
+## 결과 확인 전 프로필
+
+```json
+// POST /api/v1/recommendations/{request_id}/profile 요청
+{ "gender": "female", "ageGroup": "30", "email": "reader@example.com" }
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+| --- | --- | --- | --- |
+| `gender` | string | 필수 | `female` / `male` / `none`(선택 안 함) |
+| `ageGroup` | string | 필수 | 정보나루 연령 코드: 8(초등) / 14(청소년) / 20 / 30 / 40 / 50 / 60(60세 이상) |
+| `email` | string | 선택 | 앱 출시 안내를 받을 이메일. 빈 문자열은 보내지 않은 것으로 본다. 최대 254자 |
+
+- 성공하면 204(본문 없음). 추천(`requestId`)당 1회(다시 보내면 409 `already_submitted`), 없는 `requestId`면 404. 추천 결과에는 영향을 주지 않는다
+- 성별·연령대는 추천 기록과 함께 익명 집계에 쓴다. 이메일은 앱 출시 안내에만 쓰고, 안내를 보낸 뒤 `jobs/purge_emails.py`로 지운다(90일 자동 삭제 대상 아님)
+- 피드백·클릭과 같은 IP당 1분 한도를 쓴다. 구버전 별칭 `POST /api/recommendations/{request_id}/profile`
+- 프로필 저장이 실패해도(404·409·429·5xx·네트워크 오류) 웹은 결과를 그대로 보여 준다. 추천 응답은 저장이 실패해도 200으로 나가므로(이때 `requestId`의 추천 행이 없어 404), 프로필 성공을 결과 공개의 조건으로 삼으면 사용자가 결과를 못 본다
 
 ## 소장 도서관
 

@@ -28,7 +28,7 @@ CONCERN = "직장 상사 때문에 너무 힘들어서 퇴사를 고민 중입�
 
 
 def req() -> RecommendRequest:
-    return RecommendRequest(age_group="30", kdc=["1", "8"], page_range="201-350", concern=CONCERN)
+    return RecommendRequest(concern=CONCERN)
 
 
 def pick(isbn: str, score: float | None = 0.9) -> Pick:
@@ -42,7 +42,6 @@ def pick(isbn: str, score: float | None = 0.9) -> Pick:
         intro="예스24 소개",
         toc="예스24 목차",
         pages=300,
-        loan_count=10,
     )
     return Pick(book=book, score=score)
 
@@ -53,8 +52,7 @@ def reason(isbn: str, kind: Literal["llm", "template"] = "llm") -> Reason:
 
 def meta(**over) -> RunMeta:
     base = {
-        "selection": "embedding",
-        "embedding_model": "emb-1",
+        "selection": "llm_rerank",
         "llm_model": "llm-1",
         "latency_ms": 1234,
         "degraded": [],
@@ -110,14 +108,14 @@ def test_saves_request_and_items(sessionmaker):
     rid = uuid4()
     picks = [pick("9780000000001", 0.91), pick("9780000000002", 0.85), pick("9780000000003", 0.7)]
     reasons = [reason(p.book.isbn13) for p in picks]
-    save(rid, req(), picks, reasons, meta(degraded=["data4library"]))
+    save(rid, req(), picks, reasons, meta(degraded=["yes24"]))
 
     [r], items = rows(sessionmaker)
     assert r.request_id == rid
-    assert (r.age_group, r.kdc, r.page_range) == ("30", ["1", "8"], "201-350")
+    assert (r.age_group, r.kdc, r.page_range) == (None, None, None)
     assert r.concern == CONCERN
-    assert (r.selection, r.embedding_model, r.llm_model) == ("embedding", "emb-1", "llm-1")
-    assert (r.result_count, r.latency_ms, r.degraded) == (3, 1234, ["data4library"])
+    assert (r.selection, r.embedding_model, r.llm_model) == ("llm_rerank", None, "llm-1")
+    assert (r.result_count, r.latency_ms, r.degraded) == (3, 1234, ["yes24"])
     assert r.created_at is not None
 
     assert [(i.rank, i.isbn, i.score) for i in items] == [
@@ -130,28 +128,28 @@ def test_saves_request_and_items(sessionmaker):
     assert items[0].reason_type == "llm"
 
 
-def test_loan_order_fallback_stores_null_score_and_template_reason(sessionmaker):
+def test_search_order_fallback_stores_null_score_and_template_reason(sessionmaker):
     picks = [pick("9780000000001", None)]
     save(
         uuid4(),
         req(),
         picks,
         [reason("9780000000001", "template")],
-        meta(selection="loan_order", embedding_model=None, llm_model=None, degraded=["llm_rerank"]),
+        meta(selection="search_order", llm_model=None, degraded=["llm_rerank"]),
     )
     [r], [item] = rows(sessionmaker)
-    assert (r.selection, r.embedding_model, r.llm_model) == ("loan_order", None, None)
+    assert (r.selection, r.embedding_model, r.llm_model) == ("search_order", None, None)
     assert (item.score, item.reason_type) == (None, "template")
 
 
-def test_llm_rerank_selection_stores_null_embedding_model(sessionmaker):
+def test_llm_rerank_selection_stores_llm_model(sessionmaker):
     picks = [pick("9780000000001", 1.0), pick("9780000000002", 0.7)]
     save(
         uuid4(),
         req(),
         picks,
         [reason("9780000000001", "llm"), reason("9780000000002", "llm")],
-        meta(selection="llm_rerank", embedding_model=None, llm_model="gpt-4o-mini"),
+        meta(selection="llm_rerank", llm_model="gpt-4o-mini"),
     )
     [r], items = rows(sessionmaker)
     assert (r.selection, r.embedding_model, r.llm_model) == ("llm_rerank", None, "gpt-4o-mini")
@@ -159,7 +157,7 @@ def test_llm_rerank_selection_stores_null_embedding_model(sessionmaker):
 
 
 def test_zero_results_saves_request_only(sessionmaker):
-    save(uuid4(), req(), [], [], meta(selection=None, embedding_model=None, llm_model=None))
+    save(uuid4(), req(), [], [], meta(selection=None, llm_model=None))
     [r], items = rows(sessionmaker)
     assert (r.selection, r.result_count) == (None, 0)
     assert items == []

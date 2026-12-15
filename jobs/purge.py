@@ -5,11 +5,13 @@
 - `recommendation_item.reason` → null (`reason_type = 'llm'`인 행만.
   템플릿 문장은 고정 문구라 남긴다)
 
-행은 지우지 않는다. 연령·분야·순위·피드백·클릭은 익명 집계용이라 계속 둔다.
+행은 지우지 않는다. 순위·피드백·클릭·프로필(성별·연령대)은 익명 집계용이라 계속 둔다.
+프로필의 이메일은 90일이 아니라 앱 출시 안내 뒤 jobs/purge_emails.py로 지운다.
 여러 번 실행해도 결과가 같다(이미 null인 행은 건드리지 않는다).
 
-매일 한 번 실행한다(스케줄러는 배포 환경이 정한다). `WEB_DATABASE_URL`(또는 `DATABASE_URL`)이
-필요하다. `WEB_DATABASE_URL`과 `DATABASE_URL`이 서로 다른 DB를 가리키면 웹 Neon DB를 정리한 뒤,
+매일 한 번 실행한다(스케줄러는 배포 환경이 정한다). `WEB_DATABASE_URL`이 필요하다(코어 DB로
+대신 연결하지 않는다). `WEB_DATABASE_URL`과 `DATABASE_URL`이 서로 다른 DB를 가리키면
+웹 Neon DB를 정리한 뒤,
 전환기 동안 코어 Cloud SQL에 남아 있는 `recommendation_*` 테이블의 90일 경과 원문·이유도
 함께 정리한다(코어 DB에서 웹 테이블이 제거되면 자동으로 건너뛴다).
     uv run python -m jobs.purge
@@ -99,7 +101,7 @@ async def run() -> PurgeResult:
     코어 DB에 잔여 웹 테이블(`recommendation_request`, `recommendation_item`)이 남아 있는
     동안 코어 DB도 함께 정리한다. 로그에는 지운 행 수만 남기고 고민 원문·이유는 남기지 않는다.
     """
-    engine = web_db.get_engine()  # WEB_DATABASE_URL/DATABASE_URL이 없으면 여기서 바로 실패한다
+    engine = web_db.get_engine()  # WEB_DATABASE_URL이 없으면 여기서 바로 실패한다
     try:
         async with web_db.transaction() as session:
             result = await purge_expired(session)

@@ -10,7 +10,7 @@ from app.integrations.llm import client as llm_client
 from ._text import INTRO_MAX_CHARS, TOC_MAX_CHARS, clean_text, normalize_whitespace, truncate
 from .schemas import CONCERN_MAX_CHARS, Book, Pick, Reason
 
-TEMPLATE_REASON = "선택한 조건에 맞는 인기 대출 도서입니다."
+TEMPLATE_REASON = "고민과 관련된 검색 결과에서 고른 책입니다."
 MIN_REASON_CHARS = 15
 MAX_REASON_CHARS = 300
 REASON_MAX_TOKENS = 1500  # 3권 x 300자 + JSON. 잘리면 전부 template이 된다
