@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from app.features.recommendations.schemas import Book
+    from app.modules.web.recommendations.schemas import Book
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _DEFAULT_BOOKS = Path(__file__).resolve().parent / "fixtures" / "books.json"
@@ -47,7 +47,7 @@ def summarize_results(
     verify_fn = None
     if books_by_isbn is not None:
         _ensure_repo_root()
-        from app.features.recommendations.explain import verify_reason
+        from app.modules.web.recommendations.explain import verify_reason
 
         verify_fn = verify_reason
 
@@ -216,7 +216,7 @@ def _load_books_map(books_path: Path) -> dict[str, Book] | None:
     if not books_path.exists():
         return None
     _ensure_repo_root()
-    from app.features.recommendations.schemas import Book
+    from app.modules.web.recommendations.schemas import Book
 
     raw = json.loads(books_path.read_text(encoding="utf-8"))
     return {item["isbn13"]: Book.model_validate(item) for item in raw}

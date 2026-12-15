@@ -209,7 +209,7 @@ def test_pending_task_blocks_login_under_core_role(owner_engine):
         "INSERT INTO account_deletion_tasks (target, subject) VALUES ('firebase', 'pgGoneUid')",
     )
     resp = TestClient(app).get(
-        "/api/me", headers={"Authorization": f"Bearer {firebase_token('pgGoneUid')}"}
+        "/api/v1/me", headers={"Authorization": f"Bearer {firebase_token('pgGoneUid')}"}
     )
     assert resp.status_code == 403
     assert resp.json() == {"error": "account_deleted"}

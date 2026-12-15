@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from app.features.recommendations.schemas import Book
+    from app.modules.web.recommendations.schemas import Book
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _DEFAULT_CASES = Path(__file__).resolve().parent / "cases.json"
@@ -35,7 +35,7 @@ def _ensure_repo_root() -> None:
 def filter_books_for_page_range(books: list[Book], page_range: str) -> list[Book]:
     """프로덕션 3단계 쪽수 필터(books.filter_pages)를 그대로 사용한다."""
     _ensure_repo_root()
-    from app.features.recommendations.books import filter_pages
+    from app.modules.web.recommendations.books import filter_pages
 
     return filter_pages(books, page_range)
 
@@ -101,9 +101,9 @@ async def evaluate_cases(
     """모든 평가 케이스에 대해 rank -> explain을 실행하고 결과를 반환한다."""
     _ensure_repo_root()
     from app.core.config import settings
-    from app.features.recommendations.explain import explain, verify_reason
-    from app.features.recommendations.rank import rank
     from app.integrations.llm import client as llm_client
+    from app.modules.web.recommendations.explain import explain, verify_reason
+    from app.modules.web.recommendations.rank import rank
 
     orig_embed = llm_client.embed
     orig_chat_json = llm_client.chat_json
@@ -178,7 +178,7 @@ def load_cases(path: Path) -> list[dict[str, Any]]:
 
 def load_books(path: Path) -> list[Book]:
     _ensure_repo_root()
-    from app.features.recommendations.schemas import Book
+    from app.modules.web.recommendations.schemas import Book
 
     raw = json.loads(path.read_text(encoding="utf-8"))
     return [Book.model_validate(item) for item in raw]
@@ -191,7 +191,7 @@ async def spot_check_case(case: dict[str, Any]) -> dict[str, Any]:
     예스24 소개·목차·표지는 반환하지 않는다.
     """
     _ensure_repo_root()
-    from app.features.recommendations import books, candidates, explain, rank
+    from app.modules.web.recommendations import books, candidates, explain, rank
 
     t0 = time.monotonic()
     cand_result = await candidates.fetch_candidates(case["age_group"], list(case["kdc"]))

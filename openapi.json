@@ -5,14 +5,14 @@
     "version": "0.1.0"
   },
   "paths": {
-    "/api/recommendations": {
+    "/api/v1/recommendations": {
       "post": {
         "tags": [
           "추천"
         ],
         "summary": "고민 맞춤 도서 추천",
-        "description": "연령·분야·분량·고민을 받아 정보나루 인기 대출 도서 중 고민에 맞는 책 3권과 추천 이유를 돌려준다.\n\n**처리 흐름**\n1. 후보: 분야마다 연령별 최근 1년 인기 대출(정보나루)을 받아 학습참고서(초등이 아니면 아동 도서도)와\n   같은 책의 다른 권을 빼고 30권. 거른 뒤 후보가 적은 분야만 고르면 30권보다 적을 수 있다\n2. 책 정보: 후보마다 예스24에서 제목·표지·소개·목차·쪽수를 받는다\n3. 분량 필터: `pageRange` 밖의 책을 뺀다\n4. 순위: 고민과 책 소개의 임베딩 유사도 상위 3권\n5. 추천 이유: LLM이 책마다 이유를 만들고, 입력에 없는 고유명사·숫자가 있으면 정해진 문장으로 바꾼다\n\n**장애 시 동작** (가능하면 200으로 돌려주고 필드로 알린다)\n- 임베딩 장애: 대출 많은 순 3권, `concernApplied: false`, 추천 이유는 `reasonType: \"template\"`\n- LLM 장애·생성 결과 검사 실패·고민과의 유사도가 기준 미만인 책:\n  고른 책은 그대로, 해당 책의 `reasonType: \"template\"`\n- 예스24에서 정보를 못 받은 책: 빼고 추천\n- 정보나루 일부 분야만 실패: 남은 분야로 추천\n- 정보나루 전체 실패 또는 예스24 전체 실패: 503\n\n**호출 제한** (비로그인)\n- IP·세션(`X-Session-Id`)마다 하루 10회, 1분에 3회. 둘 다 한도 안이어야 받는다\n- 서비스 전체 하루 1,000회\n- 하루는 한국 시간 자정에 초기화. 입력 검증을 통과한 요청만 센다\n- 넘으면 429와 `reason`(`minute`·`daily`·`global`), `Retry-After` 헤더(초)\n\n조건에 맞는 책이 3권보다 적으면 있는 만큼(0~2권) 돌려준다.\n소장 도서관은 이 응답에 없다. 사용자가 책을 펼칠 때\n`GET /api/books/{isbn}/libraries`로 따로 조회한다.",
-        "operationId": "create_recommendation_api_recommendations_post",
+        "description": "연령·분야·분량·고민을 받아 정보나루 인기 대출 도서 중 고민에 맞는 책 3권과 추천 이유를 돌려준다.\n\n**처리 흐름**\n1. 후보: 분야마다 연령별 최근 1년 인기 대출(정보나루)을 받아 학습참고서(초등이 아니면 아동 도서도)와\n   같은 책의 다른 권을 빼고 30권. 거른 뒤 후보가 적은 분야만 고르면 30권보다 적을 수 있다\n2. 책 정보: 후보마다 예스24에서 제목·표지·소개·목차·쪽수를 받는다\n3. 분량 필터: `pageRange` 밖의 책을 뺀다\n4. 순위: 고민과 책 소개의 임베딩 유사도 상위 3권\n5. 추천 이유: LLM이 책마다 이유를 만들고, 입력에 없는 고유명사·숫자가 있으면 정해진 문장으로 바꾼다\n\n**장애 시 동작** (가능하면 200으로 돌려주고 필드로 알린다)\n- 임베딩 장애: 대출 많은 순 3권, `concernApplied: false`, 추천 이유는 `reasonType: \"template\"`\n- LLM 장애·생성 결과 검사 실패·고민과의 유사도가 기준 미만인 책:\n  고른 책은 그대로, 해당 책의 `reasonType: \"template\"`\n- 예스24에서 정보를 못 받은 책: 빼고 추천\n- 정보나루 일부 분야만 실패: 남은 분야로 추천\n- 정보나루 전체 실패 또는 예스24 전체 실패: 503\n\n**호출 제한** (비로그인)\n- IP·세션(`X-Session-Id`)마다 하루 10회, 1분에 3회. 둘 다 한도 안이어야 받는다\n- 서비스 전체 하루 1,000회\n- 하루는 한국 시간 자정에 초기화. 입력 검증을 통과한 요청만 센다\n- 넘으면 429와 `reason`(`minute`·`daily`·`global`), `Retry-After` 헤더(초)\n\n조건에 맞는 책이 3권보다 적으면 있는 만큼(0~2권) 돌려준다.\n소장 도서관은 이 응답에 없다. 사용자가 책을 펼칠 때\n`GET /api/v1/books/{isbn}/libraries`로 따로 조회한다.",
+        "operationId": "create_recommendation_api_v1_recommendations_post",
         "parameters": [
           {
             "name": "X-Session-Id",
@@ -257,19 +257,31 @@
         }
       }
     },
-    "/api/feedback": {
+    "/api/v1/recommendations/{request_id}/feedback": {
       "post": {
-        "summary": "Post Feedback",
-        "operationId": "post_feedback_api_feedback_post",
+        "summary": "Post V1 Feedback",
+        "operationId": "post_v1_feedback_api_v1_recommendations__request_id__feedback_post",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FeedbackRequest"
+                "$ref": "#/components/schemas/RecommendationFeedbackBody"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "204": {
@@ -318,19 +330,31 @@
         }
       }
     },
-    "/api/clicks": {
+    "/api/v1/recommendations/{request_id}/clicks": {
       "post": {
-        "summary": "Post Click",
-        "operationId": "post_click_api_clicks_post",
+        "summary": "Post V1 Click",
+        "operationId": "post_v1_click_api_v1_recommendations__request_id__clicks_post",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ClickRequest"
+                "$ref": "#/components/schemas/RecommendationClickBody"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "204": {
@@ -369,14 +393,14 @@
         }
       }
     },
-    "/api/books/{isbn}/libraries": {
+    "/api/v1/books/{isbn}/libraries": {
       "get": {
         "tags": [
           "소장 도서관"
         ],
         "summary": "주변 도서관 소장·대출 가능 여부",
         "description": "추천 결과의 책 한 권에 대해, 사용자가 입력한 동네 근처에서 그 책을 소장한 도서관(최대 5곳)과\n각 도서관의 대출 가능 여부를 돌려준다.\n\n**호출 시점**: 동네를 입력했고 사용자가 책의 '소장 도서관'을 펼칠 때만 부른다.\n책 한 권당 정보나루를 최대 6회(`libSrchByBook` 1회 + `bookExist` 최대 5회) 호출하므로,\n추천 3권을 미리 일괄 조회하지 않는다.\n\n**상태별 화면**\n- `ok`: 도서관 목록과 대출 가능 여부를 '어제 기준'으로 표시.\n  `loanAvailable`이 `null`인 도서관은 '확인 불가'로 표시\n- `none`: \"내 주변 도서관 확인\" 안내\n- `unavailable`: '일시적으로 확인 불가'. 정보나루 장애도 오류가 아니라 200으로 온다\n\n**오류**: 잘못된 `isbn`·`region`은 400 `{\"error\": \"invalid_input\", \"field\": ...}`.",
-        "operationId": "get_book_libraries_api_books__isbn__libraries_get",
+        "operationId": "get_book_libraries_api_v1_books__isbn__libraries_get",
         "parameters": [
           {
             "name": "isbn",
@@ -507,13 +531,13 @@
         }
       }
     },
-    "/api/me": {
+    "/api/v1/me": {
       "get": {
         "tags": [
           "account"
         ],
         "summary": "Get Me",
-        "operationId": "get_me_api_me_get",
+        "operationId": "get_me_api_v1_me_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -557,8 +581,8 @@
           "account"
         ],
         "summary": "Delete Me",
-        "description": "탈퇴 요청. 7일 동안은 `POST /api/me/restore`로 되돌릴 수 있다.",
-        "operationId": "delete_me_api_me_delete",
+        "description": "탈퇴 요청. 7일 동안은 `POST /api/v1/me/restore`로 되돌릴 수 있다.",
+        "operationId": "delete_me_api_v1_me_delete",
         "requestBody": {
           "content": {
             "application/json": {
@@ -639,7 +663,7 @@
           "account"
         ],
         "summary": "Update Me",
-        "operationId": "update_me_api_me_patch",
+        "operationId": "update_me_api_v1_me_patch",
         "requestBody": {
           "content": {
             "application/json": {
@@ -699,13 +723,13 @@
         ]
       }
     },
-    "/api/me/consents": {
+    "/api/v1/me/consents": {
       "get": {
         "tags": [
           "account"
         ],
         "summary": "List Consents",
-        "operationId": "list_consents_api_me_consents_get",
+        "operationId": "list_consents_api_v1_me_consents_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -716,7 +740,7 @@
                     "$ref": "#/components/schemas/ConsentResponse"
                   },
                   "type": "array",
-                  "title": "Response List Consents Api Me Consents Get"
+                  "title": "Response List Consents Api V1 Me Consents Get"
                 }
               }
             }
@@ -753,7 +777,7 @@
           "account"
         ],
         "summary": "Add Consent",
-        "operationId": "add_consent_api_me_consents_post",
+        "operationId": "add_consent_api_v1_me_consents_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -813,14 +837,14 @@
         ]
       }
     },
-    "/api/me/restore": {
+    "/api/v1/me/restore": {
       "post": {
         "tags": [
           "account"
         ],
         "summary": "Restore Me",
         "description": "탈퇴 유예 중 복구. 탈퇴 유예 중에도 부를 수 있는 유일한 API다.",
-        "operationId": "restore_me_api_me_restore_post",
+        "operationId": "restore_me_api_v1_me_restore_post",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -850,13 +874,268 @@
         ]
       }
     },
-    "/api/kids/children": {
+    "/api/v1/categories": {
+      "get": {
+        "tags": [
+          "카테고리"
+        ],
+        "summary": "표준 카테고리 목록",
+        "description": "북콕 표준 카테고리 15개를 노출 순서대로 돌려준다. 인증이 필요 없다.\n\n독서 기록·도서의 `categoryCode`는 여기 `code` 중 하나다. 예스24 분류는 서버가 이 15개로 매핑한다.",
+        "operationId": "get_categories_api_v1_categories_get",
+        "responses": {
+          "200": {
+            "description": "표준 카테고리 15개(화면 노출 순서)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoriesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/books": {
+      "get": {
+        "tags": [
+          "도서"
+        ],
+        "summary": "도서 검색",
+        "description": "예스24에서 책을 검색한다. ISBN-13이 없는 상품은 결과에서 빠진다. 10분간 캐시한다.",
+        "operationId": "search_books_api_v1_books_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "검색어(앞뒤 공백 제거, 1~100자)",
+              "examples": [
+                "불편한 편의점"
+              ],
+              "title": "Q"
+            },
+            "description": "검색어(앞뒤 공백 제거, 1~100자)"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "쪽 번호(1부터). 한 쪽에 10권",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "쪽 번호(1부터). 한 쪽에 10권"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookSearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "예스24 장애(`upstream_unavailable`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/books/rankings": {
+      "get": {
+        "tags": [
+          "도서"
+        ],
+        "summary": "홈 베스트셀러·신간",
+        "description": "예스24 카테고리의 베스트셀러(`kind=bestseller`, 기본) 또는 신간(`kind=new`) 10권. 1시간 캐시.",
+        "operationId": "home_books_api_v1_books_rankings_get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "bestseller",
+                "new"
+              ],
+              "type": "string",
+              "description": "목록 종류",
+              "default": "bestseller",
+              "title": "Kind"
+            },
+            "description": "목록 종류"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "예스24 장애(`upstream_unavailable`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/books/{isbn}": {
+      "get": {
+        "tags": [
+          "도서"
+        ],
+        "summary": "도서 상세",
+        "description": "ISBN으로 책 한 권의 정보(소개·목차 포함)를 돌려준다. 6시간 캐시.",
+        "operationId": "get_book_api_v1_books__isbn__get",
+        "parameters": [
+          {
+            "name": "isbn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\d{13}|\\d{9}[\\dXx])$",
+              "description": "ISBN-13 또는 ISBN-10. 10자리는 13자리로 바꿔 조회한다",
+              "examples": [
+                "9791141691370"
+              ],
+              "title": "Isbn"
+            },
+            "description": "ISBN-13 또는 ISBN-10. 10자리는 13자리로 바꿔 조회한다"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookDetailItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "예스24 장애(`upstream_unavailable`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "도서를 찾을 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/children": {
       "get": {
         "tags": [
           "kids"
         ],
         "summary": "List Children",
-        "operationId": "list_children_api_kids_children_get",
+        "operationId": "list_children_api_v1_kids_children_get",
         "security": [
           {
             "HTTPBearer": []
@@ -892,7 +1171,7 @@
                   "items": {
                     "$ref": "#/components/schemas/ChildResponse"
                   },
-                  "title": "Response List Children Api Kids Children Get"
+                  "title": "Response List Children Api V1 Kids Children Get"
                 }
               }
             }
@@ -930,13 +1209,13 @@
         }
       }
     },
-    "/api/kids/children/{child_id}": {
+    "/api/v1/kids/children/{child_id}": {
       "patch": {
         "tags": [
           "kids"
         ],
         "summary": "Update Child",
-        "operationId": "update_child_api_kids_children__child_id__patch",
+        "operationId": "update_child_api_v1_kids_children__child_id__patch",
         "security": [
           {
             "HTTPBearer": []
@@ -1045,205 +1324,72 @@
         }
       }
     },
-    "/api/categories": {
+    "/api/v1/reading-records/stats": {
       "get": {
         "tags": [
-          "카테고리"
+          "stats"
         ],
-        "summary": "표준 카테고리 목록",
-        "description": "북콕 표준 카테고리 15개를 노출 순서대로 돌려준다. 인증이 필요 없다.\n\n독서 기록·도서의 `categoryCode`는 여기 `code` 중 하나다. 예스24 분류는 서버가 이 15개로 매핑한다.",
-        "operationId": "get_categories_api_categories_get",
-        "responses": {
-          "200": {
-            "description": "표준 카테고리 15개(화면 노출 순서)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CategoriesResponse"
-                }
-              }
-            }
+        "summary": "내 독서 통계",
+        "description": "기간별 읽은 책 수, 평균 평점, 카테고리별·평점별 분포와 기록이 있는 연도 목록.",
+        "operationId": "get_stats_api_v1_reading_records_stats_get",
+        "security": [
+          {
+            "HTTPBearer": []
           }
-        }
-      }
-    },
-    "/api/books/search": {
-      "get": {
-        "tags": [
-          "도서"
         ],
-        "summary": "도서 검색",
-        "description": "예스24에서 책을 검색한다. ISBN-13이 없는 상품은 결과에서 빠진다. 10분간 캐시한다.",
-        "operationId": "search_books_api_books_search_get",
         "parameters": [
           {
-            "name": "q",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 100,
-              "description": "검색어(앞뒤 공백 제거, 1~100자)",
-              "examples": [
-                "불편한 편의점"
-              ],
-              "title": "Q"
-            },
-            "description": "검색어(앞뒤 공백 제거, 1~100자)"
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "description": "쪽 번호(1부터). 한 쪽에 10권",
-              "default": 1,
-              "title": "Page"
-            },
-            "description": "쪽 번호(1부터). 한 쪽에 10권"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BookSearchResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "입력 검증 실패",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidInputError"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "요청 제한 초과",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "예스24 장애(`upstream_unavailable`)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/books/home": {
-      "get": {
-        "tags": [
-          "도서"
-        ],
-        "summary": "홈 베스트셀러·신간",
-        "description": "예스24 카테고리의 베스트셀러(`kind=bestseller`, 기본) 또는 신간(`kind=new`) 10권. 1시간 캐시.",
-        "operationId": "home_books_api_books_home_get",
-        "parameters": [
-          {
-            "name": "kind",
+            "name": "period",
             "in": "query",
             "required": false,
             "schema": {
               "enum": [
-                "bestseller",
-                "new"
+                "all",
+                "year",
+                "month"
               ],
               "type": "string",
-              "description": "목록 종류",
-              "default": "bestseller",
-              "title": "Kind"
+              "description": "`all` 전체(연도별), `year` 한 해(월별), `month` 한 달(일별)",
+              "default": "all",
+              "title": "Period"
             },
-            "description": "목록 종류"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BookListResponse"
-                }
-              }
-            }
+            "description": "`all` 전체(연도별), `year` 한 해(월별), `month` 한 달(일별)"
           },
-          "400": {
-            "description": "입력 검증 실패",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidInputError"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "요청 제한 초과",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "예스24 장애(`upstream_unavailable`)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/books/{isbn}": {
-      "get": {
-        "tags": [
-          "도서"
-        ],
-        "summary": "도서 상세",
-        "description": "ISBN으로 책 한 권의 정보(소개·목차 포함)를 돌려준다. 6시간 캐시.",
-        "operationId": "get_book_api_books__isbn__get",
-        "parameters": [
           {
-            "name": "isbn",
-            "in": "path",
-            "required": true,
+            "name": "year",
+            "in": "query",
+            "required": false,
             "schema": {
-              "type": "string",
-              "pattern": "^(\\d{13}|\\d{9}[\\dXx])$",
-              "description": "ISBN-13 또는 ISBN-10. 10자리는 13자리로 바꿔 조회한다",
-              "examples": [
-                "9791141691370"
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "title": "Isbn"
+              "description": "`year`·`month`일 때 필수(1900~2100)",
+              "title": "Year"
             },
-            "description": "ISBN-13 또는 ISBN-10. 10자리는 13자리로 바꿔 조회한다"
+            "description": "`year`·`month`일 때 필수(1900~2100)"
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`month`일 때 필수(1~12)",
+              "title": "Month"
+            },
+            "description": "`month`일 때 필수(1~12)"
           }
         ],
         "responses": {
@@ -1252,13 +1398,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BookDetailItem"
+                  "$ref": "#/components/schemas/StatsResponse"
                 }
               }
             }
           },
           "400": {
-            "description": "입력 검증 실패",
+            "description": "기간이 올바르지 않음(field: period·year·month)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1267,8 +1413,8 @@
               }
             }
           },
-          "429": {
-            "description": "요청 제한 초과",
+          "401": {
+            "description": "로그인 토큰이 없거나 잘못됨",
             "content": {
               "application/json": {
                 "schema": {
@@ -1277,18 +1423,8 @@
               }
             }
           },
-          "503": {
-            "description": "예스24 장애(`upstream_unavailable`)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "도서를 찾을 수 없음",
+          "403": {
+            "description": "탈퇴 유예 중(account_deleted)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1300,14 +1436,14 @@
         }
       }
     },
-    "/api/reading-records": {
+    "/api/v1/reading-records": {
       "get": {
         "tags": [
           "reading-records"
         ],
         "summary": "내 독서 기록 목록",
         "description": "읽은 날짜 최신순. `nextCursor`를 `cursor`로 보내 다음 페이지를 받는다.",
-        "operationId": "list_records_api_reading_records_get",
+        "operationId": "list_records_api_v1_reading_records_get",
         "security": [
           {
             "HTTPBearer": []
@@ -1358,7 +1494,7 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "description": "표준 카테고리 코드(`GET /api/categories`)",
+                  "description": "표준 카테고리 코드(`GET /api/v1/categories`)",
                   "enum": [
                     "ART",
                     "CHILD_YA",
@@ -1473,7 +1609,7 @@
         ],
         "summary": "독서 기록 등록",
         "description": "책은 `isbn13`(검색해서 고른 책) 또는 `bookId`(직접 입력한 책) 중 하나로 지정한다.",
-        "operationId": "create_record_api_reading_records_post",
+        "operationId": "create_record_api_v1_reading_records_post",
         "security": [
           {
             "HTTPBearer": []
@@ -1573,13 +1709,13 @@
         }
       }
     },
-    "/api/reading-records/{record_id}": {
+    "/api/v1/reading-records/{record_id}": {
       "get": {
         "tags": [
           "reading-records"
         ],
         "summary": "독서 기록 하나",
-        "operationId": "get_record_api_reading_records__record_id__get",
+        "operationId": "get_record_api_v1_reading_records__record_id__get",
         "security": [
           {
             "HTTPBearer": []
@@ -1666,7 +1802,7 @@
         ],
         "summary": "독서 기록 수정",
         "description": "보낸 필드만 바꾼다. 후기·카테고리 직접 지정은 null로 지울 수 있다.",
-        "operationId": "update_record_api_reading_records__record_id__patch",
+        "operationId": "update_record_api_v1_reading_records__record_id__patch",
         "security": [
           {
             "HTTPBearer": []
@@ -1772,7 +1908,7 @@
           "reading-records"
         ],
         "summary": "독서 기록 삭제",
-        "operationId": "delete_record_api_reading_records__record_id__delete",
+        "operationId": "delete_record_api_v1_reading_records__record_id__delete",
         "security": [
           {
             "HTTPBearer": []
@@ -1837,14 +1973,14 @@
         }
       }
     },
-    "/api/manual-books": {
+    "/api/v1/manual-books": {
       "get": {
         "tags": [
           "reading-records"
         ],
         "summary": "내 직접 입력 도서 목록",
         "description": "내가 만든 직접 입력 도서를 최신순으로(최대 100권, 페이지 없음).",
-        "operationId": "list_manual_books_api_manual_books_get",
+        "operationId": "list_manual_books_api_v1_manual_books_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1889,7 +2025,7 @@
         ],
         "summary": "직접 입력 도서 등록",
         "description": "검색에 없는 책을 직접 만든다. 만든 회원만 볼 수 있고, 응답의 `id`를 기록 등록의\n`bookId`로 쓴다.",
-        "operationId": "create_manual_book_api_manual_books_post",
+        "operationId": "create_manual_book_api_v1_manual_books_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1959,14 +2095,14 @@
         ]
       }
     },
-    "/api/manual-books/{book_id}": {
+    "/api/v1/manual-books/{book_id}": {
       "patch": {
         "tags": [
           "reading-records"
         ],
         "summary": "직접 입력 도서 수정",
         "description": "보낸 필드(`title`·`authors`·`category`)만 바꾼다. 저자는 null이나 빈 목록으로 지운다.\n이미 기록에 쓰인 도서도 고칠 수 있고 기록 목록에 바로 반영된다.",
-        "operationId": "update_manual_book_api_manual_books__book_id__patch",
+        "operationId": "update_manual_book_api_v1_manual_books__book_id__patch",
         "security": [
           {
             "HTTPBearer": []
@@ -2052,7 +2188,7 @@
           "reading-records"
         ],
         "summary": "직접 입력 도서 삭제",
-        "operationId": "delete_manual_book_api_manual_books__book_id__delete",
+        "operationId": "delete_manual_book_api_v1_manual_books__book_id__delete",
         "security": [
           {
             "HTTPBearer": []
@@ -2127,126 +2263,14 @@
         }
       }
     },
-    "/api/stats": {
-      "get": {
-        "tags": [
-          "stats"
-        ],
-        "summary": "내 독서 통계",
-        "description": "기간별 읽은 책 수, 평균 평점, 카테고리별·평점별 분포와 기록이 있는 연도 목록.",
-        "operationId": "get_stats_api_stats_get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "period",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "enum": [
-                "all",
-                "year",
-                "month"
-              ],
-              "type": "string",
-              "description": "`all` 전체(연도별), `year` 한 해(월별), `month` 한 달(일별)",
-              "default": "all",
-              "title": "Period"
-            },
-            "description": "`all` 전체(연도별), `year` 한 해(월별), `month` 한 달(일별)"
-          },
-          {
-            "name": "year",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "`year`·`month`일 때 필수(1900~2100)",
-              "title": "Year"
-            },
-            "description": "`year`·`month`일 때 필수(1900~2100)"
-          },
-          {
-            "name": "month",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "`month`일 때 필수(1~12)",
-              "title": "Month"
-            },
-            "description": "`month`일 때 필수(1~12)"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatsResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "기간이 올바르지 않음(field: period·year·month)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidInputError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "로그인 토큰이 없거나 잘못됨",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "탈퇴 유예 중(account_deleted)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/reading-goals": {
+    "/api/v1/reading-goals": {
       "get": {
         "tags": [
           "reading-goals"
         ],
         "summary": "내 연간 독서 목표",
         "description": "연도 내림차순. 각 목표에 그 해 읽은 기록 건수(`readCount`)가 함께 온다.",
-        "operationId": "list_goals_api_reading_goals_get",
+        "operationId": "list_goals_api_v1_reading_goals_get",
         "security": [
           {
             "HTTPBearer": []
@@ -2318,14 +2342,14 @@
         }
       }
     },
-    "/api/reading-goals/{year}": {
+    "/api/v1/reading-goals/{year}": {
       "put": {
         "tags": [
           "reading-goals"
         ],
         "summary": "연간 독서 목표 정하기",
         "description": "그 해 목표가 없으면 만들고 있으면 덮어쓴다. 같은 요청을 다시 보내도 결과가 같다.",
-        "operationId": "set_goal_api_reading_goals__year__put",
+        "operationId": "set_goal_api_v1_reading_goals__year__put",
         "security": [
           {
             "HTTPBearer": []
@@ -2404,7 +2428,7 @@
           "reading-goals"
         ],
         "summary": "연간 독서 목표 지우기",
-        "operationId": "delete_goal_api_reading_goals__year__delete",
+        "operationId": "delete_goal_api_v1_reading_goals__year__delete",
         "security": [
           {
             "HTTPBearer": []
@@ -2472,14 +2496,14 @@
         }
       }
     },
-    "/api/librarian/messages": {
+    "/api/v1/librarian/messages": {
       "post": {
         "tags": [
           "librarian"
         ],
         "summary": "AI 사서에게 말 걸기",
         "description": "내 독서 기록 요약(개수·평점·분야)을 맥락으로 답한다. 책 이름은 말하지 않고 추천 화면으로\n안내한다. 대화는 저장하지 않으니 앱이 최근 대화를 `history`로 보낸다.",
-        "operationId": "send_message_api_librarian_messages_post",
+        "operationId": "send_message_api_v1_librarian_messages_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2609,7 +2633,7 @@
           "categoryCode": {
             "type": "string",
             "title": "Categorycode",
-            "description": "표준 카테고리 코드(`GET /api/categories`)",
+            "description": "표준 카테고리 코드(`GET /api/v1/categories`)",
             "examples": [
               "NOVEL"
             ]
@@ -2776,7 +2800,7 @@
           "categoryCode": {
             "type": "string",
             "title": "Categorycode",
-            "description": "표준 카테고리 코드(`GET /api/categories`)",
+            "description": "표준 카테고리 코드(`GET /api/v1/categories`)",
             "examples": [
               "NOVEL"
             ]
@@ -3025,32 +3049,6 @@
         ],
         "title": "ChildResponse"
       },
-      "ClickRequest": {
-        "properties": {
-          "requestId": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Requestid"
-          },
-          "isbn": {
-            "type": "string",
-            "pattern": "^\\d{13}$",
-            "title": "Isbn"
-          },
-          "target": {
-            "type": "string",
-            "const": "buy",
-            "title": "Target"
-          }
-        },
-        "type": "object",
-        "required": [
-          "requestId",
-          "isbn",
-          "target"
-        ],
-        "title": "ClickRequest"
-      },
       "ConsentRequest": {
         "properties": {
           "consentType": {
@@ -3290,7 +3288,7 @@
                   "SOCIETY",
                   "TRAVEL_HOBBY"
                 ],
-                "description": "표준 카테고리 코드(`GET /api/categories`)"
+                "description": "표준 카테고리 코드(`GET /api/v1/categories`)"
               },
               {
                 "type": "null"
@@ -3377,36 +3375,6 @@
         ],
         "title": "ErrorResponse"
       },
-      "FeedbackRequest": {
-        "properties": {
-          "requestId": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Requestid"
-          },
-          "isbn": {
-            "type": "string",
-            "pattern": "^\\d{13}$",
-            "title": "Isbn"
-          },
-          "vote": {
-            "type": "string",
-            "enum": [
-              "like",
-              "already_read",
-              "dislike"
-            ],
-            "title": "Vote"
-          }
-        },
-        "type": "object",
-        "required": [
-          "requestId",
-          "isbn",
-          "vote"
-        ],
-        "title": "FeedbackRequest"
-      },
       "GoalItem": {
         "properties": {
           "year": {
@@ -3421,7 +3389,7 @@
           "readCount": {
             "type": "integer",
             "title": "Readcount",
-            "description": "그 해에 읽은 기록 건수(읽은 날짜 기준, `GET /api/stats`의 `totalCount`와 같은 기준). 진행률은 앱이 `readCount / targetCount`로 계산한다(목표를 넘으면 1을 넘는다)"
+            "description": "그 해에 읽은 기록 건수(읽은 날짜 기준, `GET /api/v1/reading-records/stats`의 `totalCount`와 같은 기준). 진행률은 앱이 `readCount / targetCount`로 계산한다(목표를 넘으면 1을 넘는다)"
           }
         },
         "type": "object",
@@ -3676,7 +3644,7 @@
               "TRAVEL_HOBBY"
             ],
             "title": "Category",
-            "description": "표준 카테고리 코드(`GET /api/categories`)"
+            "description": "표준 카테고리 코드(`GET /api/v1/categories`)"
           }
         },
         "type": "object",
@@ -3807,7 +3775,7 @@
           "isbn": {
             "type": "string",
             "title": "Isbn",
-            "description": "ISBN-13. 피드백·클릭과 소장 도서관 조회(`/api/books/{isbn}/libraries`)에 쓴다",
+            "description": "ISBN-13. 피드백·클릭과 소장 도서관 조회(`/api/v1/books/{isbn}/libraries`)에 쓴다",
             "examples": [
               "9791162544327"
             ]
@@ -3967,7 +3935,7 @@
             "type": "string",
             "format": "uuid",
             "title": "Requestid",
-            "description": "추천 요청 ID. 피드백(`/api/feedback`)·클릭(`/api/clicks`)에 그대로 보낸다"
+            "description": "추천 요청 ID. 피드백(`/api/v1/recommendations/{request_id}/feedback`)·클릭(`/api/v1/recommendations/{request_id}/clicks`)에 그대로 보낸다"
           },
           "concernApplied": {
             "type": "boolean",
@@ -3999,6 +3967,50 @@
         ],
         "title": "RecommendResponse",
         "description": "추천 결과."
+      },
+      "RecommendationClickBody": {
+        "properties": {
+          "isbn": {
+            "type": "string",
+            "pattern": "^\\d{13}$",
+            "title": "Isbn"
+          },
+          "target": {
+            "type": "string",
+            "const": "buy",
+            "title": "Target"
+          }
+        },
+        "type": "object",
+        "required": [
+          "isbn",
+          "target"
+        ],
+        "title": "RecommendationClickBody"
+      },
+      "RecommendationFeedbackBody": {
+        "properties": {
+          "isbn": {
+            "type": "string",
+            "pattern": "^\\d{13}$",
+            "title": "Isbn"
+          },
+          "vote": {
+            "type": "string",
+            "enum": [
+              "like",
+              "already_read",
+              "dislike"
+            ],
+            "title": "Vote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "isbn",
+          "vote"
+        ],
+        "title": "RecommendationFeedbackBody"
       },
       "RecordBook": {
         "properties": {
@@ -4178,7 +4190,7 @@
                   "SOCIETY",
                   "TRAVEL_HOBBY"
                 ],
-                "description": "표준 카테고리 코드(`GET /api/categories`)"
+                "description": "표준 카테고리 코드(`GET /api/v1/categories`)"
               },
               {
                 "type": "null"
@@ -4480,7 +4492,7 @@
                   "SOCIETY",
                   "TRAVEL_HOBBY"
                 ],
-                "description": "표준 카테고리 코드(`GET /api/categories`)"
+                "description": "표준 카테고리 코드(`GET /api/v1/categories`)"
               },
               {
                 "type": "null"
@@ -4578,7 +4590,7 @@
                   "SOCIETY",
                   "TRAVEL_HOBBY"
                 ],
-                "description": "표준 카테고리 코드(`GET /api/categories`)"
+                "description": "표준 카테고리 코드(`GET /api/v1/categories`)"
               },
               {
                 "type": "null"

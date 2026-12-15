@@ -3,19 +3,51 @@ from pathlib import Path
 
 from app.main import app
 
+CANONICAL_V1_PATHS = frozenset(
+    {
+        "/api/v1/me",
+        "/api/v1/me/consents",
+        "/api/v1/me/restore",
+        "/api/v1/categories",
+        "/api/v1/books",
+        "/api/v1/books/rankings",
+        "/api/v1/books/{isbn}",
+        "/api/v1/books/{isbn}/libraries",
+        "/api/v1/recommendations",
+        "/api/v1/recommendations/{request_id}/feedback",
+        "/api/v1/recommendations/{request_id}/clicks",
+        "/api/v1/reading-records",
+        "/api/v1/reading-records/stats",
+        "/api/v1/reading-records/{record_id}",
+        "/api/v1/manual-books",
+        "/api/v1/manual-books/{book_id}",
+        "/api/v1/reading-goals",
+        "/api/v1/reading-goals/{year}",
+        "/api/v1/librarian/messages",
+        "/api/v1/kids/children",
+        "/api/v1/kids/children/{child_id}",
+    }
+)
+
 
 def test_openapi_json_is_up_to_date():
     """스키마를 바꾸면 openapi.json도 다시 만든다(README 참고). 프런트 타입의 원천이다."""
     committed = json.loads((Path(__file__).parents[1] / "openapi.json").read_text(encoding="utf-8"))
     assert committed == app.openapi()
 
-    responses = committed["paths"]["/api/recommendations"]["post"]["responses"]
+    paths = committed["paths"]
+    assert all(p.startswith("/api/v1/") for p in paths)
+    assert len(paths) == len(CANONICAL_V1_PATHS) == 21
+    assert set(paths) == CANONICAL_V1_PATHS
+    assert sum(len(ops) for ops in paths.values()) == 30
+
+    responses = paths["/api/v1/recommendations"]["post"]["responses"]
     assert "400" in responses
     assert "503" in responses
     assert "422" not in responses
 
     # 소장 조회는 장애도 200(status: unavailable)으로 돌려준다
-    lib = committed["paths"]["/api/books/{isbn}/libraries"]["get"]["responses"]
+    lib = paths["/api/v1/books/{isbn}/libraries"]["get"]["responses"]
     assert "400" in lib
     assert "422" not in lib
     assert "503" not in lib

@@ -16,8 +16,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core import db
-from app.features.librarian import repository
-from app.features.librarian.repository import CategoryTally, ReadingSummary
+from app.modules.bookok.librarian import repository
+from app.modules.bookok.librarian.repository import CategoryTally, ReadingSummary
 
 pytestmark = [pytest.mark.postgres, pytest.mark.usefixtures("app_db")]
 

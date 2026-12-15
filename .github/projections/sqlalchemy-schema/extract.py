@@ -1,9 +1,10 @@
 """Extractor for bookok-api's SQLAlchemy 2 ORM schema, cross-schema FKs, and Alembic RLS/roles.
 
-Parses ORM models under app/ and Alembic migrations under migrations/versions/
-using pure AST inspection (stdlib only, no DB connection or virtualenv required).
+Parses ORM models under app/ (both shared Cloud SQL `Base` and Neon `WebBase`)
+and Alembic migrations under migrations/versions/ using pure AST inspection
+(stdlib only, no DB connection or virtualenv required).
 Emits Projections' database/v0 schema so the built-in ERD renderer draws tables,
-columns, and foreign-key relationships alongside Postgres schema/RLS/role facts.
+columns, and foreign-key relationships alongside Postgres database/schema/RLS/role facts.
 """
 
 from __future__ import annotations
@@ -52,13 +53,25 @@ def const_bool(node: ast.AST | None) -> bool | None:
     return None
 
 
-def is_base_subclass(cls: ast.ClassDef) -> bool:
+def base_database_for_class(cls: ast.ClassDef) -> str | None:
+    """Return the database target for an ORM model class ('web-neon' or 'shared-cloudsql')."""
     for base in cls.bases:
-        if isinstance(base, ast.Name) and base.id == "Base":
-            return True
-        if isinstance(base, ast.Attribute) and base.attr == "Base":
-            return True
-    return False
+        name = (
+            base.id
+            if isinstance(base, ast.Name)
+            else base.attr
+            if isinstance(base, ast.Attribute)
+            else None
+        )
+        if name == "WebBase":
+            return "web-neon"
+        if name == "Base":
+            return "shared-cloudsql"
+    return None
+
+
+def is_base_subclass(cls: ast.ClassDef) -> bool:
+    return base_database_for_class(cls) is not None
 
 
 def extract_schema_from_table_args(node: ast.AST) -> str:
@@ -400,7 +413,10 @@ def main() -> None:
         source = (root / rel_path).read_text(encoding="utf-8")
         tree = parse_python(source)
         for stmt in tree.body:
-            if not isinstance(stmt, ast.ClassDef) or not is_base_subclass(stmt):
+            if not isinstance(stmt, ast.ClassDef):
+                continue
+            db_kind = base_database_for_class(stmt)
+            if db_kind is None:
                 continue
 
             table_name: str | None = None
@@ -429,14 +445,16 @@ def main() -> None:
             table_data: dict[str, Any] = {
                 "name": table_name,
                 "schema": schema,
+                "database": db_kind,
                 "model": stmt.name,
                 "path": rel_path,
-                "rlsEnabled": full_name in rls_tables,
+                "rlsEnabled": db_kind == "shared-cloudsql" and full_name in rls_tables,
             }
-            if full_name in roles_by_table:
-                table_data["roles"] = sorted(roles_by_table[full_name])
-            if full_name in policies_by_table:
-                table_data["rlsPolicies"] = sorted(policies_by_table[full_name])
+            if db_kind == "shared-cloudsql":
+                if full_name in roles_by_table:
+                    table_data["roles"] = sorted(roles_by_table[full_name])
+                if full_name in policies_by_table:
+                    table_data["rlsPolicies"] = sorted(policies_by_table[full_name])
 
             entities[table_id] = {
                 "kind": "table",
