@@ -39,6 +39,7 @@ SEED_NICKNAME = "별"
 ISBN_BOOK = "9799990000001"
 SCRAP_ISBN = "9799990000002"
 PRESCRIBED_ISBN = "9799990000003"
+BOOK_CODE = "8801234567890"  # ISBN이 아닌 13자리 상품 바코드
 MAX_CHILD_ID = 11
 PASSAGE = UUID("00000000-0000-4000-8000-0000000000a1")
 Q1 = UUID("00000000-0000-4000-8000-0000000000b1")
@@ -83,13 +84,15 @@ SEED: list[tuple[str, dict[str, Any]]] = [
     (
         "INSERT INTO public.books (id, bookid, category, title, author) VALUES"
         " (1, :isbn, '국내도서>어린이>동화', '예스24 제목', '저자'),"
-        " (2, '1234567890123', '국내도서>소설', '우리 책', '홍길동'),"
+        " (2, 'M-0001', '국내도서>소설', '우리 책', '홍길동'),"
+        " (4, :code, '국내도서>유아>놀이책', '예스24 놀이책 제목', '저자'),"
         " (3, 'A001', '추천', '사서 추천', '사서')",
-        {"isbn": ISBN_BOOK},
+        {"isbn": ISBN_BOOK, "code": BOOK_CODE},
     ),
     (
         "INSERT INTO public.read_books (user_id, child_id, book_id, observation_data) VALUES"
         " (:u1, 10, 1, CAST(:obs AS jsonb)), (:u1, 10, 2, NULL), (:u2, 11, 2, NULL),"
+        " (:u2, 11, 4, NULL),"
         " (:u3, 9, 3, NULL)",
         {
             "u1": U1,
@@ -224,7 +227,7 @@ def test_full_migration_moves_every_table_and_reports_counts_only(dbs):
         assert report.counts["users"] == (2, 2)
         assert report.counts["user_consents"] == (1, 1)
         assert report.counts["kids.children"] == (2, 2)
-        assert report.counts["kids.read_books"] == (3, 3)
+        assert report.counts["kids.read_books"] == (4, 4)
         assert report.counts["kids.reading_goals"] == (1, 1)
         assert report.counts["book_scraps"] == (2, 2)
         assert report.counts["kids.literacy_passages"] == (1, 1)
@@ -232,6 +235,16 @@ def test_full_migration_moves_every_table_and_reports_counts_only(dbs):
         assert report.counts["kids.literacy_assessments"] == (1, 1)
         assert report.counts["kids.literacy_item_responses"] == (1, 1)
         assert report.notes["books_dropped"] == 1
+        # ISBN 아닌 13자리 번호 도서는 번호만(예스24 제목 저장 안 함), 기록은 그 도서를 가리킨다
+        assert (
+            await scalar(
+                target,
+                "SELECT count(*) FROM kids.read_books r JOIN books b ON b.id = r.book_id"
+                " WHERE b.isbn13 = :c AND b.title IS NULL AND b.created_by IS NULL",
+                c=BOOK_CODE,
+            )
+            == 1
+        )
         assert report.notes["scraps_dropped"] == 1
 
         assert await scalar(target, "SELECT count(*) FROM users WHERE firebase_uid IS NULL") == 2

@@ -11,6 +11,7 @@ from jobs.migrate_kids.transform import (
     SourceBook,
     SourceUser,
     dedupe_scraps,
+    is_book_code,
     is_isbn13,
     plan_books,
     plan_users,
@@ -133,7 +134,7 @@ def test_unreferenced_non_isbn_book_is_dropped():
 def test_non_isbn_book_becomes_one_manual_copy_per_referencing_user():
     u1, u2 = uuid4(), uuid4()
     plan = plan_books(
-        [book(3, "1234567890123", title="우리 책", author="홍길동")], [(3, u1), (3, u1), (3, u2)]
+        [book(3, "M-1234", title="우리 책", author="홍길동")], [(3, u1), (3, u1), (3, u2)]
     )
     assert set(plan.manual_books) == {(3, u1), (3, u2)}
     assert plan.manual_books[(3, u1)] == {
@@ -173,3 +174,25 @@ def test_duplicate_scraps_keep_the_earliest():
         {"user_id": u, "book_id": b, "created_at": T1},
     ]
     assert dedupe_scraps(rows) == [{"user_id": u, "book_id": b, "created_at": T1}]
+
+
+def test_book_code_is_any_13_digit_number():
+    assert is_book_code("9788901234567")
+    assert is_book_code("8801234567890")
+    assert not is_book_code("880123456789")
+    assert not is_book_code("A001")
+    assert not is_book_code(None)
+
+
+def test_13_digit_non_isbn_code_is_kept_as_number_only_book():
+    """ISBN 대신 상품 바코드(880…)를 쓰는 책(놀이책 등)은 예스24 제목 없이 번호만 남긴다."""
+    plan = plan_books(
+        [
+            book(
+                7, "8801234567890", category="국내도서>유아>놀이책>유아 놀이책 기타", title="놀이책"
+            )
+        ],
+        [(7, uuid4())],
+    )
+    assert plan.isbn_books == {7: ("8801234567890", "CHILD_YA")}
+    assert plan.manual_books == {}

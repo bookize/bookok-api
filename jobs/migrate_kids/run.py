@@ -32,6 +32,7 @@ from jobs.migrate_kids.transform import (
     SourceBook,
     SourceUser,
     dedupe_scraps,
+    is_book_code,
     is_isbn13,
     plan_books,
     plan_users,
@@ -333,7 +334,7 @@ async def migrate(source: AsyncConnection, target: AsyncConnection) -> Report:
 
     wanted: dict[str, str] = {}
     for s in scraps:  # book_id 없는 찜은 찜의 ISBN으로 도서를 찾거나 만든다
-        if s["book_id"] is None and is_isbn13(s["isbn"]):
+        if s["book_id"] is None and is_book_code(s["isbn"]):
             wanted.setdefault(s["isbn"], map_category(s["category"]))
     wanted.update(dict(book_plan.isbn_books.values()))
     isbn_ids, new_isbn_books = await _resolve_isbns(target, report, wanted)
@@ -379,7 +380,7 @@ async def migrate(source: AsyncConnection, target: AsyncConnection) -> Report:
         user_id = UUID(s["user_id"])
         if s["book_id"] is not None:
             book_id = new_book_id(s["book_id"], user_id)
-        elif is_isbn13(s["isbn"]):
+        elif is_book_code(s["isbn"]):
             book_id = isbn_ids[s["isbn"]]
         else:
             dropped += 1

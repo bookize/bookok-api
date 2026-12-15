@@ -15,6 +15,7 @@ from app.integrations.yes24.categories import map_category
 NICKNAME_MAX = 20
 TITLE_MAX = 300
 _ISBN13 = re.compile(r"^97[89][0-9]{10}$")
+_BOOK_CODE = re.compile(r"^[0-9]{13}$")
 BOOK_INFO_KEYS: frozenset[str] = frozenset({"book_cover", "book_title", "book_isbn", "book_author"})
 
 
@@ -99,6 +100,15 @@ def is_isbn13(value: str | None) -> bool:
     return value is not None and _ISBN13.match(value) is not None
 
 
+def is_book_code(value: str | None) -> bool:
+    """번호만 남기는 도서인가: ISBN13, 또는 ISBN 대신 쓰는 13자리 상품 바코드(놀이책의 880… 등).
+
+    키즈 앱은 예스24 검색 결과의 번호·제목을 그대로 저장했다. 13자리 번호면 예스24 상품으로 보고
+    제목을 저장하지 않는다(약관). 대상 `books.isbn13`은 13자리 숫자를 받는다.
+    """
+    return value is not None and _BOOK_CODE.match(value) is not None
+
+
 @dataclass(frozen=True)
 class SourceBook:
     id: int
@@ -110,7 +120,7 @@ class SourceBook:
 
 @dataclass(frozen=True)
 class BookPlan:
-    isbn_books: dict[int, tuple[str, str]]  # 옛 id → (isbn13, category_code)
+    isbn_books: dict[int, tuple[str, str]]  # 옛 id → (13자리 번호, category_code)
     manual_books: dict[tuple[int, UUID], dict]  # (옛 id, 회원) → 대상 행(id 없음)
     dropped: int  # 아무도 참조하지 않아 버린 ISBN 아닌 도서
 
@@ -133,7 +143,7 @@ def plan_books(books: list[SourceBook], refs: list[tuple[int, UUID]]) -> BookPla
     untitled = 0
     for b in books:
         bookid = (b.bookid or "").strip()
-        if is_isbn13(bookid):
+        if is_book_code(bookid):
             isbn_books[b.id] = (bookid, map_category(b.category))
             continue
         users = users_by_book.get(b.id, [])
