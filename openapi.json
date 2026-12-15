@@ -1267,7 +1267,7 @@
           "kids"
         ],
         "summary": "자녀 추가",
-        "description": "법정대리인 동의 버전(`guardianConsentVersion`)을 함께 받아 동의 기록을 남긴다.\n\n`ageGroup`을 보내지 않으면 생년월일로 정한다.\nCloud SQL 전환 전(`KIDS_CLOUDSQL_ENABLED`)에는 503.",
+        "description": "법정대리인 동의 버전(`guardianConsentVersion`)을 함께 받아 동의 기록을 남긴다.\n\n`ageGroup`은 부모가 고른 값만 저장한다. 보내지 않으면 응답 때마다 생년월일로 계산한다.\nCloud SQL 전환 전(`KIDS_CLOUDSQL_ENABLED`)에는 503.",
         "operationId": "create_child_api_v1_kids_children_post",
         "security": [
           {
@@ -6803,7 +6803,7 @@
         },
         "type": "object",
         "title": "UpdateChildRequest",
-        "description": "보낸 필드만 고친다. 하나 이상 보내야 한다.\n\n이름·별명은 null로 지울 수 없다. 생년월일·성별·관심 주제·연령 구분은 null로 지운다.\n생년월일·성별·관심 주제·연령 구분은 Cloud SQL 전환(`KIDS_CLOUDSQL_ENABLED`) 뒤에만 고칠 수 있다."
+        "description": "보낸 필드만 고친다. 하나 이상 보내야 한다.\n\n이름·별명은 null로 지울 수 없다. 생년월일·성별·관심 주제·연령 구분은 null로 지운다.\n연령 구분을 null로 지우거나, `ageGroup` 없이 생년월일만 고치면 생년월일로 계산한 값이 나간다.\n생년월일·성별·관심 주제·연령 구분은 Cloud SQL 전환(`KIDS_CLOUDSQL_ENABLED`) 뒤에만 고칠 수 있다."
       },
       "UpdateGoalRequest": {
         "properties": {

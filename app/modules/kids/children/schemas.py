@@ -83,7 +83,7 @@ class CreateChildRequest(CamelModel):
     birthdate: Birthdate = None
     gender: Gender | None = None
     preferred_topics: Topics = None
-    # 보내지 않으면 생년월일로 정한다
+    # 부모가 고른 값만 저장한다. 보내지 않으면 저장하지 않고 응답 때마다 생년월일로 계산한다
     age_group: AgeGroup | None = None
     guardian_consent_version: ConsentVersion
 
@@ -92,6 +92,7 @@ class UpdateChildRequest(CamelModel):
     """보낸 필드만 고친다. 하나 이상 보내야 한다.
 
     이름·별명은 null로 지울 수 없다. 생년월일·성별·관심 주제·연령 구분은 null로 지운다.
+    연령 구분을 null로 지우거나, `ageGroup` 없이 생년월일만 고치면 생년월일로 계산한 값이 나간다.
     생년월일·성별·관심 주제·연령 구분은 Cloud SQL 전환(`KIDS_CLOUDSQL_ENABLED`) 뒤에만 고칠 수 있다.
     """
 

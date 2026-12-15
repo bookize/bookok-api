@@ -50,9 +50,9 @@ async def list_children(user_id: UUID) -> list[ChildResponse]:
 
 
 async def create_child(user_id: UUID, req: CreateChildRequest) -> ChildResponse:
+    # 부모가 고른 연령 구분만 저장한다. 고르지 않았으면 비워 두고 응답 때마다 생년월일로 계산한다
+    # (계산값을 저장하면 해가 바뀌어도 그대로 남는다)
     values = req.model_dump(exclude={"guardian_consent_version"})
-    if values["age_group"] is None:
-        values["age_group"] = age_group_for(req.birthdate)
     async with store.transaction(user_id) as session:
         # 동시에 추가해도 한도를 넘지 않게 부모마다 줄 세운다
         await store.lock(session, f"kids.children:{user_id}")
@@ -66,6 +66,9 @@ async def create_child(user_id: UUID, req: CreateChildRequest) -> ChildResponse:
 
 async def update_child(user_id: UUID, child_id: int, req: UpdateChildRequest) -> ChildResponse:
     values = req.changes()
+    if "birthdate" in values and "age_group" not in values:
+        # 생년월일만 고치면 예전 연령 구분을 비워 새 생년월일로 계산되게 한다
+        values["age_group"] = None
     if store.enabled():
         async with store.transaction(user_id) as session:
             row = await cloudsql_repository.update_child(session, user_id, child_id, values)

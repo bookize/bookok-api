@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 
 from app.core.config import settings
 from app.modules.kids import supabase
+from app.modules.kids.children import schemas
 from app.modules.kids.children.schemas import MAX_CHILDREN, age_group_for
 from app.modules.kids.conftest import add_child, auth
 from app.modules.kids.models import Child, GuardianConsent
@@ -203,3 +204,59 @@ def test_update_and_delete_other_parents_child_is_404(kids_cloudsql, client, par
             return (await s.execute(select(func.count()).select_from(Child))).scalar_one()
 
     assert asyncio.run(count()) == 0
+
+
+def _stored_age_group(memory_db, child_id: int) -> str | None:
+    async def read():
+        async with memory_db() as s:
+            stmt = select(Child.age_group).where(Child.id == child_id)
+            return (await s.execute(stmt)).scalar_one()
+
+    return asyncio.run(read())
+
+
+def test_computed_age_group_is_not_stored_and_follows_the_year(
+    kids_cloudsql, client, parent, memory_db, monkeypatch
+):
+    """부모가 고르지 않은 연령 구분은 저장하지 않아, 해가 바뀌면 응답도 바뀐다."""
+    monkeypatch.setattr(schemas, "today_kst", lambda: date(2026, 12, 15))
+    resp = client.post(
+        URL,
+        json={"name": "가", "birthdate": "2019-03-01", "guardianConsentVersion": "v1"},
+        headers=auth(parent),
+    )
+    child_id = resp.json()["id"]
+    assert resp.json()["ageGroup"] == "유아"  # 2026 - 2019 = 7
+    assert _stored_age_group(memory_db, child_id) is None
+
+    monkeypatch.setattr(schemas, "today_kst", lambda: date(2027, 1, 2))
+    assert client.get(URL, headers=auth(parent)).json()[0]["ageGroup"] == "초등저학년"
+
+
+def test_birthdate_change_resets_stored_age_group(kids_cloudsql, client, parent, memory_db):
+    resp = client.post(
+        URL,
+        json={
+            "name": "가",
+            "birthdate": "2019-03-01",
+            "ageGroup": "초등저학년",
+            "guardianConsentVersion": "v1",
+        },
+        headers=auth(parent),
+    )
+    child_id = resp.json()["id"]
+    assert _stored_age_group(memory_db, child_id) == "초등저학년"
+
+    # 생년월일만 고치면 예전 선택을 비우고 새 생년월일로 계산한다
+    resp = client.patch(f"{URL}/{child_id}", json={"birthdate": "2024-01-01"}, headers=auth(parent))
+    assert resp.json()["ageGroup"] == age_group_for(date(2024, 1, 1))
+    assert _stored_age_group(memory_db, child_id) is None
+
+    # 함께 보내면 고른 값이 남는다
+    resp = client.patch(
+        f"{URL}/{child_id}",
+        json={"birthdate": "2016-01-01", "ageGroup": "초등고학년"},
+        headers=auth(parent),
+    )
+    assert resp.json()["ageGroup"] == "초등고학년"
+    assert _stored_age_group(memory_db, child_id) == "초등고학년"

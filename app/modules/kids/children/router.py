@@ -61,7 +61,7 @@ async def list_children(user: CurrentUser) -> list[ChildResponse]:
 async def create_child(req: CreateChildRequest, user: CurrentUser) -> ChildResponse | JSONResponse:
     """법정대리인 동의 버전(`guardianConsentVersion`)을 함께 받아 동의 기록을 남긴다.
 
-    `ageGroup`을 보내지 않으면 생년월일로 정한다.
+    `ageGroup`은 부모가 고른 값만 저장한다. 보내지 않으면 응답 때마다 생년월일로 계산한다.
     Cloud SQL 전환 전(`KIDS_CLOUDSQL_ENABLED`)에는 503.
     """
     try:

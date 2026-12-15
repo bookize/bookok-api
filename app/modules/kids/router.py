@@ -18,9 +18,12 @@ from .scraps.router import router as scraps_router
 
 v1_router = APIRouter(prefix="/api/v1/kids", dependencies=[Depends(require_kids_app)])
 v1_router.include_router(children_router)
-# Cloud SQL 기반 키즈 API(#50). KIDS_CLOUDSQL_ENABLED 전에는 503이고 구버전 별칭은 두지 않는다
-for feature_router in (read_books_router, reading_goals_router, scraps_router, reviews_router):
-    v1_router.include_router(feature_router)
+# Cloud SQL 기반 키즈 API(#50). KIDS_CLOUDSQL_ENABLED 전에는 503이고 구버전 별칭은 두지 않는다.
+# 하나씩 붙인다(.github/projections의 경로 분석이 include_router 호출을 직접 읽는다)
+v1_router.include_router(read_books_router)
+v1_router.include_router(reading_goals_router)
+v1_router.include_router(scraps_router)
+v1_router.include_router(reviews_router)
 
 legacy_router = APIRouter(
     prefix="/api/kids",
