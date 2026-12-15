@@ -63,6 +63,14 @@ def test_withdrawn_users_are_left_out_and_listed():
     assert plan.withdrawn_ids == {a.id, b.id}
 
 
+def test_member_who_already_requested_deletion_is_left_out_and_listed():
+    gone, kept = src_user(), src_user()
+    plan = plan_users([gone, kept], deletion_requested={gone.id})
+    assert [u["id"] for u in plan.users] == [kept.id]
+    assert plan.withdrawn_ids == {gone.id}
+    assert plan.deletion_requested == 1
+
+
 def test_nickname_over_20_is_cut_and_counted_and_blank_becomes_none():
     plan = plan_users([src_user(nickname="가" * 25), src_user(nickname="  ")])
     assert [r["nickname"] for r in plan.users] == ["가" * 20, None]

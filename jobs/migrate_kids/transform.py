@@ -44,15 +44,24 @@ class UserPlan:
     consents: list[dict]
     withdrawn_ids: set[UUID]
     truncated_nicknames: int
+    deletion_requested: int = 0
 
 
 def _is_withdrawn(u: SourceUser) -> bool:
     return u.is_active is False or u.unlinked_at is not None
 
 
-def plan_users(src: list[SourceUser]) -> UserPlan:
-    """회원을 `users`·`user_consents` 행으로 바꾼다. 탈퇴 회원은 빼고 id만 모은다."""
-    no_provider = sum(1 for u in src if not _is_withdrawn(u) and not u.providers)
+def plan_users(src: list[SourceUser], deletion_requested: set[UUID] = frozenset()) -> UserPlan:
+    """회원을 `users`·`user_consents` 행으로 바꾼다. 탈퇴 회원은 빼고 id만 모은다.
+
+    `deletion_requested`는 공용 API에서 이미 탈퇴해 대상 DB의 삭제 목록(`account_deletion_tasks`)에
+    오른 회원이다. Supabase 계정이 아직 덤프에 남아 있어도 탈퇴 회원과 같이 옮기지 않는다.
+    """
+
+    def gone(u: SourceUser) -> bool:
+        return _is_withdrawn(u) or u.id in deletion_requested
+
+    no_provider = sum(1 for u in src if not gone(u) and not u.providers)
     if no_provider:
         raise MigrationError(f"로그인 제공자 없는 회원 {no_provider}명")
 
@@ -60,9 +69,11 @@ def plan_users(src: list[SourceUser]) -> UserPlan:
     consents: list[dict] = []
     withdrawn: set[UUID] = set()
     truncated = 0
+    requested = 0
     for u in src:
-        if _is_withdrawn(u):
+        if gone(u):
             withdrawn.add(u.id)
+            requested += not _is_withdrawn(u)
             continue
         nickname = (u.nickname or "").strip() or None
         if nickname is not None and len(nickname) > NICKNAME_MAX:
@@ -92,7 +103,11 @@ def plan_users(src: list[SourceUser]) -> UserPlan:
                 }
             )
     return UserPlan(
-        users=users, consents=consents, withdrawn_ids=withdrawn, truncated_nicknames=truncated
+        users=users,
+        consents=consents,
+        withdrawn_ids=withdrawn,
+        truncated_nicknames=truncated,
+        deletion_requested=requested,
     )
 
 

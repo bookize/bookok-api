@@ -398,6 +398,29 @@ def test_withdrawn_member_row_made_during_transition_is_deleted(dbs):
     in_rolled_back_target(dbs, body)
 
 
+@pytest.mark.parametrize("target_kind", ["supabase", "firebase"])
+def test_member_already_queued_for_deletion_is_not_migrated(dbs, target_kind):
+    # 공용 API에서 탈퇴해 회원 행은 지워졌는데 Supabase 계정이 아직 덤프에 남은 경우
+    async def body(source, target):
+        await target.execute(
+            text("INSERT INTO account_deletion_tasks (target, subject) VALUES (:t, :s)"),
+            {"t": target_kind, "s": str(U2)},
+        )
+        report = await migrate(source, target)
+        assert report.notes["users_deletion_requested"] == 1
+        assert report.counts["users"] == (1, 1)
+        for sql in (
+            "SELECT count(*) FROM users WHERE id = :id",
+            "SELECT count(*) FROM kids.children WHERE parent_id = :id",
+            "SELECT count(*) FROM kids.read_books WHERE user_id = :id",
+            "SELECT count(*) FROM book_scraps WHERE user_id = :id",
+            "SELECT count(*) FROM books WHERE created_by = :id",
+        ):
+            assert await scalar(target, sql, id=U2) == 0, sql
+
+    in_rolled_back_target(dbs, body)
+
+
 def test_second_run_stops_without_writing(dbs):
     async def body(source, target):
         await migrate(source, target)

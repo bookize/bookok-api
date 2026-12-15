@@ -159,6 +159,13 @@ def _check(report: Report, table: str, expected: int, inserted: int, delta: int)
 # ── 단계 ─────────────────────────────────────────────────────────────────────
 
 
+def _as_uuid(value: str) -> UUID | None:
+    try:
+        return UUID(value)
+    except ValueError:
+        return None
+
+
 async def _read_users(source: AsyncConnection) -> list[SourceUser]:
     rows = await _rows(
         source,
@@ -215,9 +222,17 @@ SELECT count(*) FILTER (WHERE fresh), count(*) FILTER (WHERE NOT fresh) FROM ins
 
 async def _migrate_users(source: AsyncConnection, target: AsyncConnection, report: Report):
     source_users = await _read_users(source)
-    plan = plan_users(source_users)
+    # 공용 API에서 이미 탈퇴한 회원: 회원 행은 지워졌고 외부 계정 삭제가 목록에 있다(완료 포함).
+    # Supabase 삭제 전에 뜬 덤프에 남아 있어도 되살리지 않는다. subject는 Supabase id이거나,
+    # 이관 회원이면 그와 같은 Firebase uid다
+    subjects = await _scalar(
+        target, "SELECT coalesce(array_agg(subject), '{}') FROM account_deletion_tasks"
+    )
+    deletion_requested = {sid for sid in map(_as_uuid, subjects) if sid is not None}
+    plan = plan_users(source_users, deletion_requested)
     report.notes["nicknames_truncated"] = plan.truncated_nicknames
-    report.notes["users_withdrawn"] = len(plan.withdrawn_ids)
+    report.notes["users_withdrawn"] = len(plan.withdrawn_ids) - plan.deletion_requested
+    report.notes["users_deletion_requested"] = plan.deletion_requested
 
     # 이관 대상이 아닌 회원(docs/09 2장)의 전환기 행을 지운다: 탈퇴 상태이거나, auth.users에 없는데
     # firebase_uid가 없는 행(Supabase 토큰으로만 만들어짐. Firebase 회원은 firebase_uid가 있다)
