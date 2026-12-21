@@ -10,7 +10,6 @@
 
 import asyncio
 import random
-import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -22,6 +21,7 @@ from app.modules.kids import books, store
 from app.modules.kids.cursor import decode_cursor, encode_cursor
 from app.modules.kids.kst import as_utc
 from app.modules.kids.models import LiteracyAssessment, LiteracyPassage
+from app.modules.kids.profile import display_name
 
 from . import prescriptions, repository, scoring, session, summary
 from .schemas import (
@@ -38,11 +38,9 @@ from .schemas import (
     SubmitRequest,
 )
 
-DEFAULT_CHILD_NAME = "우리 아이"
 MIN_READING_SECONDS = 5
 DEFAULT_READING_SECONDS = 30
 FluencyReason = Literal["ok", "toddler", "too_fast"]
-_NAME_STRIP = re.compile(r"[\x00-\x1f\x7f<>&\"'`\[\]()*_#|\\]")
 
 
 class ChildNotFound(Exception):
@@ -62,9 +60,7 @@ class QuestionNotInSession(Exception):
 
 
 def _child_name(child: repository.ChildInfo) -> str:
-    """화면·총평에 들어가므로 마크업·제어 문자를 지우고 20자로 줄인다(Edge와 같다)."""
-    raw = child.nickname or child.name or ""
-    return _NAME_STRIP.sub("", raw).strip()[:20] or DEFAULT_CHILD_NAME
+    return display_name(child.name, child.nickname)
 
 
 async def _child(user_id: UUID, child_id: int) -> repository.ChildInfo:

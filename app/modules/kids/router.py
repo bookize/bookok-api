@@ -16,6 +16,7 @@ from .librarian.router import router as librarian_router
 from .literacy.router import router as literacy_router
 from .read_books.router import router as read_books_router
 from .reading_goals.router import router as reading_goals_router
+from .reading_insights.router import router as reading_insights_router
 from .reviews.router import router as reviews_router
 from .scraps.router import router as scraps_router
 
@@ -30,6 +31,7 @@ v1_router.include_router(reviews_router)
 v1_router.include_router(catalog_router)
 v1_router.include_router(literacy_router)
 v1_router.include_router(librarian_router)
+v1_router.include_router(reading_insights_router)
 
 legacy_router = APIRouter(
     prefix="/api/kids",

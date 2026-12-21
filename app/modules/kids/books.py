@@ -94,8 +94,12 @@ async def _fetch(isbn13: str) -> tuple[Yes24Book | None, bool]:
         return None, True
 
 
-async def lookup_books(isbns: Sequence[str]) -> dict[str, Yes24Book]:
-    """ISBN별 예스24 책. 없거나 조회하지 못한 책은 빠진다. ISBN당 한 번만 조회한다."""
+async def lookup_books(isbns: Sequence[str], *, strict: bool = False) -> dict[str, Yes24Book]:
+    """ISBN별 예스24 책. 없거나 조회하지 못한 책은 빠진다. ISBN당 한 번만 조회한다.
+
+    `strict`이면 예스24 장애를 삼키지 않고 `UpstreamUnavailable("yes24")`로 올린다. 빠진 책을
+    '책이 없다'로 읽으면 안 되는 곳(독서 분석처럼 기록 유무로 답이 갈리는 곳)에서 쓴다.
+    """
     unique = list(dict.fromkeys(isbns))
     found: dict[str, Yes24Book] = {}
     for start in range(0, len(unique), _LOOKUP_BATCH):
@@ -105,6 +109,8 @@ async def lookup_books(isbns: Sequence[str]) -> dict[str, Yes24Book]:
             if book is not None:
                 found[isbn] = book
         if any(failed for _, failed in results):
+            if strict:
+                raise UpstreamUnavailable("yes24", "lookup failed")
             break
     return found
 

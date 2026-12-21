@@ -17,6 +17,7 @@ from app.integrations.yes24.catalog import SearchPage, Yes24Book
 from app.modules.kids.conftest import ISBN_A, add_child, auth
 from app.modules.kids.librarian import service
 from app.modules.kids.models import Child, ReadBook
+from app.modules.kids.profile import child_age
 
 pytestmark = pytest.mark.usefixtures("kids_cloudsql")
 
@@ -165,7 +166,7 @@ def test_consult_uses_profile_without_name(client, parent, upstream, memory_db):
     assert "독서 기록: 2건" in system
     assert "가짜 그림책" in system
     assert "챌린지 책" in system
-    age = service.child_age(date(2018, 1, 1), None, today_kst())
+    age = child_age(date(2018, 1, 1), None, today_kst())
     assert f"만 {age}세" in system
     assert upstream.searches == ["을 안 읽어요", service.age_query(age)]  # Edge와 같은 검색어 규칙
 
