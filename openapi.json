@@ -3385,6 +3385,526 @@
         }
       }
     },
+    "/api/v1/kids/children/{child_id}/literacy/sessions": {
+      "post": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "문해력 진단 시작",
+        "description": "지문 하나와 검수된 문항을 낸다(최근 10회에 푼 지문은 되도록 빼고, 자녀 관심사 우선).\n\n정답·근거·해설은 주지 않는다. 보기는 세션마다 섞인다. `sessionToken`을 확인·제출에 보낸다.",
+        "operationId": "start_session_api_v1_kids_children__child_id__literacy_sessions_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "자녀가 없거나 내 자녀가 아님(not_found), 이 학년의 지문이 없음(passage_not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소를 쓸 수 없음, 지문 문항이 영역을 다 갖추지 못함(questions_not_ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한(회원당 10분 기준)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/children/{child_id}/literacy/word-answers": {
+      "post": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "낱말 문항 답 확인",
+        "description": "낱말 퀴즈 한 문항의 정답·해설. 첫 답만 인정하고, 다시 보내면 처음 답으로 알려 준다.",
+        "operationId": "check_word_api_v1_kids_children__child_id__literacy_word_answers_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckWordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckWordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패, 세션 토큰이 맞지 않거나 만료됨(invalid_session)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "자녀가 없거나 내 자녀가 아님(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한(회원당 10분 기준)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/children/{child_id}/literacy/assessments": {
+      "post": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "문해력 진단 제출(채점·저장)",
+        "description": "채점해 저장하고 결과를 돌려준다. 세션마다 한 번만 낼 수 있다.\n\n영역 점수는 정답 비율이고 총점은 네 영역의 평균이다. 낱말 문항은 확인 때 고정한 첫 답으로\n채점한다. 총평은 AI가 쓰고(실패하면 템플릿), 보완 도서는 예스24 키즈 분류 도서 최대 3권이다.",
+        "operationId": "submit_api_v1_kids_children__child_id__literacy_assessments_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패, 세션 토큰이 맞지 않거나 만료됨(invalid_session)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "자녀가 없거나 내 자녀가 아님(not_found), 세션의 지문·문항을 더 쓸 수 없음(passage_not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한(회원당 10분 기준)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "이미 제출한 세션(already_submitted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "자녀 문해력 진단 이력",
+        "description": "최신순 커서(`limit` 기본 10·최대 30). 처방 도서 정보는 예스24에서 채운다.",
+        "operationId": "list_assessments_api_v1_kids_children__child_id__literacy_assessments_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 30,
+              "minimum": 1,
+              "default": 10,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssessmentListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "자녀가 없거나 내 자녀가 아님(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/reading-records/stats": {
       "get": {
         "tags": [
@@ -4647,6 +5167,227 @@
   },
   "components": {
     "schemas": {
+      "Assessment": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "scoringVersion": {
+            "type": "integer",
+            "title": "Scoringversion"
+          },
+          "passageId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Passageid"
+          },
+          "passageTitle": {
+            "type": "string",
+            "title": "Passagetitle"
+          },
+          "passageContent": {
+            "type": "string",
+            "title": "Passagecontent"
+          },
+          "passageGenre": {
+            "type": "string",
+            "title": "Passagegenre"
+          },
+          "wordCount": {
+            "type": "integer",
+            "title": "Wordcount"
+          },
+          "gradeLevel": {
+            "type": "integer",
+            "title": "Gradelevel"
+          },
+          "gradeLabel": {
+            "type": "string",
+            "title": "Gradelabel"
+          },
+          "normWpm": {
+            "type": "integer",
+            "title": "Normwpm"
+          },
+          "readingTimeSeconds": {
+            "type": "integer",
+            "title": "Readingtimeseconds"
+          },
+          "rawWpm": {
+            "type": "number",
+            "title": "Rawwpm"
+          },
+          "effectiveWpm": {
+            "type": "number",
+            "title": "Effectivewpm"
+          },
+          "fluencyReason": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "toddler",
+              "too_fast"
+            ],
+            "title": "Fluencyreason"
+          },
+          "scoreVocabulary": {
+            "type": "integer",
+            "title": "Scorevocabulary"
+          },
+          "scoreFactual": {
+            "type": "integer",
+            "title": "Scorefactual"
+          },
+          "scoreInferential": {
+            "type": "integer",
+            "title": "Scoreinferential"
+          },
+          "scoreCritical": {
+            "type": "integer",
+            "title": "Scorecritical"
+          },
+          "scoreFluency": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scorefluency",
+            "description": "유아이거나 너무 빠르면 null"
+          },
+          "totalBliScore": {
+            "type": "integer",
+            "title": "Totalbliscore"
+          },
+          "bliTier": {
+            "type": "string",
+            "title": "Blitier",
+            "examples": [
+              "새싹 독서가 Lv.2"
+            ]
+          },
+          "weakestArea": {
+            "type": "string",
+            "title": "Weakestarea",
+            "description": "영역 코드. 차이가 없으면 balanced"
+          },
+          "weakestAreaLabel": {
+            "type": "string",
+            "title": "Weakestarealabel"
+          },
+          "strengthArea": {
+            "type": "string",
+            "title": "Strengtharea"
+          },
+          "strengthAreaLabel": {
+            "type": "string",
+            "title": "Strengtharealabel"
+          },
+          "aiDiagnosisSummary": {
+            "type": "string",
+            "title": "Aidiagnosissummary",
+            "description": "부모용 총평(마크다운). AI가 실패하면 템플릿"
+          },
+          "coachingTip": {
+            "type": "string",
+            "title": "Coachingtip"
+          },
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/GradedAnswer"
+            },
+            "type": "array",
+            "title": "Answers"
+          },
+          "prescribedKeywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Prescribedkeywords"
+          },
+          "prescribedBooks": {
+            "items": {
+              "$ref": "#/components/schemas/PrescribedBook"
+            },
+            "type": "array",
+            "title": "Prescribedbooks"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "scoringVersion",
+          "passageId",
+          "passageTitle",
+          "passageContent",
+          "passageGenre",
+          "wordCount",
+          "gradeLevel",
+          "gradeLabel",
+          "normWpm",
+          "readingTimeSeconds",
+          "rawWpm",
+          "effectiveWpm",
+          "fluencyReason",
+          "scoreVocabulary",
+          "scoreFactual",
+          "scoreInferential",
+          "scoreCritical",
+          "scoreFluency",
+          "totalBliScore",
+          "bliTier",
+          "weakestArea",
+          "weakestAreaLabel",
+          "strengthArea",
+          "strengthAreaLabel",
+          "aiDiagnosisSummary",
+          "coachingTip",
+          "answers",
+          "prescribedKeywords",
+          "prescribedBooks",
+          "createdAt"
+        ],
+        "title": "Assessment"
+      },
+      "AssessmentListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Assessment"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "title": "AssessmentListResponse"
+      },
       "BookDetailItem": {
         "properties": {
           "isbn13": {
@@ -5077,6 +5818,70 @@
         ],
         "title": "ChatMessage",
         "description": "이전 대화 한 줄. `user`는 회원이 보낸 말, `assistant`는 AI 사서의 이전 답이다."
+      },
+      "CheckWordRequest": {
+        "properties": {
+          "sessionToken": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Sessiontoken"
+          },
+          "questionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Questionid"
+          },
+          "selected": {
+            "type": "integer",
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Selected",
+            "description": "섞인 보기 기준 번호"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sessionToken",
+          "questionId",
+          "selected"
+        ],
+        "title": "CheckWordRequest"
+      },
+      "CheckWordResponse": {
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Questionid"
+          },
+          "selected": {
+            "type": "integer",
+            "title": "Selected",
+            "description": "서버가 고정한 첫 답(다시 보내도 바뀌지 않는다)"
+          },
+          "isCorrect": {
+            "type": "boolean",
+            "title": "Iscorrect"
+          },
+          "correctAnswer": {
+            "type": "integer",
+            "title": "Correctanswer"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "questionId",
+          "selected",
+          "isCorrect",
+          "correctAnswer",
+          "explanation"
+        ],
+        "title": "CheckWordResponse"
       },
       "ChildResponse": {
         "properties": {
@@ -5743,6 +6548,89 @@
         ],
         "title": "ErrorResponse"
       },
+      "GradedAnswer": {
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "title": "Questionid"
+          },
+          "area": {
+            "type": "string",
+            "title": "Area"
+          },
+          "areaLabel": {
+            "type": "string",
+            "title": "Arealabel",
+            "default": ""
+          },
+          "question": {
+            "type": "string",
+            "title": "Question",
+            "default": ""
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "selected": {
+            "type": "integer",
+            "title": "Selected",
+            "default": -1
+          },
+          "correctAnswer": {
+            "type": "integer",
+            "title": "Correctanswer",
+            "default": 0
+          },
+          "isCorrect": {
+            "type": "boolean",
+            "title": "Iscorrect",
+            "default": false
+          },
+          "unsure": {
+            "type": "boolean",
+            "title": "Unsure",
+            "default": false
+          },
+          "evidence": {
+            "type": "string",
+            "title": "Evidence",
+            "default": ""
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation",
+            "default": ""
+          },
+          "timeSpentSec": {
+            "type": "integer",
+            "title": "Timespentsec",
+            "default": 0
+          },
+          "questionType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Questiontype",
+            "description": "낱말 문항이면 유형, 지문 문항은 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "questionId",
+          "area"
+        ],
+        "title": "GradedAnswer",
+        "description": "채점한 문항. 옛 진단(이관)도 같은 모양으로 읽는다."
+      },
       "InvalidInputError": {
         "properties": {
           "error": {
@@ -6323,6 +7211,90 @@
         ],
         "title": "MeResponse"
       },
+      "Passage": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "gradeLevel": {
+            "type": "integer",
+            "title": "Gradelevel"
+          },
+          "gradeLabel": {
+            "type": "string",
+            "title": "Gradelabel",
+            "examples": [
+              "초등 2학년"
+            ]
+          },
+          "genre": {
+            "type": "string",
+            "title": "Genre"
+          },
+          "interestTags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Interesttags"
+          },
+          "wordCount": {
+            "type": "integer",
+            "title": "Wordcount",
+            "description": "어절 수"
+          },
+          "charCount": {
+            "type": "integer",
+            "title": "Charcount"
+          },
+          "sourceAttribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourceattribution"
+          },
+          "keyVocabularies": {
+            "title": "Keyvocabularies",
+            "description": "핵심 어휘(지문 제작 때 정한 JSON 그대로)"
+          },
+          "normWpm": {
+            "type": "integer",
+            "title": "Normwpm",
+            "description": "학년별 참고 읽기 속도(어절/분)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "content",
+          "gradeLevel",
+          "gradeLabel",
+          "genre",
+          "interestTags",
+          "wordCount",
+          "charCount",
+          "sourceAttribution",
+          "keyVocabularies",
+          "normWpm"
+        ],
+        "title": "Passage"
+      },
       "PeriodInfo": {
         "properties": {
           "period": {
@@ -6349,6 +7321,106 @@
         ],
         "title": "PeriodInfo",
         "description": "요청한 기간. 값이 없는 `year`·`month`는 null이 아니라 생략한다(옛 앱 응답과 같다)."
+      },
+      "PrescribedBook": {
+        "properties": {
+          "isbn13": {
+            "type": "string",
+            "title": "Isbn13"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher"
+          },
+          "coverUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverurl"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "buyUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyurl"
+          },
+          "prescriptionArea": {
+            "type": "string",
+            "title": "Prescriptionarea",
+            "description": "처방 영역 이름",
+            "examples": [
+              "추론적 이해"
+            ]
+          },
+          "prescriptionReason": {
+            "type": "string",
+            "title": "Prescriptionreason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "isbn13",
+          "title",
+          "author",
+          "publisher",
+          "coverUrl",
+          "rating",
+          "buyUrl",
+          "prescriptionArea",
+          "prescriptionReason"
+        ],
+        "title": "PrescribedBook",
+        "description": "처방 도서. 책 정보는 예스24에서 채운다(DB에는 ISBN만). 조회하지 못하면 제목 등이 null."
       },
       "RateLimitedError": {
         "properties": {
@@ -7237,6 +8309,80 @@
         ],
         "title": "SendMessageRequest"
       },
+      "SessionQuestion": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "area": {
+            "type": "string",
+            "title": "Area",
+            "description": "vocabulary·factual·inferential·critical"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options",
+            "description": "섞인 순서의 보기 4개"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "area",
+          "question",
+          "options"
+        ],
+        "title": "SessionQuestion"
+      },
+      "SessionWordQuestion": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "area": {
+            "type": "string",
+            "title": "Area",
+            "description": "vocabulary·factual·inferential·critical"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options",
+            "description": "섞인 순서의 보기 4개"
+          },
+          "questionType": {
+            "type": "string",
+            "title": "Questiontype",
+            "description": "cloze·synonym·antonym·meaning·spelling·odd_one_out"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "area",
+          "question",
+          "options",
+          "questionType"
+        ],
+        "title": "SessionWordQuestion"
+      },
       "SetGoalRequest": {
         "properties": {
           "targetCount": {
@@ -7255,6 +8401,58 @@
           "targetCount"
         ],
         "title": "SetGoalRequest"
+      },
+      "StartSessionRequest": {
+        "properties": {
+          "gradeLevel": {
+            "type": "integer",
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "title": "Gradelevel",
+            "description": "0 유아, 1~6 초등 학년"
+          }
+        },
+        "type": "object",
+        "required": [
+          "gradeLevel"
+        ],
+        "title": "StartSessionRequest"
+      },
+      "StartSessionResponse": {
+        "properties": {
+          "sessionToken": {
+            "type": "string",
+            "title": "Sessiontoken",
+            "description": "확인·제출에 그대로 보낸다. 2시간 유효"
+          },
+          "passage": {
+            "$ref": "#/components/schemas/Passage"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/SessionQuestion"
+            },
+            "type": "array",
+            "title": "Questions",
+            "description": "지문 문항"
+          },
+          "wordQuestions": {
+            "items": {
+              "$ref": "#/components/schemas/SessionWordQuestion"
+            },
+            "type": "array",
+            "title": "Wordquestions",
+            "description": "지문 없이 푸는 낱말 퀴즈. 낱말 문항이 모자란 학년은 빈 목록(지문 어휘 문항을 낸다)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sessionToken",
+          "passage",
+          "questions",
+          "wordQuestions"
+        ],
+        "title": "StartSessionResponse"
       },
       "StatsResponse": {
         "properties": {
@@ -7320,6 +8518,74 @@
           "availableYears"
         ],
         "title": "StatsResponse"
+      },
+      "SubmitAnswer": {
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Questionid"
+          },
+          "selected": {
+            "type": "integer",
+            "maximum": 3.0,
+            "minimum": -1.0,
+            "title": "Selected",
+            "description": "섞인 보기 기준 번호. 미응답·모르겠어요는 -1"
+          },
+          "timeSpentSec": {
+            "type": "integer",
+            "maximum": 3600.0,
+            "minimum": 0.0,
+            "title": "Timespentsec",
+            "default": 0
+          },
+          "unsure": {
+            "type": "boolean",
+            "title": "Unsure",
+            "description": "'잘 모르겠어요'를 직접 골랐다",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "questionId",
+          "selected"
+        ],
+        "title": "SubmitAnswer"
+      },
+      "SubmitRequest": {
+        "properties": {
+          "sessionToken": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Sessiontoken"
+          },
+          "readingTimeSeconds": {
+            "type": "number",
+            "maximum": 7200.0,
+            "minimum": 0.0,
+            "title": "Readingtimeseconds",
+            "description": "지문을 읽은 시간. 서버가 확인한 경과 시간을 넘으면 줄인다"
+          },
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/SubmitAnswer"
+            },
+            "type": "array",
+            "maxItems": 40,
+            "title": "Answers",
+            "description": "지문 문항 답. 낱말 문항은 확인 때 고정한 답으로 채점한다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sessionToken",
+          "readingTimeSeconds",
+          "answers"
+        ],
+        "title": "SubmitRequest"
       },
       "UpdateChildRequest": {
         "properties": {

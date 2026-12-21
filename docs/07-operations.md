@@ -42,6 +42,7 @@ Cloud Scheduler(매일 04:30 KST) ▶ Cloud Run Job bookok-api-delete-accounts(�
 | `SUPABASE_JWT_SECRET` | Secret Manager | 전환기 Supabase 토큰의 HS256 서명 키. 코드·문서에 값을 적지 않는다 |
 | `KIDS_SUPABASE_ENABLED` | `false` | 전환기 `/api/v1/kids/*`(구 `/api/kids/*`)가 Supabase에 연결한다(#52까지). 꺼져 있으면 연결하지 않고 503. 켜는 순서는 `09-shared-backend.md` 5장 |
 | `SUPABASE_DATABASE_URL` | Secret Manager | Supabase Postgres의 Supavisor **세션 모드**(포트 5432) 주소, `postgres` 사용자. `KIDS_SUPABASE_ENABLED`를 켤 때만 필요 |
+| `KIDS_LITERACY_SESSION_SECRET` | Secret Manager | 문해력 진단 세션 토큰의 HMAC 서명 키(32바이트 이상 임의 값, #50). 비어 있으면 문해력 진단 API는 503. 바꾸면 진행 중인 진단 세션(최대 2시간)은 다시 시작해야 한다. 코드·문서에 값을 적지 않는다 |
 | `APP_CHECK_MODE_KIDS` | `off` | `/api/v1/kids/*`(구 `/api/kids/*`)의 App Check: `off`·`log`·`enforce`. `enforce`는 키즈 앱 강제 업데이트 뒤(#50) |
 | `FIREBASE_PROJECT_NUMBER` | 프로젝트 번호(숫자) | App Check 토큰의 aud·iss 검증. Firebase 콘솔 프로젝트 설정에서 확인. 비우면 App Check 토큰은 모두 무효 |
 | `APPLE_TEAM_ID`, `APPLE_KEY_ID` | Apple Developer 값 | 탈퇴할 때 Sign in with Apple 토큰 해지용 client secret 서명(#48). 비어 있으면 Apple 회원의 탈퇴는 503 |
