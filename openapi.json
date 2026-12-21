@@ -3174,14 +3174,18 @@
             "schema": {
               "enum": [
                 "child",
-                "toddler"
+                "toddler",
+                "age_0_3",
+                "age_4_6",
+                "grade_1_2",
+                "grade_5_6"
               ],
               "type": "string",
-              "description": "`child` 어린이, `toddler` 유아",
+              "description": "`child` 어린이, `toddler` 유아, `age_0_3` 0~3세, `age_4_6` 4~6세, `grade_1_2` 초등 1~2학년, `grade_5_6` 초등 5~6학년",
               "default": "child",
               "title": "Age"
             },
-            "description": "`child` 어린이, `toddler` 유아"
+            "description": "`child` 어린이, `toddler` 유아, `age_0_3` 0~3세, `age_4_6` 4~6세, `grade_1_2` 초등 1~2학년, `grade_5_6` 초등 5~6학년"
           },
           {
             "name": "X-Firebase-AppCheck",
@@ -4379,6 +4383,138 @@
           },
           "503": {
             "description": "키즈 데이터 저장소, 예스24나 AI를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/children/{child_id}/recommendations": {
+      "get": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "자녀 맞춤 추천 도서",
+        "description": "자녀의 관심사(최대 3개)가 있으면 관심사마다, 없으면 연령 구간으로 추천 도서를 묶어 준다.\n\n관심사 기준은 도서관 대출 데이터(정보나루)로 후보를 고르고 예스24 도서 정보로 보강한다(키즈\n분류·표지 있음·세트 아님). 첫 요청은 몇 초 걸릴 수 있다. 관심사 기준에는 `sort`를 쓰지 않는다.",
+        "operationId": "child_recommendations_api_v1_kids_children__child_id__recommendations_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "popular",
+                "latest"
+              ],
+              "type": "string",
+              "description": "연령 기준 추천의 정렬(`popular` 판매순, `latest` 신간순)",
+              "default": "popular",
+              "title": "Sort"
+            },
+            "description": "연령 기준 추천의 정렬(`popular` 판매순, `latest` 신간순)"
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KidsRecommendationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "자녀가 없거나 내 자녀가 아님(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한(회원당 10분 30회)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 예스24를 쓸 수 없음",
             "content": {
               "application/json": {
                 "schema": {
@@ -7723,6 +7859,69 @@
           "improvementAreas"
         ],
         "title": "KidsReadingPlan"
+      },
+      "KidsRecommendationGroup": {
+        "properties": {
+          "interestId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interestid",
+            "description": "관심사 id(insect·animal·friendship·family·emotion·adventure·science·school·career). 연령 기준 추천이면 null"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "관심사 이름 또는 연령 구간(유아·초등 저학년·초등 고학년)"
+          },
+          "books": {
+            "items": {
+              "$ref": "#/components/schemas/KidsBookSummary"
+            },
+            "type": "array",
+            "title": "Books",
+            "description": "최대 8권. 다른 묶음과 겹치는 책은 없다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "interestId",
+          "label",
+          "books"
+        ],
+        "title": "KidsRecommendationGroup"
+      },
+      "KidsRecommendationResponse": {
+        "properties": {
+          "basis": {
+            "type": "string",
+            "enum": [
+              "interests",
+              "age"
+            ],
+            "title": "Basis",
+            "description": "`interests` 자녀 관심사(최대 3개) 기준, `age` 관심사가 없어 연령 기준"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/KidsRecommendationGroup"
+            },
+            "type": "array",
+            "title": "Groups",
+            "description": "관심사 기준이면 관심사마다 한 묶음(저장한 순서), 연령 기준이면 한 묶음"
+          }
+        },
+        "type": "object",
+        "required": [
+          "basis",
+          "groups"
+        ],
+        "title": "KidsRecommendationResponse"
       },
       "KidsRecommendedBook": {
         "properties": {

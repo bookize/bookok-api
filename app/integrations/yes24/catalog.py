@@ -49,6 +49,7 @@ class Yes24Book(BaseModel):
     source_category: str = ""  # goodsSortNm
     star_score: float | None = None  # 0~10, 0이면 평점 없음
     pages: int | None = None
+    sales_point: int | None = None  # salePoint(판매지수). 추천 판매순 정렬에 쓴다
     intro: str | None = None  # contentDetail.bookIntroduction (HTML 포함 원문)
     toc: str | None = None  # contentDetail.tableOfContents (HTML 포함 원문)
 
@@ -174,6 +175,7 @@ def _parse(raw: dict) -> Yes24Book | None:
         if isinstance(star, int | float) and not isinstance(star, bool)
         else None,
         pages=_client._pages(raw.get("pages")),
+        sales_point=_int(raw.get("salePoint")),
         intro=_client._text(detail.get("bookIntroduction")),
         toc=_client._text(detail.get("tableOfContents")),
     )
