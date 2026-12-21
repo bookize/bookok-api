@@ -6,6 +6,7 @@ import pytest
 
 from app.integrations.yes24.catalog import Yes24Book
 from app.modules.kids.librarian import grounding, service
+from app.modules.kids.profile import child_age
 
 A = Yes24Book(isbn13="9791100000301", title="공룡 대탐험 - 부제", author="홍길동 글", cover="c")
 B = Yes24Book(isbn13="9791100000302", title="둘째 책", cover="c")
@@ -55,7 +56,7 @@ def test_render_candidates():
     ],
 )
 def test_child_age(birthdate, group, expected):
-    assert service.child_age(birthdate, group, date(2026, 12, 21)) == expected
+    assert child_age(birthdate, group, date(2026, 12, 21)) == expected
 
 
 def test_age_query():
