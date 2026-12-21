@@ -14,7 +14,6 @@ from alembic.config import Config
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.schema import CreateTable
 
-from app.core import db as core_db
 from app.core.config import settings
 from app.modules.web.db import WebBase
 from app.modules.web.engagement import models as engagement_models
@@ -60,23 +59,6 @@ def test_web_migration_constraint_names_match_models(monkeypatch):
     migrated = set(CONSTRAINT_NAME.findall(_migration_sql(monkeypatch, "migrations_web")))
     migrated.discard("alembic_version_pkc")  # Alembic이 버전 기록용으로 만드는 테이블
     assert migrated == _model_constraint_names(*WebBase.metadata.sorted_tables)
-    assert "uq_recommendation_item_request_id_isbn" in migrated
-
-
-WEB_ONLY_TABLES = {"recommendation_profile"}
-
-
-def test_unified_migration_constraint_names_match_models(monkeypatch):
-    assert models.RecommendationItem
-    assert engagement_models.RecommendationFeedback
-    migrated = set(CONSTRAINT_NAME.findall(_migration_sql(monkeypatch, "migrations")))
-    migrated.discard("alembic_version_pkc")
-    # 웹 DB를 Neon으로 나눈 뒤 생긴 웹 전용 테이블은 코어 Cloud SQL 마이그레이션에 넣지 않는다.
-    expected = _model_constraint_names(
-        *core_db.Base.metadata.sorted_tables,
-        *(t for t in WebBase.metadata.sorted_tables if t.name not in WEB_ONLY_TABLES),
-    )
-    assert migrated == expected
     assert "uq_recommendation_item_request_id_isbn" in migrated
 
 

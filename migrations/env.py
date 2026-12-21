@@ -17,15 +17,14 @@ from app.core.db import Base, make_engine, normalize_database_url
 from app.modules.bookok import models as _bookok_models  # noqa: F401
 from app.modules.common.account import models as _account_models  # noqa: F401
 from app.modules.kids import models as _kids_models  # noqa: F401
-from app.modules.web.db import WebBase
-from app.modules.web.engagement import models as _engagement_models  # noqa: F401
-from app.modules.web.recommendations import models as _recommendation_models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-target_metadata = [Base.metadata, WebBase.metadata]
+# 웹 추천 테이블(WebBase)은 웹 DB(Neon, migrations_web)에만 있다. 0012가 코어 DB에서 지웠으므로
+# 코어 autogenerate 대상에 넣지 않는다(넣으면 다시 만들려는 마이그레이션이 생긴다)
+target_metadata = Base.metadata
 
 
 def _database_url() -> str:

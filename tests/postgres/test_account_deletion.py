@@ -187,7 +187,6 @@ def test_purge_role_cannot_read_member_data(owner_engine):
         "SELECT count(*) FROM book_scraps",
         "SELECT count(*) FROM reading_records",
         "SELECT count(*) FROM reading_goals",
-        "SELECT count(*) FROM recommendation_request",
     ):
         assert_denied(sql, "api_purge")
     assert_denied("UPDATE users SET nickname = 'x'", "api_purge")
