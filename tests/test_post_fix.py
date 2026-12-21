@@ -1,5 +1,7 @@
 import importlib.util
+import io
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -78,3 +80,31 @@ def test_main_defaults_to_failed_without_outcome(tmp_path: Path) -> None:
             "resolve": False,
         }
     ]
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (b" M app/features/books/service.py\0", []),
+        (b" M app/features/books/schemas.py\0", ["app/features/books/schemas.py"]),
+        (b"?? migrations/0099_new.py\0", ["migrations/0099_new.py"]),
+        (b"R  moved.md\0CLAUDE.md\0", ["CLAUDE.md"]),
+        (b"R  app/schemas.py\0tmp.py\0", ["app/schemas.py"]),
+        (b"C  docs/copy.lock\0uv.lock\0", ["uv.lock"]),
+        (b" M my app/openapi.json\0", []),
+        (b" M .github/workflows/ci.yml\0", [".github/workflows/ci.yml"]),
+        (b" M docs/my file.md\0 M pyproject.toml\0", ["pyproject.toml"]),
+    ],
+)
+def test_find_protected_from_porcelain_z(raw: bytes, expected: list[str]) -> None:
+    assert post_fix.find_protected_from_porcelain_z(raw) == expected
+
+
+def test_main_check_protected_reads_stdin_buffer(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_stdin = type("FakeStdin", (), {"buffer": io.BytesIO(b"R  safe.md\0CLAUDE.md\0")})()
+    monkeypatch.setattr(sys, "stdin", fake_stdin)
+
+    assert post_fix.main(["--check-protected"]) == 0
+    assert capsys.readouterr().out.strip() == "CLAUDE.md"

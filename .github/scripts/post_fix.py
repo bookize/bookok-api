@@ -1,6 +1,8 @@
 """auto-fix 결과로 각 스레드의 "수정 중" 답글을 어떻게 바꾸고 어떤 스레드를 해결할지 정한다.
 
-usage: post_fix.py <context_dir> <run_url>
+usage:
+  post_fix.py <context_dir> <run_url>
+  post_fix.py --check-protected  # stdin으로 git status --porcelain -z 입력을 받아 보호 파일 출력
 
 입력(<context_dir>):
 - targets.json: [{key, thread_id, reply_id}] 수정 대상 스레드와 "수정 중" 답글
@@ -13,9 +15,38 @@ usage: post_fix.py <context_dir> <run_url>
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
+
+PROTECTED_RE = re.compile(
+    r"(^|/)schemas\.py$|^openapi\.json$|^migrations/|^\.github/|^CLAUDE\.md$|^pyproject\.toml$|^uv\.lock$"
+)
+
+
+def find_protected_from_porcelain_z(raw: bytes) -> list[str]:
+    """git status --porcelain -z 출력에서 사람 합의가 필요한 보호 경로를 모두 찾아 정렬 반환한다."""
+    tokens = [t for t in raw.split(b"\0") if t]
+    matched: set[str] = set()
+    i = 0
+    while i < len(tokens):
+        entry = tokens[i]
+        if len(entry) < 4:
+            i += 1
+            continue
+        status = entry[:2]
+        path = entry[3:].decode("utf-8", errors="replace")
+        paths = [path]
+        if (b"R" in status or b"C" in status) and i + 1 < len(tokens):
+            paths.append(tokens[i + 1].decode("utf-8", errors="replace"))
+            i += 2
+        else:
+            i += 1
+        for p in paths:
+            if PROTECTED_RE.search(p):
+                matched.add(p)
+    return sorted(matched)
 
 
 def _load(path: Path) -> Any:
@@ -67,6 +98,11 @@ def decide(targets: list[dict], results: list[dict], outcome: dict, run_url: str
 
 
 def main(argv: list[str]) -> int:
+    if argv == ["--check-protected"]:
+        matched = find_protected_from_porcelain_z(sys.stdin.buffer.read())
+        if matched:
+            print("\n".join(matched))
+        return 0
     ctx, run_url = Path(argv[0]), argv[1]
     targets = _load(ctx / "targets.json") or []
     result = _load(ctx / "result.json")
@@ -78,4 +114,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:3]))
+    sys.exit(main(sys.argv[1:]))
