@@ -18,7 +18,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.core import db
 from app.core.config import settings
 from app.core.users import TokenIdentity, find_or_create_user
-from app.modules.web.engagement import repository as engagement_repository
 
 pytestmark = [pytest.mark.postgres, pytest.mark.usefixtures("app_db")]
 
@@ -93,7 +92,7 @@ def test_without_role_switch_login_role_has_no_privileges(members, monkeypatch):
     """역할을 거는 것을 잊으면 권한 오류로 끝난다(닫힌 쪽으로 실패)."""
     monkeypatch.setattr(settings, "db_role_switch", False)
     assert_denied("SELECT count(*) FROM users")
-    assert_denied("SELECT count(*) FROM recommendation_request")
+    assert_denied("SELECT count(*) FROM reading_records")
 
 
 def test_core_role_cannot_touch_kids_schema(members):
@@ -104,7 +103,7 @@ def test_core_role_cannot_touch_kids_schema(members):
 def test_kids_role_cannot_touch_adult_only_tables(members):
     a, _ = members
     assert_denied("SELECT count(*) FROM user_consents", "api_kids", a)
-    assert_denied("SELECT count(*) FROM recommendation_request", "api_kids", a)
+    assert_denied("SELECT count(*) FROM reading_records", "api_kids", a)
     assert_denied("UPDATE users SET nickname = 'x'", "api_kids", a)
 
 
@@ -278,7 +277,10 @@ def test_goals_visible_and_writable_only_by_owner(members):
 
 
 def test_app_paths_work_under_core_role(owner_engine):
-    """지금 앱이 쓰는 경로(회원 생성, 추천 저장, 클릭, 90일 삭제)가 api_core 권한으로 동작한다."""
+    """지금 앱이 쓰는 경로(회원 생성)가 api_core 권한으로 동작한다.
+
+    웹 추천·클릭은 웹 DB(Neon)에만 저장하고 코어 DB의 웹 테이블은 0012가 지웠다.
+    """
 
     async def sign_in() -> UUID:
         async with db.transaction() as session:
@@ -289,25 +291,3 @@ def test_app_paths_work_under_core_role(owner_engine):
 
     user_id = run(sign_in())
     assert run(sign_in()) == user_id
-
-    request_id = uuid4()
-    app_exec(
-        "INSERT INTO recommendation_request"
-        " (request_id, age_group, kdc, page_range, concern, result_count, latency_ms, degraded)"
-        " VALUES (:id, '30', ARRAY['1'], 'any', 'test', 1, 1, ARRAY[]::text[])",
-        id=request_id,
-    )
-    app_exec(
-        "INSERT INTO recommendation_item (request_id, rank, isbn, reason_type)"
-        " VALUES (:id, 1, '9791100000009', 'template')",
-        id=request_id,
-    )
-
-    async def click() -> None:
-        async with db.transaction() as session:
-            await engagement_repository.add_click(session, request_id, "9791100000009", "buy")
-
-    run(click())  # serial 시퀀스 권한
-    app_exec(
-        "UPDATE recommendation_request SET concern = NULL WHERE request_id = :id", id=request_id
-    )
