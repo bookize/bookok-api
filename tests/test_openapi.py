@@ -68,6 +68,7 @@ def test_openapi_json_is_up_to_date():
     # 소장 조회는 장애도 200(status: unavailable)으로 돌려준다
     lib = paths["/api/v1/books/{isbn}/libraries"]["get"]["responses"]
     assert "400" in lib
+    assert "429" in lib
     assert "422" not in lib
     assert "503" not in lib
 
