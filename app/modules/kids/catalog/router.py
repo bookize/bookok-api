@@ -47,7 +47,9 @@ SearchQuery = Annotated[
     StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
     Query(description="검색어(앞뒤 공백 제거, 1~100자)", examples=["공룡"]),
 ]
-PageQuery = Annotated[int, Query(ge=1, le=20, description="쪽 번호(1부터). 예스24 50권 단위")]
+PageQuery = Annotated[
+    int, Query(ge=1, le=service.MAX_SEARCH_PAGE, description="쪽 번호(1부터). 예스24 50권 단위")
+]
 IsbnPath = Annotated[
     str,
     Path(

@@ -101,6 +101,12 @@ def test_search_last_page_and_cache(client, parent, upstream):
     assert len(upstream.search) == 1  # 10분 캐시
 
 
+def test_search_last_allowed_page_has_no_next(client, parent, upstream):
+    upstream.total = 2000
+    url_params = {"q": "공룡", "page": service.MAX_SEARCH_PAGE}
+    assert client.get(URL, params=url_params, headers=auth(parent)).json()["hasNext"] is False
+
+
 @pytest.mark.parametrize(
     "params", [{}, {"q": "  "}, {"q": "가" * 101}, {"q": "a", "page": 0}, {"q": "a", "page": 21}]
 )

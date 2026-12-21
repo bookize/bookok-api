@@ -30,6 +30,7 @@ from .schemas import (
 )
 
 SEARCH_PAGE_SIZE = 50  # 예스24 한 번에 받을 수 있는 최대
+MAX_SEARCH_PAGE = 20  # 라우터의 쪽 상한. 마지막 쪽에서는 hasNext가 false다
 RANKING_PAGE_SIZE = 20
 SEARCH_TTL_SECONDS = 10 * 60
 RANKING_TTL_SECONDS = 60 * 60
@@ -77,7 +78,7 @@ async def search(q: str, page: int) -> KidsBookSearchResponse:
     result = await catalog.search(q, page, SEARCH_PAGE_SIZE)
     response = KidsBookSearchResponse(
         page=page,
-        has_next=page * SEARCH_PAGE_SIZE < result.total_count,
+        has_next=page < MAX_SEARCH_PAGE and page * SEARCH_PAGE_SIZE < result.total_count,
         items=_kids_only(result.items),
     )
     _search_cache.set(key, response)
