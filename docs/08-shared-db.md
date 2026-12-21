@@ -16,7 +16,7 @@
 
 ## 1. 통합 ERD
 
-스키마는 둘이다. 공통·성인·추천 테이블은 `public`, 키즈 전용 테이블은 `kids`(그림에서 `kids_` 접두어)에 둔다. 외래 키는 `kids → public` 방향만 허용하고, `public`의 테이블은 `kids`를 참조하지 않는다.
+스키마는 둘이다. 공통·성인 테이블은 `public`(웹 추천 테이블은 웹 DB, `0012`), 키즈 전용 테이블은 `kids`(그림에서 `kids_` 접두어)에 둔다. 외래 키는 `kids → public` 방향만 허용하고, `public`의 테이블은 `kids`를 참조하지 않는다.
 
 ```mermaid
 erDiagram
@@ -46,9 +46,6 @@ erDiagram
     users ||--o{ kids_reports : ""
     users ||--o{ kids_reviews : ""
 
-    recommendation_request ||--|{ recommendation_item : ""
-    recommendation_item ||--o| recommendation_feedback : ""
-    recommendation_item ||--o{ recommendation_click : ""
 
     users {
         uuid id PK "이관 회원은 Supabase auth.users.id 그대로"
@@ -205,27 +202,6 @@ erDiagram
         int rating
         text review_text
     }
-    recommendation_request {
-        uuid request_id PK
-        text concern "90일 후 null"
-    }
-    recommendation_item {
-        uuid request_id PK
-        int rank PK
-        text isbn
-        text reason "LLM 이유는 90일 후 null"
-    }
-    recommendation_feedback {
-        uuid request_id PK
-        text isbn PK
-        text vote
-    }
-    recommendation_click {
-        int click_id PK
-        uuid request_id FK
-        text isbn
-        text target
-    }
 ```
 
 그림에는 관계를 읽는 데 필요한 컬럼만 넣었다. 문해력 테이블의 나머지 컬럼(점수, 채점 버전 등)은 키즈 마이그레이션 그대로다.
@@ -241,7 +217,7 @@ erDiagram
 | public | `reading_records` | 성인 | `reading_records` | 3단계(#56)에서 데이터 이전 |
 | public | `reading_goals` | 성인 | `reading_goals` | 성인 연간 목표 |
 | public | `book_scraps` | 키즈 | `book_scraps` | 자녀가 아니라 회원 데이터라 공통에 둔다(쟁점 A-3) |
-| public | `recommendation_*` 4개 | 추천 | `migrations/0001`, `0002` | 바꾸지 않는다 |
+| (웹 DB) | `recommendation_*` 4개 | 추천 | `migrations/0001`, `0002` | #94부터 웹 DB(Neon, `migrations_web`)에만 둔다. 코어 DB의 테이블은 `0012`에서 지웠다(2026-12-21, 전환 전 확인용 기록 5건은 옮기지 않음) |
 | kids | `children` | 키즈 | `children` | 필수 이관 |
 | kids | `guardian_consents` | 신규 | 없음 | 자녀 추가 시 법정대리인 동의 |
 | kids | `read_books` | 키즈 | `read_books` | 키즈 앱의 자녀 독서 기록(`child_id` 필수, 원본과 같음). 성인 기록과 합치지 않는다(결정 1) |
@@ -382,7 +358,7 @@ uv run python -m jobs.migrate_kids --source postgresql://.../복원한_DB --appl
 ### C. 운영·접근
 
 1. **App Check 도입 시점**: → 단계적으로 도입한다. #48에서 서버 검증을 넣고(기본 꺼 둠), 키즈 앱이 App Check를 붙이고(#50, #53) 강제 업데이트 기준 버전이 퍼진 뒤 `/api/kids/*`에 강제한다([`09-shared-backend.md`](09-shared-backend.md) 4장).
-2. **추천 테이블 위치**: `public`에 그대로 둔다(옮길 이유가 없다). 테이블 이름도 바꾸지 않는다.
+2. **추천 테이블 위치**: `public`에 그대로 둔다(옮길 이유가 없다). 테이블 이름도 바꾸지 않는다. → 이후 웹 DB를 따로 관리하기로 해 웹 DB(Neon)로 옮기고 코어 DB에서는 `0012`로 지웠다(#94, 2026-12-21).
 3. **폐기 테이블에 기대는 기능**: `get_admin_analytics`(관리자 통계)는 `app_sessions`·`service_usage_logs`를 읽는다. 폐기 후 관리자 통계를 GA4로 대체할지 정한다.
 4. **Alembic 순서**: `0004` 공통(`categories`, `users`, `user_consents`, `books`, `book_scraps`, #48 PR 2), `0005` `kids` 스키마와 역할(`kids.children`과 RLS까지, #48 PR 3), 이후 나머지 키즈 테이블과 성인 기록은 머지 순서대로 번호를 잇는다. `0006`은 탈퇴 삭제, `0007`은 성인 기록(`reading_records`, `reading_goals`, #56), `0008`은 직접 입력 도서 수정·삭제 권한과 RLS 정책(#72)이다. `0009`는 나머지 키즈 테이블(독서 기록·목표, 문해력 5개, 법정대리인 동의)과 `api_kids` 권한·RLS, `0010`은 커뮤니티 4개 테이블의 구조만이다(권한·RLS는 커뮤니티 API를 옮길 때, #52). `0011`은 키즈 API(#50)의 `kids.children.age_group`과 `kids.reviews` 권한·RLS·유일 제약이다. `0003`은 추천의 `llm_rerank`(#57). 키즈 Supabase 마이그레이션과 성인 `0001_init.sql`은 참고만 하고 그대로 옮기지 않는다.
 

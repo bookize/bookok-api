@@ -24,7 +24,7 @@ Cloud Scheduler(매일 04:30 KST) ▶ Cloud Run Job bookok-api-delete-accounts(�
 | 고정 IP | `bookok-api-ip` | 전역 IPv4 `34.160.202.51`(2026-12-21, #50). Cloudflare `api` A 레코드(DNS only)가 가리킨다. 지우면 IP가 바뀌어 DNS도 고쳐야 한다 |
 | 로드밸런서 | `bookok-api-neg` → `bookok-api-backend` → `bookok-api-urlmap` → `bookok-api-https-proxy` → `bookok-api-https` | 전역 외부 애플리케이션 부하 분산기(`EXTERNAL_MANAGED`). 서버리스 NEG(`asia-northeast3`, `bookok-api`), 백엔드 로깅 끔, 443만(HTTP 80 없음). 전달 규칙이 있는 동안 월 약 $18 과금 |
 | 인증서 | `bookok-api-cert` | Google 관리형, `api.bookok.kr`. 자동 갱신은 DNS가 이 IP를 가리키고 프록시(주황 구름)가 꺼져 있어야 된다 |
-| Cloud Run 작업 | `bookok-api-purge` | 같은 이미지, `python -m jobs.purge` (`WEB_DATABASE_URL` 필수. 코어 `DATABASE_URL`이 다르고 잔여 `recommendation_*` 테이블이 남아 있으면 두 DB 모두 90일 정리) |
+| Cloud Run 작업 | `bookok-api-purge` | 같은 이미지, `python -m jobs.purge` (`WEB_DATABASE_URL` 필수. 코어 DB의 웹 테이블은 `0012`로 지워져 웹 DB만 90일 정리한다) |
 | Cloud Run 작업 | `bookok-api-migrate` | 같은 이미지, `alembic upgrade head` (코어/키즈 Cloud SQL). 웹 Neon DB 스키마는 `uv run alembic -n alembic_web upgrade head` |
 | Cloud Run 작업 | `bookok-api-delete-accounts` | 같은 이미지, `python -m jobs.delete_accounts`(#48, 2026-12-15 생성). 서비스 계정 `account-deleter`(Cloud SQL 접속, `roles/firebaseauth.admin`, 시크릿 `DATABASE_URL_PROD`·`SUPABASE_SERVICE_ROLE_KEY` 읽기만). 설정은 `FIREBASE_PROJECT_ID`, `SUPABASE_URL`, `DATABASE_URL`←`DATABASE_URL_PROD`, `SUPABASE_SERVICE_ROLE_KEY`. 재시도 0회(다음 날 다시 돈다). 실패가 있으면 종료 코드 1 |
 | Cloud Scheduler | `bookok-api-purge-daily` | `0 4 * * *` Asia/Seoul, 서비스 계정 `purge-scheduler`(작업 실행 권한만) |
@@ -84,7 +84,7 @@ gcloud run jobs execute bookok-api-migrate --region asia-northeast3 --wait
 1. **Neon 스키마 생성**: `WEB_DATABASE_URL`을 대상으로 `uv run alembic -n alembic_web upgrade head`를 실행해 `recommendation_request`·`recommendation_item`·`recommendation_feedback`·`recommendation_click` 4개 테이블을 만든다.
 2. **기존 웹 데이터 이관**: Cloud SQL에 있던 최근 90일(또는 전체) `recommendation_*` 4개 테이블 행과 `recommendation_click_click_id_seq` 시퀀스를 Neon으로 복사한다. 이관하지 않고 바로 전환하면 전환 직전 추천 결과(`request_id`)로 들어오는 피드백·클릭이 Neon에서 404가 된다.
 3. **환경변수 적용 및 배포**: `bookok-api` 서비스와 `bookok-api-purge` 작업에 `WEB_DATABASE_URL` 시크릿을 연결해 배포한다.
-4. **잔여 테이블 정리**: 이관 완료 후에도 Cloud SQL에 `recommendation_*` 테이블이 남아 있는 동안에는 `jobs/purge.py`가 Neon과 Cloud SQL 두 DB의 90일 경과 `concern`·`reason`을 함께 지운다. 이관 검증과 안정화가 끝나면 Cloud SQL에서 웹 4개 테이블을 비우거나 제거한다(제거 후에는 `jobs/purge.py`가 코어 DB를 자동으로 건너뛴다).
+4. **잔여 테이블 정리**: 이관 완료 후에도 Cloud SQL에 `recommendation_*` 테이블이 남아 있는 동안에는 `jobs/purge.py`가 Neon과 Cloud SQL 두 DB의 90일 경과 `concern`·`reason`을 함께 지운다. 이관 검증과 안정화가 끝나면 Cloud SQL에서 웹 4개 테이블을 비우거나 제거한다. **2026-12-21 완료**: 웹 DB는 서버를 나누지 않고 따로 관리하기로 해 마이그레이션 `0012`로 지웠다. 전환 전 기록(12-08~15, 추천 5건)은 확인용이라 옮기지 않았다(제거 후에는 `jobs/purge.py`가 코어 DB를 자동으로 건너뛴다).
 
 `bookize/bookok`의 `Deploy API` 워크플로는 같은 서비스 이름으로 배포해 이 서비스를 덮어쓰므로 꺼 두었다(#55). 다시 켜지 않는다.
 

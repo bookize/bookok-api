@@ -69,7 +69,8 @@ WEB_ONLY_TABLES = {"recommendation_profile"}
 def test_unified_migration_constraint_names_match_models(monkeypatch):
     assert models.RecommendationItem
     assert engagement_models.RecommendationFeedback
-    migrated = set(CONSTRAINT_NAME.findall(_migration_sql(monkeypatch, "migrations")))
+    # 0012가 코어 DB의 웹 테이블을 지우기 전(0011)까지 코어 마이그레이션이 모델과 같았는지 본다
+    migrated = set(CONSTRAINT_NAME.findall(_migration_sql(monkeypatch, "migrations", "0011")))
     migrated.discard("alembic_version_pkc")
     # 웹 DB를 Neon으로 나눈 뒤 생긴 웹 전용 테이블은 코어 Cloud SQL 마이그레이션에 넣지 않는다.
     expected = _model_constraint_names(
@@ -78,6 +79,32 @@ def test_unified_migration_constraint_names_match_models(monkeypatch):
     )
     assert migrated == expected
     assert "uq_recommendation_item_request_id_isbn" in migrated
+
+
+WEB_TABLES = (
+    "recommendation_click",
+    "recommendation_feedback",
+    "recommendation_item",
+    "recommendation_request",
+)
+
+
+def test_migration_0012_drops_web_tables_from_core_db(monkeypatch):
+    """웹 테이블은 웹 DB(Neon)에만 있다. 코어 DB에서는 0012가 4개를 자식부터 지운다."""
+    sql = _migration_sql(monkeypatch, "migrations", "0011:0012")
+    dropped = re.findall(r"DROP TABLE (\w+);", sql)
+    assert dropped == list(WEB_TABLES), sql
+
+
+def test_migration_0012_downgrade_restores_tables_and_core_grants(monkeypatch):
+    sql = _migration_sql(monkeypatch, "migrations", "0012:0011", downgrade=True)
+    created = re.findall(r"CREATE TABLE (\w+)", sql)
+    assert sorted(created) == sorted(WEB_TABLES), sql
+    # 0003 뒤의 selection 제약과 0005의 api_core 권한·시퀀스 권한으로 되돌린다
+    assert "selection in ('embedding', 'llm_rerank', 'loan_order')" in sql
+    for table in WEB_TABLES:
+        assert re.search(rf"GRANT [A-Z, ]+ ON public\.{table} TO api_core", sql), table
+    assert "GRANT USAGE ON SEQUENCE public.recommendation_click_click_id_seq TO api_core" in sql
 
 
 def test_migration_0003_downgrade_clears_llm_rerank_and_restores_valid_check(monkeypatch):
