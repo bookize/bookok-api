@@ -85,7 +85,13 @@ async def search_books(
 async def book_rankings(
     user: CurrentUser,
     kind: Annotated[ListKind, Query(description="목록 종류")] = "bestseller",
-    age: Annotated[AgeGroup, Query(description="`child` 어린이, `toddler` 유아")] = "child",
+    age: Annotated[
+        AgeGroup,
+        Query(
+            description="`child` 어린이, `toddler` 유아, `age_0_3` 0~3세, `age_4_6` 4~6세,"
+            " `grade_1_2` 초등 1~2학년, `grade_5_6` 초등 5~6학년"
+        ),
+    ] = "child",
 ) -> KidsBookListResponse:
     """예스24 어린이·유아 카테고리의 베스트셀러 또는 신간 최대 20권. 1시간 캐시."""
     return await service.get_rankings(kind, age)

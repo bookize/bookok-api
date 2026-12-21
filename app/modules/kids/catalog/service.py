@@ -11,21 +11,15 @@
 from app.core.cache import TTLCache
 from app.integrations.yes24 import catalog
 from app.integrations.yes24.catalog import Yes24Book
-from app.integrations.yes24.categories import is_kids_category, map_category
-from app.integrations.yes24.display import (
-    clean_author,
-    display_title,
-    isbn10_to_13,
-    pub_date,
-    to_rating,
-)
+from app.integrations.yes24.categories import is_kids_category
+from app.integrations.yes24.display import isbn10_to_13
+from app.modules.kids.book_summary import KidsBookSummary, to_summary
 
 from .schemas import (
     AgeGroup,
     KidsBookDetail,
     KidsBookListResponse,
     KidsBookSearchResponse,
-    KidsBookSummary,
     ListKind,
 )
 
@@ -36,35 +30,27 @@ SEARCH_TTL_SECONDS = 10 * 60
 RANKING_TTL_SECONDS = 60 * 60
 
 # 예스24 카테고리 id(키즈 앱 Edge `recommendations`와 같다)
-RANKING_CATEGORIES: dict[AgeGroup, str] = {"child": "001001016", "toddler": "001001027"}
+# 세부 연령은 Edge의 홈 연령별 탭(0~3세, 4~6세, 초등 1~2학년, 초등 5~6학년)과 같다
+RANKING_CATEGORIES: dict[AgeGroup, str] = {
+    "child": "001001016",
+    "toddler": "001001027",
+    "age_0_3": "001001027005",
+    "age_4_6": "001001027006",
+    "grade_1_2": "001001016015",
+    "grade_5_6": "001001016017",
+}
 
 _search_cache: TTLCache[tuple[str, int], KidsBookSearchResponse] = TTLCache(
     SEARCH_TTL_SECONDS, 1000
 )
 _ranking_cache: TTLCache[tuple[ListKind, AgeGroup], KidsBookListResponse] = TTLCache(
-    RANKING_TTL_SECONDS, 8
+    RANKING_TTL_SECONDS, 12
 )
 
 
 def clear_caches() -> None:
     _search_cache.clear()
     _ranking_cache.clear()
-
-
-def to_summary(book: Yes24Book) -> KidsBookSummary:
-    return KidsBookSummary(
-        isbn13=book.isbn13,
-        title=display_title(book.title),
-        author=clean_author(book.author),
-        publisher=book.publisher,
-        cover_url=book.cover,
-        pub_date=pub_date(book.publish_date),
-        category_code=map_category(book.source_category),
-        source_category=book.source_category,
-        rating=to_rating(book.star_score),
-        page_count=book.pages,
-        buy_url=book.link,  # 애드온(제휴) 링크는 쓰지 않는다(성인 도서 API와 같다)
-    )
 
 
 def _kids_only(books: list[Yes24Book]) -> list[KidsBookSummary]:

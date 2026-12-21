@@ -159,6 +159,10 @@ def test_detail_upstream_down_is_503(client, parent, yes24):
     [
         ({}, ("bestseller", "001001016", 20)),
         ({"kind": "new", "age": "toddler"}, ("new", "001001027", 20)),
+        ({"age": "age_0_3"}, ("bestseller", "001001027005", 20)),
+        ({"age": "age_4_6"}, ("bestseller", "001001027006", 20)),
+        ({"age": "grade_1_2"}, ("bestseller", "001001016015", 20)),
+        ({"age": "grade_5_6"}, ("bestseller", "001001016017", 20)),
     ],
 )
 def test_rankings(client, parent, upstream, params, expected):
