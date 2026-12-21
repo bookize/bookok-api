@@ -31,7 +31,7 @@ _COMMON: dict[int | str, dict[str, Any]] = {
     403: {"model": ErrorResponse, "description": "탈퇴 유예 중이거나 허용되지 않은 앱"},
     404: {"model": ErrorResponse, "description": "자녀가 없거나 내 자녀가 아님(not_found)"},
     429: {"model": RateLimitedError, "description": "요청 제한(회원당 10분 20회)"},
-    503: {"model": ErrorResponse, "description": "키즈 데이터 저장소나 AI를 쓸 수 없음"},
+    503: {"model": ErrorResponse, "description": "키즈 데이터 저장소, 예스24나 AI를 쓸 수 없음"},
 }
 
 

@@ -238,6 +238,18 @@ def test_llm_down_is_503(client, parent, upstream, memory_db):
         assert (resp.status_code, resp.json()) == (503, {"error": "upstream_unavailable"})
 
 
+def test_yes24_down_is_503_not_409(client, parent, upstream, memory_db, yes24):
+    child_id = add_child(client, parent)
+    seed(memory_db, parent, child_id)
+    yes24.down = True
+    for resp in (
+        client.post(analysis_url(child_id), headers=auth(parent)),
+        client.post(plan_url(child_id), json={}, headers=auth(parent)),
+    ):
+        assert (resp.status_code, resp.json()) == (503, {"error": "upstream_unavailable"})
+    assert upstream.calls == []
+
+
 def test_other_parent_is_404(client, parent, upstream):
     child_id = add_child(client, parent)
     other = auth(uuid4())

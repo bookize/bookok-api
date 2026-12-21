@@ -59,7 +59,8 @@ def _category(book: Yes24Book | None) -> str:
 
 
 async def _book_lines(records: list[repository.Record]) -> list[prompt.BookLine]:
-    found = await books.lookup_books([r.isbn13 for r in records if r.isbn13])
+    # 예스24 장애를 '책 없음'으로 읽으면 409나 모순된 프롬프트가 되니 503으로 올린다
+    found = await books.lookup_books([r.isbn13 for r in records if r.isbn13], strict=True)
     lines = []
     for r in records:
         yes24 = found.get(r.isbn13) if r.isbn13 else None

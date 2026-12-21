@@ -4242,7 +4242,7 @@
             }
           },
           "503": {
-            "description": "키즈 데이터 저장소나 AI를 쓸 수 없음",
+            "description": "키즈 데이터 저장소, 예스24나 AI를 쓸 수 없음",
             "content": {
               "application/json": {
                 "schema": {
@@ -4378,7 +4378,7 @@
             }
           },
           "503": {
-            "description": "키즈 데이터 저장소나 AI를 쓸 수 없음",
+            "description": "키즈 데이터 저장소, 예스24나 AI를 쓸 수 없음",
             "content": {
               "application/json": {
                 "schema": {
