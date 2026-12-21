@@ -3,8 +3,8 @@
 `client.get_item`은 추천 파이프라인용이라 오류를 '그 책 건너뜀(None)'으로 삼킨다. 여기서는
 사용자가 직접 부르는 화면이 쓰므로 '없음'과 '장애'를 구분한다.
 - 없는 책·결과 없음(404·400): 빈 결과(None, 빈 목록)
-- 그 밖의 실패(재시도 후에도 5xx·타임아웃·429, 인증·일 한도 오류, 키 미설정):
-  UpstreamUnavailable("yes24")
+- 그 밖의 실패(재시도 후에도 5xx·타임아웃·429, 검색 서버 장애 SEARCH_002,
+  인증·일 한도 오류, 키 미설정): UpstreamUnavailable("yes24")
 
 호출은 client의 초당 10회 제한기와 클라이언트 설정을 그대로 쓴다. 결과는 DB에 저장하지 않는다.
 """
@@ -122,6 +122,8 @@ async def _get_body(path: str, params: Mapping[str, str | int]) -> dict:
                 code = code if isinstance(code, str) else ""
                 if res.status_code == 200 and body and body.get("success") is True:
                     return body
+                if code == "SEARCH_002":
+                    _fail(code)
                 if res.status_code in (400, 404) and not code.startswith(("AUTH_", "RATE_")):
                     return {}
                 if code == "RATE_002" or code.startswith("AUTH_") or res.status_code in (401, 403):

@@ -177,7 +177,7 @@ def test_timeout_is_upstream_unavailable(transport):
 
 @pytest.mark.parametrize(
     ("status", "code"),
-    [(401, "AUTH_001"), (403, ""), (429, "RATE_002")],
+    [(401, "AUTH_001"), (403, ""), (429, "RATE_002"), (400, "SEARCH_002"), (404, "SEARCH_002")],
 )
 def test_auth_and_daily_limit_stop_without_retry(transport, status, code):
     calls = transport(lambda req, n: err(status, code))

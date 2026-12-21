@@ -124,6 +124,7 @@ def test_create_by_isbn_returns_item_with_book_info(memory_db, yes24) -> None:
         "pageCount": 320,
         "buyUrl": "https://www.yes24.com/goods/1",
     }
+    assert yes24.calls == [ISBN]  # 카테고리 확인과 응답 조립이 캐시를 공유해 1회만 호출한다
 
 
 def test_same_book_same_day_is_409_but_another_day_is_allowed(memory_db, yes24) -> None:

@@ -83,7 +83,7 @@ async def delete_manual_book(user_id: UUID, book_id: UUID) -> None:
 
 async def _category_for_new_isbn(isbn13: str) -> str:
     """예스24에서 그 ISBN을 확인하고 표준 카테고리로 바꾼다. 없으면 BookNotFound."""
-    book = await catalog.lookup(isbn13)
+    book = await catalog.lookup_cached(isbn13)
     if book is None or book.isbn13 != isbn13:
         raise BookNotFound
     return map_category(book.source_category)

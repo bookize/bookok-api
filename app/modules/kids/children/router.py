@@ -1,8 +1,8 @@
 """키즈 자녀 API(/api/v1/kids/children, 구버전 /api/kids/children은 조회·수정만)."""
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Path, Response
 from fastapi.responses import JSONResponse
 
 from app.core.auth import CurrentUser
@@ -28,6 +28,8 @@ _NOT_FOUND: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorResponse, "description": "자녀가 없거나 내 자녀가 아님(not_found)"},
 }
 _CLOUDSQL = [Depends(store.require_cloudsql)]
+_MAX_INT8 = 2**63 - 1
+ChildId = Annotated[int, Path(ge=1, le=_MAX_INT8, description="자녀 ID (양의 64비트 정수)")]
 
 
 def _not_found() -> JSONResponse:
@@ -82,7 +84,7 @@ async def create_child(req: CreateChildRequest, user: CurrentUser) -> ChildRespo
     responses={**_RESPONSES, **_INPUT, **_NOT_FOUND},
 )
 async def update_child(
-    child_id: int, req: UpdateChildRequest, user: CurrentUser
+    child_id: ChildId, req: UpdateChildRequest, user: CurrentUser
 ) -> ChildResponse | JSONResponse:
     """보낸 필드만 고친다. Cloud SQL 전환 전에는 이름·별명만 고칠 수 있다(그 밖은 503)."""
     try:
@@ -96,10 +98,10 @@ async def update_child(
     status_code=204,
     response_class=Response,
     dependencies=_CLOUDSQL,
-    responses={**_RESPONSES, **_NOT_FOUND},
+    responses={**_RESPONSES, **_INPUT, **_NOT_FOUND},
     summary="자녀 삭제",
 )
-async def delete_child(child_id: int, user: CurrentUser) -> Response:
+async def delete_child(child_id: ChildId, user: CurrentUser) -> Response:
     """자녀의 독서 기록·목표·문해력 진단·동의 기록도 함께 지워진다. 되돌릴 수 없다."""
     try:
         await service.delete_child(user.id, child_id)

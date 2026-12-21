@@ -100,6 +100,23 @@ def test_search_is_cached(monkeypatch) -> None:
     assert calls == [("소설", 1), ("소설", 2)]
 
 
+def test_search_failure_is_not_cached(monkeypatch) -> None:
+    attempts = []
+
+    async def flaky_search(q, page):
+        attempts.append((q, page))
+        if len(attempts) == 1:
+            raise UpstreamUnavailable("yes24", "SEARCH_002")
+        return SearchPage(total_count=1, page=page, page_size=10, items=[book()])
+
+    monkeypatch.setattr(catalog, "search", flaky_search)
+    with pytest.raises(UpstreamUnavailable):
+        asyncio.run(service.search("소설", 1))
+    result = asyncio.run(service.search("소설", 1))
+    assert len(result.items) == 1
+    assert attempts == [("소설", 1), ("소설", 1)]
+
+
 def test_failure_is_not_cached(monkeypatch) -> None:
     attempts = []
 

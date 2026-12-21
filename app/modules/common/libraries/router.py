@@ -1,17 +1,34 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import AfterValidator
 
+from app.core.client_ip import client_ip, ip_bucket
 from app.core.deprecation import DeprecatedRoute
-from app.core.errors import InvalidInputError
+from app.core.errors import ErrorResponse, InvalidInputError, RateLimited
+from app.core.ratelimit import RateLimiter
 from app.integrations.data4library.regions import DTL_REGIONS
 
 from . import service
 from .schemas import LibrariesResponse
 
-v1_router = APIRouter(prefix="/api/v1")
-legacy_router = APIRouter(prefix="/api", route_class=DeprecatedRoute, include_in_schema=False)
+# IP 하나가 1분에 부를 수 있는 소장 조회 합계. 캐시 미스당 정보나루를 최대 6회 호출한다.
+RATE_LIMIT_PER_MINUTE = 30
+_limiter = RateLimiter(RATE_LIMIT_PER_MINUTE, 60.0)
+
+
+async def rate_limit(request: Request) -> None:
+    if not _limiter.allow(ip_bucket(client_ip(request))):
+        raise RateLimited
+
+
+v1_router = APIRouter(prefix="/api/v1", dependencies=[Depends(rate_limit)])
+legacy_router = APIRouter(
+    prefix="/api",
+    dependencies=[Depends(rate_limit)],
+    route_class=DeprecatedRoute,
+    include_in_schema=False,
+)
 
 
 def _check_isbn13(isbn: str) -> str:
@@ -141,6 +158,7 @@ _DESCRIPTION = """\
             "description": "입력 검증 실패(`field`: `isbn` 또는 `region`)",
             "content": {"application/json": {"examples": _BAD_EXAMPLES}},
         },
+        429: {"model": ErrorResponse, "description": "요청 제한 초과"},
     },
 )
 @legacy_router.get("/books/{isbn}/libraries", response_model=LibrariesResponse)
