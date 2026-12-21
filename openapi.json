@@ -3905,6 +3905,239 @@
         }
       }
     },
+    "/api/v1/kids/librarian/messages": {
+      "post": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "키즈 AI 사서에게 말 걸기",
+        "description": "질문으로 예스24 키즈 분류 도서를 찾아 그 안에서 추천한다(최대 3권, 지어낸 책 없음).\n\n대화는 저장하지 않으니 앱이 최근 대화를 `history`로 보낸다. 자녀 정보는 쓰지 않는다.",
+        "operationId": "send_message_api_v1_kids_librarian_messages_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KidsLibrarianRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KidsLibrarianReply"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한(두 경로 합쳐 회원당 10분 30회)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 AI를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/children/{child_id}/consult": {
+      "post": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "자녀 독서 고민 상담",
+        "description": "자녀의 나이·기록 수·최근 읽은 책(최대 5권)을 맥락으로 고민에 답한다.\n\n아이 이름은 AI에 보내지 않고 답에서만 채운다. 책 추천은 예스24 키즈 분류 도서 중에서만이다.",
+        "operationId": "consult_api_v1_kids_children__child_id__consult_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KidsConsultRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KidsLibrarianReply"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한(두 경로 합쳐 회원당 10분 30회)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 AI를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "자녀가 없거나 내 자녀가 아님(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/reading-records/stats": {
       "get": {
         "tags": [
@@ -6957,6 +7190,177 @@
           "buyUrl"
         ],
         "title": "KidsBookSummary"
+      },
+      "KidsChatMessage": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "KidsChatMessage",
+        "description": "이전 대화 한 줄. `user`는 회원이 보낸 말, `assistant`는 AI 사서의 이전 답이다."
+      },
+      "KidsConsultRequest": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Question",
+            "description": "부모님의 독서 고민(앞뒤 공백 제거 후 1~1000자)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "KidsConsultRequest"
+      },
+      "KidsLibrarianReply": {
+        "properties": {
+          "reply": {
+            "type": "string",
+            "title": "Reply",
+            "description": "AI의 답(마크다운). 추천 도서 태그는 지운다"
+          },
+          "books": {
+            "items": {
+              "$ref": "#/components/schemas/KidsRecommendedBook"
+            },
+            "type": "array",
+            "title": "Books",
+            "description": "답에서 추천한 책, 최대 3권"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reply",
+          "books"
+        ],
+        "title": "KidsLibrarianReply"
+      },
+      "KidsLibrarianRequest": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Message",
+            "description": "이번에 보내는 말(앞뒤 공백 제거 후 1~1000자)"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/KidsChatMessage"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "History",
+            "description": "이전 대화(오래된 것부터, 이번 `message` 제외, 최대 10개)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "KidsLibrarianRequest"
+      },
+      "KidsRecommendedBook": {
+        "properties": {
+          "isbn13": {
+            "type": "string",
+            "title": "Isbn13"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author",
+            "description": "첫 저자. 모르면 null"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher"
+          },
+          "coverUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverurl"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating",
+            "description": "5점 만점 0.5 단위. 없으면 null"
+          },
+          "buyUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyurl",
+            "description": "예스24 상품 링크. 앱은 보호자 확인 뒤 연다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "isbn13",
+          "title",
+          "author",
+          "publisher",
+          "coverUrl",
+          "rating",
+          "buyUrl"
+        ],
+        "title": "KidsRecommendedBook",
+        "description": "추천 도서. 예스24에서 찾은 키즈 분류 도서 중 AI가 고른 책만 내린다(지어낸 책 없음)."
       },
       "LibrarianReply": {
         "properties": {

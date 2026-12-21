@@ -40,6 +40,8 @@ CANONICAL_V1_PATHS = frozenset(
         "/api/v1/kids/children/{child_id}/literacy/sessions",
         "/api/v1/kids/children/{child_id}/literacy/word-answers",
         "/api/v1/kids/children/{child_id}/literacy/assessments",
+        "/api/v1/kids/librarian/messages",
+        "/api/v1/kids/children/{child_id}/consult",
     }
 )
 
@@ -51,9 +53,9 @@ def test_openapi_json_is_up_to_date():
 
     paths = committed["paths"]
     assert all(p.startswith("/api/v1/") for p in paths)
-    assert len(paths) == len(CANONICAL_V1_PATHS) == 35
+    assert len(paths) == len(CANONICAL_V1_PATHS) == 37
     assert set(paths) == CANONICAL_V1_PATHS
-    assert sum(len(ops) for ops in paths.values()) == 52
+    assert sum(len(ops) for ops in paths.values()) == 54
 
     responses = paths["/api/v1/recommendations"]["post"]["responses"]
     assert "400" in responses
@@ -72,3 +74,18 @@ def test_health_is_up_and_not_in_the_api_schema():
 
     assert TestClient(app).get("/health").json() == {"status": "ok"}
     assert "/health" not in app.openapi()["paths"]
+
+
+# 이미 있는 충돌(#99의 독서 목표). 새 스키마는 다른 모듈과 클래스 이름이 겹치지 않게 짓는다
+_KNOWN_NAME_COLLISIONS = {
+    "app__modules__bookok__goals__schemas__GoalItem",
+    "app__modules__bookok__goals__schemas__GoalListResponse",
+    "app__modules__kids__reading_goals__schemas__GoalItem",
+    "app__modules__kids__reading_goals__schemas__GoalListResponse",
+}
+
+
+def test_schema_names_do_not_collide() -> None:
+    """클래스 이름이 겹치면 FastAPI가 양쪽 이름을 모듈 경로로 바꿔 기존 계약이 깨진다."""
+    schemas = app.openapi()["components"]["schemas"]
+    assert {name for name in schemas if "__" in name} <= _KNOWN_NAME_COLLISIONS
