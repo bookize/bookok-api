@@ -5,14 +5,13 @@
 - 아이 이름은 LLM에 보내지 않는다. 질문·대화·답·이름·회원 id는 로그에 남기지 않는다
 """
 
-import re
-from datetime import date
 from uuid import UUID
 
 from app.core.dates import today_kst
 from app.integrations.llm import client as llm
 from app.integrations.yes24.display import display_title
 from app.modules.kids import books, store
+from app.modules.kids.profile import child_age, display_name
 
 from . import grounding, prompt, repository
 from .schemas import KidsConsultRequest, KidsLibrarianReply, KidsLibrarianRequest
@@ -20,11 +19,6 @@ from .schemas import KidsConsultRequest, KidsLibrarianReply, KidsLibrarianReques
 REPLY_TEMPERATURE = 0.7
 REPLY_MAX_TOKENS = 1000
 REPLY_TIMEOUT_SECONDS = 20.0
-DEFAULT_CHILD_NAME = "우리 아이"
-
-# 생년월일이 없을 때 연령 구분으로 정하는 나이(구간의 가운데쯤)
-_AGE_BY_GROUP = {"영아": 3, "유아": 6, "초등저학년": 8, "초등고학년": 11}
-_NAME_STRIP = re.compile(r"[\x00-\x1f\x7f<>&\"'`\[\]()*_#|\\]")
 
 
 class ChildNotFound(Exception):
@@ -49,13 +43,6 @@ async def reply(req: KidsLibrarianRequest) -> KidsLibrarianReply:
     return KidsLibrarianReply(reply=text, books=picked)
 
 
-def child_age(birthdate: date | None, age_group: str | None, today: date) -> int | None:
-    if birthdate is not None:
-        before_birthday = (today.month, today.day) < (birthdate.month, birthdate.day)
-        return max(0, today.year - birthdate.year - before_birthday)
-    return _AGE_BY_GROUP.get(age_group or "")
-
-
 def age_query(age: int | None) -> str:
     """나이에 맞는 기본 검색어. 고민 글만으로는 책이 잘 나오지 않아 함께 찾는다."""
     if age is not None and age <= 6:
@@ -63,11 +50,6 @@ def age_query(age: int | None) -> str:
     if age is None or age <= 9:
         return "초등 저학년 추천 동화"
     return "초등 고학년 추천 도서"
-
-
-def _child_name(profile: repository.ChildProfile) -> str:
-    raw = profile.nickname or profile.name or ""
-    return _NAME_STRIP.sub("", raw).strip()[:20] or DEFAULT_CHILD_NAME
 
 
 async def consult(user_id: UUID, child_id: int, req: KidsConsultRequest) -> KidsLibrarianReply:
@@ -91,5 +73,6 @@ async def consult(user_id: UUID, child_id: int, req: KidsConsultRequest) -> Kids
     )
     text, picked = grounding.split_reply(await _ask(turns), candidates)
     return KidsLibrarianReply(
-        reply=text.replace(prompt.PLACEHOLDER, _child_name(profile)), books=picked
+        reply=text.replace(prompt.PLACEHOLDER, display_name(profile.name, profile.nickname)),
+        books=picked,
     )
