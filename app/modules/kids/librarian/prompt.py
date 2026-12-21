@@ -9,7 +9,7 @@ from collections.abc import Sequence
 
 from app.integrations.llm.client import ChatTurn
 
-from .schemas import ChatMessage
+from .schemas import KidsChatMessage
 
 PLACEHOLDER = "{아이}"
 HISTORY_CHAR_BUDGET = 4000
@@ -49,9 +49,9 @@ CONSULT_SYSTEM = (
 )
 
 
-def trim_history(history: Sequence[ChatMessage]) -> list[ChatMessage]:
+def trim_history(history: Sequence[KidsChatMessage]) -> list[KidsChatMessage]:
     """최근 대화부터 글자 수 한도 안에서 고른다. 순서는 그대로다."""
-    kept: list[ChatMessage] = []
+    kept: list[KidsChatMessage] = []
     used = 0
     for message in reversed(history):
         used += len(message.content)
@@ -63,7 +63,7 @@ def trim_history(history: Sequence[ChatMessage]) -> list[ChatMessage]:
 
 
 def librarian_messages(
-    candidates: str, history: Sequence[ChatMessage], message: str
+    candidates: str, history: Sequence[KidsChatMessage], message: str
 ) -> list[ChatTurn]:
     turns: list[ChatTurn] = [{"role": "system", "content": f"{LIBRARIAN_SYSTEM}\n\n{candidates}"}]
     turns.extend({"role": m.role, "content": m.content} for m in trim_history(history))

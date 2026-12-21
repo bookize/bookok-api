@@ -18,7 +18,7 @@ from app.integrations.yes24.catalog import Yes24Book
 from app.integrations.yes24.categories import is_kids_category
 from app.integrations.yes24.display import UNKNOWN_AUTHOR, clean_author, display_title, to_rating
 
-from .schemas import RecommendedBook
+from .schemas import KidsRecommendedBook
 
 SEARCH_PAGE_SIZE = 20
 MAX_CANDIDATES = 10
@@ -70,9 +70,9 @@ def render_candidates(candidates: Sequence[Yes24Book]) -> str:
     return "[후보 도서 목록]\n" + "\n".join(lines)
 
 
-def to_book(book: Yes24Book) -> RecommendedBook:
+def to_book(book: Yes24Book) -> KidsRecommendedBook:
     author = clean_author(book.author)
-    return RecommendedBook(
+    return KidsRecommendedBook(
         isbn13=book.isbn13,
         title=display_title(book.title),
         author=None if author == UNKNOWN_AUTHOR else author,
@@ -83,10 +83,12 @@ def to_book(book: Yes24Book) -> RecommendedBook:
     )
 
 
-def split_reply(content: str, candidates: Sequence[Yes24Book]) -> tuple[str, list[RecommendedBook]]:
+def split_reply(
+    content: str, candidates: Sequence[Yes24Book]
+) -> tuple[str, list[KidsRecommendedBook]]:
     """(태그를 지운 답, 태그에서 고른 후보 책 최대 3권)."""
     by_isbn = {b.isbn13: b for b in candidates}
-    books: list[RecommendedBook] = []
+    books: list[KidsRecommendedBook] = []
     for match in _TAG.finditer(content):
         for isbn in _ISBN.findall(match.group(1)):
             if isbn in by_isbn and all(b.isbn13 != isbn for b in books) and len(books) < MAX_BOOKS:

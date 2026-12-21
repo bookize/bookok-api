@@ -21,27 +21,27 @@ def _strip(value: Any) -> Any:
 Text = Annotated[str, BeforeValidator(_strip), Field(min_length=1, max_length=MESSAGE_MAX_LENGTH)]
 
 
-class ChatMessage(CamelModel):
+class KidsChatMessage(CamelModel):
     """이전 대화 한 줄. `user`는 회원이 보낸 말, `assistant`는 AI 사서의 이전 답이다."""
 
     role: Literal["user", "assistant"]
     content: Text
 
 
-class LibrarianRequest(CamelModel):
+class KidsLibrarianRequest(CamelModel):
     message: Text = Field(description="이번에 보내는 말(앞뒤 공백 제거 후 1~1000자)")
-    history: list[ChatMessage] = Field(
+    history: list[KidsChatMessage] = Field(
         default_factory=list,
         max_length=HISTORY_MAX_COUNT,
         description="이전 대화(오래된 것부터, 이번 `message` 제외, 최대 10개)",
     )
 
 
-class ConsultRequest(CamelModel):
+class KidsConsultRequest(CamelModel):
     question: Text = Field(description="부모님의 독서 고민(앞뒤 공백 제거 후 1~1000자)")
 
 
-class RecommendedBook(CamelModel):
+class KidsRecommendedBook(CamelModel):
     """추천 도서. 예스24에서 찾은 키즈 분류 도서 중 AI가 고른 책만 내린다(지어낸 책 없음)."""
 
     isbn13: str
@@ -53,6 +53,6 @@ class RecommendedBook(CamelModel):
     buy_url: str | None = Field(description="예스24 상품 링크. 앱은 보호자 확인 뒤 연다")
 
 
-class LibrarianReply(CamelModel):
+class KidsLibrarianReply(CamelModel):
     reply: str = Field(description="AI의 답(마크다운). 추천 도서 태그는 지운다")
-    books: list[RecommendedBook] = Field(description="답에서 추천한 책, 최대 3권")
+    books: list[KidsRecommendedBook] = Field(description="답에서 추천한 책, 최대 3권")

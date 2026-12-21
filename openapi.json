@@ -3943,7 +3943,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LibrarianRequest"
+                "$ref": "#/components/schemas/KidsLibrarianRequest"
               }
             }
           }
@@ -3954,7 +3954,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__modules__kids__librarian__schemas__LibrarianReply"
+                  "$ref": "#/components/schemas/KidsLibrarianReply"
                 }
               }
             }
@@ -4059,7 +4059,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ConsultRequest"
+                "$ref": "#/components/schemas/KidsConsultRequest"
               }
             }
           }
@@ -4070,7 +4070,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__modules__kids__librarian__schemas__LibrarianReply"
+                  "$ref": "#/components/schemas/KidsLibrarianReply"
                 }
               }
             }
@@ -5334,7 +5334,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__modules__bookok__librarian__schemas__LibrarianReply"
+                  "$ref": "#/components/schemas/LibrarianReply"
                 }
               }
             }
@@ -6027,6 +6027,31 @@
         ],
         "title": "Challenge"
       },
+      "ChatMessage": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "ChatMessage",
+        "description": "이전 대화 한 줄. `user`는 회원이 보낸 말, `assistant`는 AI 사서의 이전 답이다."
+      },
       "CheckWordRequest": {
         "properties": {
           "sessionToken": {
@@ -6278,22 +6303,6 @@
           "withdrawnAt"
         ],
         "title": "ConsentResponse"
-      },
-      "ConsultRequest": {
-        "properties": {
-          "question": {
-            "type": "string",
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Question",
-            "description": "부모님의 독서 고민(앞뒤 공백 제거 후 1~1000자)"
-          }
-        },
-        "type": "object",
-        "required": [
-          "question"
-        ],
-        "title": "ConsultRequest"
       },
       "CreateChildRequest": {
         "properties": {
@@ -7182,7 +7191,71 @@
         ],
         "title": "KidsBookSummary"
       },
-      "LibrarianRequest": {
+      "KidsChatMessage": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "KidsChatMessage",
+        "description": "이전 대화 한 줄. `user`는 회원이 보낸 말, `assistant`는 AI 사서의 이전 답이다."
+      },
+      "KidsConsultRequest": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Question",
+            "description": "부모님의 독서 고민(앞뒤 공백 제거 후 1~1000자)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "KidsConsultRequest"
+      },
+      "KidsLibrarianReply": {
+        "properties": {
+          "reply": {
+            "type": "string",
+            "title": "Reply",
+            "description": "AI의 답(마크다운). 추천 도서 태그는 지운다"
+          },
+          "books": {
+            "items": {
+              "$ref": "#/components/schemas/KidsRecommendedBook"
+            },
+            "type": "array",
+            "title": "Books",
+            "description": "답에서 추천한 책, 최대 3권"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reply",
+          "books"
+        ],
+        "title": "KidsLibrarianReply"
+      },
+      "KidsLibrarianRequest": {
         "properties": {
           "message": {
             "type": "string",
@@ -7193,7 +7266,7 @@
           },
           "history": {
             "items": {
-              "$ref": "#/components/schemas/app__modules__kids__librarian__schemas__ChatMessage"
+              "$ref": "#/components/schemas/KidsChatMessage"
             },
             "type": "array",
             "maxItems": 10,
@@ -7205,7 +7278,103 @@
         "required": [
           "message"
         ],
-        "title": "LibrarianRequest"
+        "title": "KidsLibrarianRequest"
+      },
+      "KidsRecommendedBook": {
+        "properties": {
+          "isbn13": {
+            "type": "string",
+            "title": "Isbn13"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author",
+            "description": "첫 저자. 모르면 null"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher"
+          },
+          "coverUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverurl"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating",
+            "description": "5점 만점 0.5 단위. 없으면 null"
+          },
+          "buyUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyurl",
+            "description": "예스24 상품 링크. 앱은 보호자 확인 뒤 연다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "isbn13",
+          "title",
+          "author",
+          "publisher",
+          "coverUrl",
+          "rating",
+          "buyUrl"
+        ],
+        "title": "KidsRecommendedBook",
+        "description": "추천 도서. 예스24에서 찾은 키즈 분류 도서 중 AI가 고른 책만 내린다(지어낸 책 없음)."
+      },
+      "LibrarianReply": {
+        "properties": {
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "description": "AI 사서의 답(공백 포함 대략 400자 이내)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "title": "LibrarianReply"
       },
       "LibrariesResponse": {
         "properties": {
@@ -8117,88 +8286,6 @@
         ],
         "title": "RecommendationProfileBody"
       },
-      "RecommendedBook": {
-        "properties": {
-          "isbn13": {
-            "type": "string",
-            "title": "Isbn13"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "author": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Author",
-            "description": "첫 저자. 모르면 null"
-          },
-          "publisher": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Publisher"
-          },
-          "coverUrl": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Coverurl"
-          },
-          "rating": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rating",
-            "description": "5점 만점 0.5 단위. 없으면 null"
-          },
-          "buyUrl": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Buyurl",
-            "description": "예스24 상품 링크. 앱은 보호자 확인 뒤 연다"
-          }
-        },
-        "type": "object",
-        "required": [
-          "isbn13",
-          "title",
-          "author",
-          "publisher",
-          "coverUrl",
-          "rating",
-          "buyUrl"
-        ],
-        "title": "RecommendedBook",
-        "description": "추천 도서. 예스24에서 찾은 키즈 분류 도서 중 AI가 고른 책만 내린다(지어낸 책 없음)."
-      },
       "RecordBook": {
         "properties": {
           "id": {
@@ -8612,7 +8699,7 @@
           },
           "history": {
             "items": {
-              "$ref": "#/components/schemas/app__modules__bookok__librarian__schemas__ChatMessage"
+              "$ref": "#/components/schemas/ChatMessage"
             },
             "type": "array",
             "maxItems": 20,
@@ -9281,93 +9368,6 @@
           "items"
         ],
         "title": "GoalListResponse"
-      },
-      "app__modules__bookok__librarian__schemas__ChatMessage": {
-        "properties": {
-          "role": {
-            "type": "string",
-            "enum": [
-              "user",
-              "assistant"
-            ],
-            "title": "Role"
-          },
-          "content": {
-            "type": "string",
-            "maxLength": 2000,
-            "minLength": 1,
-            "title": "Content"
-          }
-        },
-        "type": "object",
-        "required": [
-          "role",
-          "content"
-        ],
-        "title": "ChatMessage",
-        "description": "이전 대화 한 줄. `user`는 회원이 보낸 말, `assistant`는 AI 사서의 이전 답이다."
-      },
-      "app__modules__bookok__librarian__schemas__LibrarianReply": {
-        "properties": {
-          "content": {
-            "type": "string",
-            "title": "Content",
-            "description": "AI 사서의 답(공백 포함 대략 400자 이내)"
-          }
-        },
-        "type": "object",
-        "required": [
-          "content"
-        ],
-        "title": "LibrarianReply"
-      },
-      "app__modules__kids__librarian__schemas__ChatMessage": {
-        "properties": {
-          "role": {
-            "type": "string",
-            "enum": [
-              "user",
-              "assistant"
-            ],
-            "title": "Role"
-          },
-          "content": {
-            "type": "string",
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Content"
-          }
-        },
-        "type": "object",
-        "required": [
-          "role",
-          "content"
-        ],
-        "title": "ChatMessage",
-        "description": "이전 대화 한 줄. `user`는 회원이 보낸 말, `assistant`는 AI 사서의 이전 답이다."
-      },
-      "app__modules__kids__librarian__schemas__LibrarianReply": {
-        "properties": {
-          "reply": {
-            "type": "string",
-            "title": "Reply",
-            "description": "AI의 답(마크다운). 추천 도서 태그는 지운다"
-          },
-          "books": {
-            "items": {
-              "$ref": "#/components/schemas/RecommendedBook"
-            },
-            "type": "array",
-            "title": "Books",
-            "description": "답에서 추천한 책, 최대 3권"
-          }
-        },
-        "type": "object",
-        "required": [
-          "reply",
-          "books"
-        ],
-        "title": "LibrarianReply"
       },
       "app__modules__kids__reading_goals__schemas__GoalItem": {
         "properties": {

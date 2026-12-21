@@ -16,7 +16,7 @@ from app.core.ratelimit import user_rate_limit
 from app.modules.kids import store
 
 from . import service
-from .schemas import ConsultRequest, LibrarianReply, LibrarianRequest
+from .schemas import KidsConsultRequest, KidsLibrarianReply, KidsLibrarianRequest
 
 router = APIRouter(
     tags=["kids"],
@@ -37,11 +37,11 @@ _COMMON: dict[int | str, dict[str, Any]] = {
 
 @router.post(
     "/librarian/messages",
-    response_model=LibrarianReply,
+    response_model=KidsLibrarianReply,
     responses=_COMMON,
     summary="키즈 AI 사서에게 말 걸기",
 )
-async def send_message(req: LibrarianRequest, user: CurrentUser) -> LibrarianReply:
+async def send_message(req: KidsLibrarianRequest, user: CurrentUser) -> KidsLibrarianReply:
     """질문으로 예스24 키즈 분류 도서를 찾아 그 안에서 추천한다(최대 3권, 지어낸 책 없음).
 
     대화는 저장하지 않으니 앱이 최근 대화를 `history`로 보낸다. 자녀 정보는 쓰지 않는다.
@@ -51,7 +51,7 @@ async def send_message(req: LibrarianRequest, user: CurrentUser) -> LibrarianRep
 
 @router.post(
     "/children/{child_id}/consult",
-    response_model=LibrarianReply,
+    response_model=KidsLibrarianReply,
     responses={
         **_COMMON,
         404: {"model": ErrorResponse, "description": "자녀가 없거나 내 자녀가 아님(not_found)"},
@@ -59,8 +59,8 @@ async def send_message(req: LibrarianRequest, user: CurrentUser) -> LibrarianRep
     summary="자녀 독서 고민 상담",
 )
 async def consult(
-    child_id: int, req: ConsultRequest, user: CurrentUser
-) -> LibrarianReply | JSONResponse:
+    child_id: int, req: KidsConsultRequest, user: CurrentUser
+) -> KidsLibrarianReply | JSONResponse:
     """자녀의 나이·기록 수·최근 읽은 책(최대 5권)을 맥락으로 고민에 답한다.
 
     아이 이름은 AI에 보내지 않고 답에서만 채운다. 책 추천은 예스24 키즈 분류 도서 중에서만이다.

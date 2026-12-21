@@ -15,7 +15,7 @@ from app.integrations.yes24.display import display_title
 from app.modules.kids import books, store
 
 from . import grounding, prompt, repository
-from .schemas import ConsultRequest, LibrarianReply, LibrarianRequest
+from .schemas import KidsConsultRequest, KidsLibrarianReply, KidsLibrarianRequest
 
 REPLY_TEMPERATURE = 0.7
 REPLY_MAX_TOKENS = 1000
@@ -40,13 +40,13 @@ async def _ask(turns: list[llm.ChatTurn]) -> str:
     )
 
 
-async def reply(req: LibrarianRequest) -> LibrarianReply:
+async def reply(req: KidsLibrarianRequest) -> KidsLibrarianReply:
     candidates = await grounding.find_candidates([grounding.search_query(req.message)])
     turns = prompt.librarian_messages(
         grounding.render_candidates(candidates), req.history, req.message
     )
     text, picked = grounding.split_reply(await _ask(turns), candidates)
-    return LibrarianReply(reply=text, books=picked)
+    return KidsLibrarianReply(reply=text, books=picked)
 
 
 def child_age(birthdate: date | None, age_group: str | None, today: date) -> int | None:
@@ -70,7 +70,7 @@ def _child_name(profile: repository.ChildProfile) -> str:
     return _NAME_STRIP.sub("", raw).strip()[:20] or DEFAULT_CHILD_NAME
 
 
-async def consult(user_id: UUID, child_id: int, req: ConsultRequest) -> LibrarianReply:
+async def consult(user_id: UUID, child_id: int, req: KidsConsultRequest) -> KidsLibrarianReply:
     async with store.transaction(user_id) as session:
         profile = await repository.child_profile(session, user_id, child_id)
     if profile is None:
@@ -90,6 +90,6 @@ async def consult(user_id: UUID, child_id: int, req: ConsultRequest) -> Libraria
         req.question,
     )
     text, picked = grounding.split_reply(await _ask(turns), candidates)
-    return LibrarianReply(
+    return KidsLibrarianReply(
         reply=text.replace(prompt.PLACEHOLDER, _child_name(profile)), books=picked
     )
