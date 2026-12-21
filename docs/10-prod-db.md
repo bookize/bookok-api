@@ -2,11 +2,13 @@
 
 `bookok-api`의 운영 DB를 지금 인스턴스 `bookok-dev-db`에서 새 운영 인스턴스 `bookok-prod-db`로 옮기는 절차다. 성인 앱 API 운영 반영(#75)과 키즈 데이터 이관(#52) 전에 한다. 옮길 운영 데이터가 추천 기록 정도라 지금이 가장 싸다(2026-12-14 결정).
 
+> **완료**: 2026-12-14에 전환했고(#51), 일주일 문제가 없어 2026-12-21에 옛 인스턴스 `bookok-dev-db`를 지웠다(#87). 최종 내보내기는 `gs://bookok-db-transfer-bookok-491905/final/bookok-dev-db-20261221.sql.gz`(2027-01-20께 자동 삭제)이고, 옛 시크릿 `DATABASE_URL`은 모든 버전을 비활성화했다. 아래는 당시 절차 기록이다. 아래 "되돌리기"는 옛 인스턴스가 없어 더는 쓸 수 없다.
+
 GCP 권한이 필요한 작업이라 사람이 실행한다. 명령은 zsh 기준이고, 비밀번호는 화면·셸 기록에 남기지 않게 바로 Secret Manager로 넘긴다.
 
-## 지금 구성과 바꿀 점
+## 옛 구성과 바꾼 점
 
-| 항목 | 지금(`bookok-dev-db`) | 새 인스턴스(`bookok-prod-db`) |
+| 항목 | 옛(`bookok-dev-db`, 2026-12-21 삭제) | 지금(`bookok-prod-db`) |
 |---|---|---|
 | 버전 | PostgreSQL 16 | **PostgreSQL 17**(키즈 Supabase와 같음) |
 | 사양 | `db-f1-micro`(공유 코어, 0.6GB) | `db-f1-micro` 그대로(결정 1) |
@@ -168,7 +170,7 @@ gcloud run jobs execute bookok-api-migrate --project=$P --region=$R --wait   # 0
 2. 마이그레이션 작업이 끝나면 `alembic_version`이 `0010`, `kids` 스키마 테이블이 13개인지 본다(0009·0010은 빈 테이블만 더한다)
 3. 탈퇴 삭제 작업(`bookok-api-delete-accounts`)을 그 사이 만들었으면 같은 두 값을 바꾼다
 
-**되돌리기**: 서비스 템플릿 자체를 옛 DB로 되돌린다. `update-traffic`으로 이전 리비전에 트래픽만 돌리면 템플릿은 새 DB를 가리킨 채 남아 다음 배포가 다시 새 DB로 간다.
+**되돌리기**(옛 인스턴스를 지운 2026-12-21부터는 쓸 수 없다. 새 DB 장애는 PITR·자동 백업으로 복구한다): 서비스 템플릿 자체를 옛 DB로 되돌린다. `update-traffic`으로 이전 리비전에 트래픽만 돌리면 템플릿은 새 DB를 가리킨 채 남아 다음 배포가 다시 새 DB로 간다.
 
 ```zsh
 P=bookok-491905; R=asia-northeast3
@@ -195,5 +197,5 @@ done
   gcloud sql instances delete bookok-prod-db-pitr-test --project=bookok-491905
   ```
 - **알림**(Monitoring > Alerting, 기존 채널 `bookok-api 알림`): CPU 80% 10분 이상, 디스크 사용 80% 이상, 연결 수 20개 이상(이 사양의 기본 최대 연결은 25). 이 알림이 자주 오면 사양을 올린다. 업타임 체크는 그대로다
-- 일주일 문제없으면 옛 인스턴스를 지운다. 지우기 전에 최종 내보내기를 하나 남기고, 삭제 방지를 끈 뒤 지운다(`gcloud sql instances patch bookok-dev-db --no-deletion-protection`). 옛 시크릿 `DATABASE_URL`은 그 뒤 비활성화한다
-- `07-operations.md`의 구성·자원 표와 이 문서의 "지금 구성"을 새 인스턴스 기준으로 고친다
+- (2026-12-21 완료, #87) 일주일 문제없으면 옛 인스턴스를 지운다. 지우기 전에 최종 내보내기를 하나 남기고, 삭제 방지를 끈 뒤 지운다(`gcloud sql instances patch bookok-dev-db --no-deletion-protection`). 옛 시크릿 `DATABASE_URL`은 그 뒤 비활성화한다
+- (2026-12-21 완료, #87) `07-operations.md`의 구성·자원 표와 이 문서의 "지금 구성"을 새 인스턴스 기준으로 고친다
