@@ -16,18 +16,20 @@ Cloud Scheduler(매일 04:30 KST) ▶ Cloud Run Job bookok-api-delete-accounts(�
 
 | 리소스 | 이름 | 비고 |
 |---|---|---|
+| Cloud SQL | `bookok-prod-db` | PostgreSQL 17, `db-f1-micro`, 단일 존, 자동 백업 14개(03:00 KST), PITR 7일, 삭제 방지(#51, 2026-12-14 전환). 콘솔의 "자동 장애 조치 없음"·"다른 지역 복제 없음" 권장은 비용(HA는 DB 비용 약 2배) 때문에 출시 뒤 사용량을 보고 다시 정한다. 옛 인스턴스 `bookok-dev-db`는 2026-12-21 삭제(#87) |
 | Cloud Run 서비스 | `bookok-api` | 인스턴스 최소·최대 1(호출 제한이 메모리 기반, #54). ingress 전체 허용(`run.app` 직접 호출). `api.bookok.kr` 연결 뒤에는 로드밸런서만 허용 |
 | Cloud Run 작업 | `bookok-api-purge` | 같은 이미지, `python -m jobs.purge` (`WEB_DATABASE_URL` 필수. 코어 `DATABASE_URL`이 다르고 잔여 `recommendation_*` 테이블이 남아 있으면 두 DB 모두 90일 정리) |
 | Cloud Run 작업 | `bookok-api-migrate` | 같은 이미지, `alembic upgrade head` (코어/키즈 Cloud SQL). 웹 Neon DB 스키마는 `uv run alembic -n alembic_web upgrade head` |
 | Cloud Run 작업 | `bookok-api-delete-accounts` | 같은 이미지, `python -m jobs.delete_accounts`(#48, 2026-12-15 생성). 서비스 계정 `account-deleter`(Cloud SQL 접속, `roles/firebaseauth.admin`, 시크릿 `DATABASE_URL_PROD`·`SUPABASE_SERVICE_ROLE_KEY` 읽기만). 설정은 `FIREBASE_PROJECT_ID`, `SUPABASE_URL`, `DATABASE_URL`←`DATABASE_URL_PROD`, `SUPABASE_SERVICE_ROLE_KEY`. 재시도 0회(다음 날 다시 돈다). 실패가 있으면 종료 코드 1 |
 | Cloud Scheduler | `bookok-api-purge-daily` | `0 4 * * *` Asia/Seoul, 서비스 계정 `purge-scheduler`(작업 실행 권한만) |
 | Cloud Scheduler | `bookok-api-delete-accounts-daily` | `30 4 * * *` Asia/Seoul, 같은 `purge-scheduler`(이 작업의 `roles/run.invoker`만) |
+| Cloud Storage | `bookok-db-transfer-bookok-491905` | DB 덤프를 옮길 때만 쓴다. `final/` 아래는 30일 뒤 자동 삭제(수명 주기 규칙, 삭제 후 7일 복구 가능). 지금은 옛 `bookok-dev-db` 최종 내보내기 하나(2026-12-21) |
 | 서비스 계정 | `api-gateway` | `bookok-api` 서비스와 `bookok-api-purge`의 실행 계정(옛 Hono 때 만든 이름). **지우면 서비스가 멈춘다** |
 | 이미지 | `asia-northeast3-docker.pkg.dev/bookok-491905/bookok/api:<커밋>-<설명>` | 저장소 루트 `Dockerfile` |
 
 ## 환경변수
 
-시크릿은 Secret Manager에서 연결한다(`DATABASE_URL`, `WEB_DATABASE_URL`, `YES24_KEY`←`YES24_API_KEY`, `DATA4LIBRARY_KEY`←`LIBRARY_API_KEY`, `AI_API_KEY`←`OPENAI_API_KEY`).
+시크릿은 Secret Manager에서 연결한다(`DATABASE_URL`←`DATABASE_URL_PROD`, `WEB_DATABASE_URL`, `YES24_KEY`←`YES24_API_KEY`, `DATA4LIBRARY_KEY`←`LIBRARY_API_KEY`, `AI_API_KEY`←`OPENAI_API_KEY`).
 
 | 이름 | 운영 값 | 뜻 |
 |---|---|---|
