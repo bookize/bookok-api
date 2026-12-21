@@ -54,6 +54,8 @@ def issue(user_id: UUID, child_id: int, passage_id: UUID, nonce: UUID, word_ids:
 
 
 def verify(token: str, user_id: UUID, child_id: int) -> Session:
+    if not token.isascii():  # compare_digest는 ASCII 아닌 str이면 TypeError(500)다
+        raise InvalidSession
     parts = token.split("|")
     if len(parts) != 8:
         raise InvalidSession

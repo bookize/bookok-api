@@ -29,7 +29,8 @@ def test_other_user_child_or_tampered_token_is_rejected():
     for args in ((token, uuid4(), 7), (token, user, 8), (token.replace("|7|", "|8|"), user, 8)):
         with pytest.raises(InvalidSession):
             session.verify(*args)
-    for bad in ("", "a|b", token[:-1] + ("0" if token[-1] != "0" else "1")):
+    flipped = token[:-1] + ("0" if token[-1] != "0" else "1")
+    for bad in ("", "a|b", "a|b|c|d|e|f|g|한글", token + "한", flipped):
         with pytest.raises(InvalidSession):
             session.verify(bad, user, 7)
 
