@@ -1398,8 +1398,12 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "자녀 ID (양의 64비트 정수)",
               "title": "Child Id"
-            }
+            },
+            "description": "자녀 ID (양의 64비트 정수)"
           },
           {
             "name": "X-Firebase-AppCheck",
@@ -1512,8 +1516,12 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "자녀 ID (양의 64비트 정수)",
               "title": "Child Id"
-            }
+            },
+            "description": "자녀 ID (양의 64비트 정수)"
           },
           {
             "name": "X-Firebase-AppCheck",
@@ -1564,6 +1572,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
                 }
               }
             }

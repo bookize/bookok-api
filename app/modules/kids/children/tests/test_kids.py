@@ -127,6 +127,20 @@ def test_update_validation(kids_db, payload):
     assert resp.json()["error"] == "invalid_input"
 
 
+@pytest.mark.parametrize("child_id", [0, -1, 2**63])
+def test_invalid_child_id_is_400(kids_db, monkeypatch, child_id):
+    monkeypatch.setattr(settings, "kids_cloudsql_enabled", True)
+    patch_resp = client.patch(
+        f"/api/v1/kids/children/{child_id}", json={"nickname": "x"}, headers=headers()
+    )
+    assert patch_resp.status_code == 400
+    assert patch_resp.json() == {"error": "invalid_input", "field": "child_id"}
+
+    delete_resp = client.delete(f"/api/v1/kids/children/{child_id}", headers=headers())
+    assert delete_resp.status_code == 400
+    assert delete_resp.json() == {"error": "invalid_input", "field": "child_id"}
+
+
 def test_app_check_enforce_allows_only_kids_apps(kids_db, monkeypatch):
     monkeypatch.setattr(settings, "app_check_mode_kids", "enforce")
     missing = client.get("/api/v1/kids/children", headers=headers())
