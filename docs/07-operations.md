@@ -5,7 +5,8 @@
 ## 구성
 
 ```
-클라이언트 ──HTTPS──▶ https://bookok-api-899136641561.asia-northeast3.run.app
+클라이언트 ──HTTPS──▶ https://bookok-api-899136641561.asia-northeast3.run.app (웹·성인 앱, 4단계 전까지)
+          └─HTTPS──▶ https://api.bookok.kr ─▶ 외부 애플리케이션 부하 분산기(34.160.202.51) ─▶ 서버리스 NEG
                       Cloud Run bookok-api ──▶ Cloud SQL bookok-prod-db (공통·성인·키즈)
                                            └──▶ Neon Postgres (웹 추천·피드백·클릭, WEB_DATABASE_URL)
 Cloud Scheduler(매일 04:00 KST) ▶ Cloud Run Job bookok-api-purge(90일 삭제, WEB_DATABASE_URL 필수)
@@ -14,10 +15,15 @@ Cloud Scheduler(매일 04:30 KST) ▶ Cloud Run Job bookok-api-delete-accounts(�
 
 `api.bookok.kr`(PM 기준서 2026-12-10의 도메인)은 키즈 앱이 이 API를 호출하기 전(#50)에 연결한다. 서울 리전은 Cloud Run 도메인 매핑을 지원하지 않아 로드밸런서(월 약 $18)가 필요하므로, 그전까지는 웹(#49)도 `run.app` 주소를 직접 호출한다(2026-12-10 결정). 앱에 넣은 주소는 바꾸려면 스토어 배포가 필요하니 앱은 처음부터 `api.bookok.kr`을 쓴다(아래 "api.bookok.kr 연결" 참고).
 
+2026-12-21 PM 비용 승인(월 약 $18~20, #50) 뒤 로드밸런서를 만들고 `api.bookok.kr`을 연결했다(아래 절차 1~3). 웹·성인 앱은 4단계(호출 주소 전환일)까지 계속 `run.app`을 부르고, 서비스 설정(`TRUSTED_PROXY_HOPS=1`, ingress 전체 허용)도 그때까지 그대로다.
+
 | 리소스 | 이름 | 비고 |
 |---|---|---|
 | Cloud SQL | `bookok-prod-db` | PostgreSQL 17, `db-f1-micro`, 단일 존, 자동 백업 14개(03:00 KST), PITR 7일, 삭제 방지(#51, 2026-12-14 전환). 콘솔의 "자동 장애 조치 없음"·"다른 지역 복제 없음" 권장은 비용(HA는 DB 비용 약 2배) 때문에 출시 뒤 사용량을 보고 다시 정한다. 옛 인스턴스 `bookok-dev-db`는 2026-12-21 삭제(#87) |
-| Cloud Run 서비스 | `bookok-api` | 인스턴스 최소·최대 1(호출 제한이 메모리 기반, #54). ingress 전체 허용(`run.app` 직접 호출). `api.bookok.kr` 연결 뒤에는 로드밸런서만 허용 |
+| Cloud Run 서비스 | `bookok-api` | 인스턴스 최소·최대 1(호출 제한이 메모리 기반, #54). ingress 전체 허용(`run.app` 직접 호출). 4단계(호출 주소 전환일)부터 로드밸런서만 허용 |
+| 고정 IP | `bookok-api-ip` | 전역 IPv4 `34.160.202.51`(2026-12-21, #50). Cloudflare `api` A 레코드(DNS only)가 가리킨다. 지우면 IP가 바뀌어 DNS도 고쳐야 한다 |
+| 로드밸런서 | `bookok-api-neg` → `bookok-api-backend` → `bookok-api-urlmap` → `bookok-api-https-proxy` → `bookok-api-https` | 전역 외부 애플리케이션 부하 분산기(`EXTERNAL_MANAGED`). 서버리스 NEG(`asia-northeast3`, `bookok-api`), 백엔드 로깅 끔, 443만(HTTP 80 없음). 전달 규칙이 있는 동안 월 약 $18 과금 |
+| 인증서 | `bookok-api-cert` | Google 관리형, `api.bookok.kr`. 자동 갱신은 DNS가 이 IP를 가리키고 프록시(주황 구름)가 꺼져 있어야 된다 |
 | Cloud Run 작업 | `bookok-api-purge` | 같은 이미지, `python -m jobs.purge` (`WEB_DATABASE_URL` 필수. 코어 `DATABASE_URL`이 다르고 잔여 `recommendation_*` 테이블이 남아 있으면 두 DB 모두 90일 정리) |
 | Cloud Run 작업 | `bookok-api-migrate` | 같은 이미지, `alembic upgrade head` (코어/키즈 Cloud SQL). 웹 Neon DB 스키마는 `uv run alembic -n alembic_web upgrade head` |
 | Cloud Run 작업 | `bookok-api-delete-accounts` | 같은 이미지, `python -m jobs.delete_accounts`(#48, 2026-12-15 생성). 서비스 계정 `account-deleter`(Cloud SQL 접속, `roles/firebaseauth.admin`, 시크릿 `DATABASE_URL_PROD`·`SUPABASE_SERVICE_ROLE_KEY` 읽기만). 설정은 `FIREBASE_PROJECT_ID`, `SUPABASE_URL`, `DATABASE_URL`←`DATABASE_URL_PROD`, `SUPABASE_SERVICE_ROLE_KEY`. 재시도 0회(다음 날 다시 돈다). 실패가 있으면 종료 코드 1 |
@@ -92,7 +98,7 @@ gcloud run jobs execute bookok-api-migrate --region asia-northeast3 --wait
 
 | 항목 | 기준 |
 |---|---|
-| 업타임 체크 | `run.app` 주소의 `/health`(`api.bookok.kr` 연결 후 그 주소로 바꾼다) |
+| 업타임 체크 | `https://api.bookok.kr/health`, 5분마다, 본문에 `"status":"ok"`(`bookok-api-health-api-bookok-kr-HZF-S0vKBBA`, 2026-12-21). 알림 `bookok-api 업타임 실패`가 이 체크를 본다. 옛 `run.app` 체크(`bookok-api-health-2jWOlOxzqWY`)는 알림 없이 남겨 두었다가 4단계 날 지운다 |
 | 알림 `bookok-api 5xx (503 제외)` | 503이 아닌 5xx가 5분에 3건 초과 |
 | 알림 `bookok-api 503 지속` | 503이 10분에 20건 초과. 정보나루 지연으로 캐시가 빌 때의 503은 정상 범위라 잠깐은 알리지 않는다 |
 | 알림 `bookok-api 작업 실패 (90일 삭제·탈퇴 삭제)` | `bookok-api-purge`·`bookok-api-delete-accounts` 실행이 실패로 끝남(`run.googleapis.com/job/completed_execution_count`의 `result=failed`). 탈퇴 삭제는 회원이나 외부 계정 삭제가 하나라도 실패하면 실패다. 실패 항목은 다음 날 다시 시도된다 |
@@ -125,9 +131,18 @@ G forwarding-rules create bookok-api-https --global --load-balancing-scheme=EXTE
 
 그래서 1~3은 새 리소스를 더하기만 하고 **실제 사용자 트래픽은 보내지 않는다**(`/health` 확인과 업타임 체크만). 호출자의 주소 전환은 4 직전에 몰아서 배포하고 곧바로 4를 적용한다. 순서는 "모든 호출자 전환 준비 → 배포 → 즉시 4"다. 스토어 배포가 필요해 바로 옮길 수 없는 호출자가 있으면 4를 그 호출자가 옮겨질 때까지 미뤄야 하고, 그동안 먼저 옮긴 호출자의 사용자는 로드밸런서 주소 하나로 함께 세어진다. 이 위험을 받아들이지 않으면 다른 호출자의 전환도 함께 미룬다. 키즈 앱 테스트 빌드는 1~3 동안 `api.bookok.kr`을 불러도 되지만, 소수 테스트용일 때만이다.
 
+1~3은 2026-12-21에 마쳤다(#50). 고정 IP `34.160.202.51`, 인증서 `ACTIVE`(Google Trust Services, 자동 갱신). Cloudflare는 담당자에게 요청해 추가했다.
+
 1. 위 리소스를 만들고(고정 IP는 `G addresses describe bookok-api-ip --global --format='value(address)'`), Cloudflare(`bookok.kr` 네임서버)에 `api` A 레코드 → 고정 IP를 **DNS only**로 추가한다. 프록시(주황 구름)를 켜면 인증서 발급과 IP 판별이 깨진다. 기존 `@`·`www`·`app` 레코드는 건드리지 않는다
 2. `gcloud compute ssl-certificates describe bookok-api-cert --global --format='value(managed.status)'`가 `ACTIVE`가 될 때까지 기다린 뒤(15~60분), `curl https://api.bookok.kr/health`가 응답하는지 본다
-3. 업타임 체크 주소를 `https://api.bookok.kr/health`로 바꾼다. 4보다 먼저 해야 `run.app` 체크가 실패해 알림이 가지 않는다
+3. 업타임 체크를 `https://api.bookok.kr/health`로 옮긴다. 4보다 먼저 해야 `run.app` 체크가 실패해 알림이 가지 않는다. 업타임 체크의 주소(host)는 바꿀 수 없어서, 같은 설정으로 새 체크를 만들고 알림 정책 `bookok-api 업타임 실패`의 조건 `metric.label.check_id`를 새 체크 id로 바꾼다(`gcloud monitoring policies describe`로 JSON을 받아 id만 고친 뒤 `policies update --policy-from-file`). 옛 체크는 4 뒤에 지운다
+   ```bash
+   P=bookok-491905
+   gcloud monitoring uptime create "bookok-api /health (api.bookok.kr)" --project=${P} \
+     --resource-type=uptime-url --resource-labels=host=api.bookok.kr,project_id=${P} \
+     --protocol=https --port=443 --path=/health --request-method=get --validate-ssl=true \
+     --matcher-content='"status":"ok"' --matcher-type=contains-string --period=5 --timeout=10
+   ```
 4. `run.app`을 부르는 곳(웹의 호출 주소, 성인 앱의 `NEXT_PUBLIC_API_BASE_URL`, 수동 스크립트. 키즈 앱은 처음부터 `api.bookok.kr`을 쓴다)을 `api.bookok.kr`로 바꿔 배포한 **직후** 서비스 설정 두 개를 함께 바꾼다
    ```bash
    gcloud run services update bookok-api --region asia-northeast3 \
