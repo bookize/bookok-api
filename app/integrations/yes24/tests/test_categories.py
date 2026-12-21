@@ -3,7 +3,7 @@
 import pytest
 
 from app.core.categories import CATEGORY_CODES
-from app.integrations.yes24.categories import map_category
+from app.integrations.yes24.categories import is_kids_category, map_category
 
 CASES = [
     # 문서의 경로 표기(>)
@@ -40,3 +40,20 @@ def test_none_is_etc() -> None:
 
 def test_every_rule_returns_a_standard_code() -> None:
     assert {code for _, code in CASES} <= CATEGORY_CODES
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("국내도서-어린이", True),
+        ("국내도서>유아>그림책", True),
+        ("국내도서>어린이>초등학습", True),
+        ("국내도서-청소년", True),
+        ("국내도서-소설/시/희곡", False),
+        ("국내도서>외국어>학습", False),  # CHILD_YA와 달리 '학습'만으로는 키즈가 아니다
+        ("", False),
+        (None, False),
+    ],
+)
+def test_is_kids_category(source: str | None, expected: bool) -> None:
+    assert is_kids_category(source) is expected

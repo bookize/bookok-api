@@ -3010,6 +3010,381 @@
         }
       }
     },
+    "/api/v1/kids/books": {
+      "get": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "키즈 도서 검색",
+        "description": "예스24 검색 한 쪽(50권)에서 키즈 분류 도서만 돌려준다. 10분 캐시.\n\n거른 뒤라 한 쪽의 권수가 0~50권으로 달라진다. 전체 건수 대신 `hasNext`로 다음 쪽을 부른다.",
+        "operationId": "search_books_api_v1_kids_books_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "검색어(앞뒤 공백 제거, 1~100자)",
+              "examples": [
+                "공룡"
+              ],
+              "title": "Q"
+            },
+            "description": "검색어(앞뒤 공백 제거, 1~100자)"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 20,
+              "minimum": 1,
+              "description": "쪽 번호(1부터). 예스24 50권 단위",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "쪽 번호(1부터). 예스24 50권 단위"
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KidsBookSearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한(회원당 분당 60회)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소가 꺼져 있거나 예스24 장애",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/books/rankings": {
+      "get": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "키즈 홈 베스트셀러·신간",
+        "description": "예스24 어린이·유아 카테고리의 베스트셀러 또는 신간 최대 20권. 1시간 캐시.",
+        "operationId": "book_rankings_api_v1_kids_books_rankings_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "bestseller",
+                "new"
+              ],
+              "type": "string",
+              "description": "목록 종류",
+              "default": "bestseller",
+              "title": "Kind"
+            },
+            "description": "목록 종류"
+          },
+          {
+            "name": "age",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "child",
+                "toddler"
+              ],
+              "type": "string",
+              "description": "`child` 어린이, `toddler` 유아",
+              "default": "child",
+              "title": "Age"
+            },
+            "description": "`child` 어린이, `toddler` 유아"
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KidsBookListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한(회원당 분당 60회)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소가 꺼져 있거나 예스24 장애",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/books/{isbn}": {
+      "get": {
+        "tags": [
+          "kids"
+        ],
+        "summary": "키즈 도서 상세",
+        "description": "책 한 권(소개·목차 포함). 키즈 분류가 아니면 없는 책과 같이 404. 6시간 캐시.",
+        "operationId": "get_book_api_v1_kids_books__isbn__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "isbn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\d{13}|\\d{9}[\\dXx])$",
+              "description": "ISBN-13 또는 ISBN-10. 10자리는 13자리로 바꿔 조회한다",
+              "title": "Isbn"
+            },
+            "description": "ISBN-13 또는 ISBN-10. 10자리는 13자리로 바꿔 조회한다"
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KidsBookDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한(회원당 분당 60회)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소가 꺼져 있거나 예스24 장애",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없는 책이거나 키즈 분류가 아님(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/reading-records/stats": {
       "get": {
         "tags": [
@@ -5459,6 +5834,241 @@
         ],
         "title": "KidsBook",
         "description": "응답의 책 정보. ISBN 도서의 제목·저자·표지는 예스24에서 채우고, 못 채우면 null이다.\n\n`isbn13`이 null이면 직접 입력 도서(이관된 옛 기록)이고 제목·저자는 저장된 값이다.\n`category`는 표준 카테고리 코드(GET /api/v1/categories)다."
+      },
+      "KidsBookDetail": {
+        "properties": {
+          "isbn13": {
+            "type": "string",
+            "title": "Isbn13",
+            "description": "ISBN-13(숫자 13자리)",
+            "examples": [
+              "9791141691370"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "제목(부제 제외)"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author",
+            "description": "첫 저자. 역할 표기 제거, 없으면 '저자 미상'"
+          },
+          "publisher": {
+            "type": "string",
+            "title": "Publisher",
+            "description": "출판사. 없으면 빈 문자열"
+          },
+          "coverUrl": {
+            "type": "string",
+            "title": "Coverurl",
+            "description": "표지 이미지 URL(예스24). 없으면 빈 문자열"
+          },
+          "pubDate": {
+            "type": "string",
+            "title": "Pubdate",
+            "description": "출간일 YYYY-MM-DD. 모르면 빈 문자열"
+          },
+          "categoryCode": {
+            "type": "string",
+            "title": "Categorycode",
+            "description": "표준 카테고리 코드(`GET /api/v1/categories`)"
+          },
+          "sourceCategory": {
+            "type": "string",
+            "title": "Sourcecategory",
+            "description": "예스24 원본 분류. 어린이·유아·초등·청소년이 들어 있는 책만 내린다"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating",
+            "description": "5점 만점, 0.5 단위. 없으면 null"
+          },
+          "pageCount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pagecount",
+            "description": "쪽수. 없으면 null"
+          },
+          "buyUrl": {
+            "type": "string",
+            "title": "Buyurl",
+            "description": "예스24 상품 상세 링크(제휴 링크 아님). 앱은 보호자 확인 뒤 연다"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "책 소개. 예스24 원문(HTML 태그가 섞일 수 있다)"
+          },
+          "toc": {
+            "type": "string",
+            "title": "Toc",
+            "description": "목차. 예스24 원문(HTML 태그가 섞일 수 있다)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "isbn13",
+          "title",
+          "author",
+          "publisher",
+          "coverUrl",
+          "pubDate",
+          "categoryCode",
+          "sourceCategory",
+          "buyUrl",
+          "description",
+          "toc"
+        ],
+        "title": "KidsBookDetail"
+      },
+      "KidsBookListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/KidsBookSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "KidsBookListResponse"
+      },
+      "KidsBookSearchResponse": {
+        "properties": {
+          "page": {
+            "type": "integer",
+            "title": "Page",
+            "description": "요청한 쪽 번호"
+          },
+          "hasNext": {
+            "type": "boolean",
+            "title": "Hasnext",
+            "description": "다음 쪽이 있는가. 다음 쪽에도 키즈 도서가 없을 수 있다"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/KidsBookSummary"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "예스24 검색 한 쪽(50권) 중 키즈 분류 도서. 0~50권"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "hasNext",
+          "items"
+        ],
+        "title": "KidsBookSearchResponse"
+      },
+      "KidsBookSummary": {
+        "properties": {
+          "isbn13": {
+            "type": "string",
+            "title": "Isbn13",
+            "description": "ISBN-13(숫자 13자리)",
+            "examples": [
+              "9791141691370"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "제목(부제 제외)"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author",
+            "description": "첫 저자. 역할 표기 제거, 없으면 '저자 미상'"
+          },
+          "publisher": {
+            "type": "string",
+            "title": "Publisher",
+            "description": "출판사. 없으면 빈 문자열"
+          },
+          "coverUrl": {
+            "type": "string",
+            "title": "Coverurl",
+            "description": "표지 이미지 URL(예스24). 없으면 빈 문자열"
+          },
+          "pubDate": {
+            "type": "string",
+            "title": "Pubdate",
+            "description": "출간일 YYYY-MM-DD. 모르면 빈 문자열"
+          },
+          "categoryCode": {
+            "type": "string",
+            "title": "Categorycode",
+            "description": "표준 카테고리 코드(`GET /api/v1/categories`)"
+          },
+          "sourceCategory": {
+            "type": "string",
+            "title": "Sourcecategory",
+            "description": "예스24 원본 분류. 어린이·유아·초등·청소년이 들어 있는 책만 내린다"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating",
+            "description": "5점 만점, 0.5 단위. 없으면 null"
+          },
+          "pageCount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pagecount",
+            "description": "쪽수. 없으면 null"
+          },
+          "buyUrl": {
+            "type": "string",
+            "title": "Buyurl",
+            "description": "예스24 상품 상세 링크(제휴 링크 아님). 앱은 보호자 확인 뒤 연다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "isbn13",
+          "title",
+          "author",
+          "publisher",
+          "coverUrl",
+          "pubDate",
+          "categoryCode",
+          "sourceCategory",
+          "buyUrl"
+        ],
+        "title": "KidsBookSummary"
       },
       "LibrarianReply": {
         "properties": {

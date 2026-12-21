@@ -11,6 +11,9 @@ from app.core.categories import DEFAULT_CATEGORY
 
 _SEPARATOR = re.compile(r"[>-]")
 _CHILD_YA = re.compile(r"어린이|유아|청소년|초등|학습")
+# 키즈 앱에 보여도 되는 분류(키즈 앱 규칙, Edge `recommendations`의 KIDS_CATEGORY와 같다).
+# CHILD_YA와 달리 '학습'은 넣지 않는다(성인 학습서가 섞인다)
+_KIDS = re.compile(r"어린이|유아|초등|청소년")
 _COMICS = re.compile(r"만화|라이트\s*노벨|웹툰")
 
 # 앞의 규칙이 우선한다(예: '에세이'는 인문보다 먼저).
@@ -47,3 +50,8 @@ def map_category(source: str | None) -> str:
             if pattern.search(segment):
                 return code
     return DEFAULT_CATEGORY
+
+
+def is_kids_category(source: str | None) -> bool:
+    """예스24 분류가 어린이·유아·초등·청소년인가. 분류가 없으면 키즈 도서로 보지 않는다."""
+    return bool(source) and _KIDS.search(source or "") is not None

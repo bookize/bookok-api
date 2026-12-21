@@ -4,15 +4,18 @@
 외부 장애는 UpstreamUnavailable로 그대로 올려 503으로 응답한다(대체할 데이터가 없다).
 """
 
-import math
-import re
-
 from app.core.cache import TTLCache
 from app.core.config import settings
 from app.integrations.yes24 import catalog
 from app.integrations.yes24.catalog import Yes24Book
 from app.integrations.yes24.categories import map_category
-from app.integrations.yes24.display import clean_author, display_title
+from app.integrations.yes24.display import (
+    clean_author,
+    display_title,
+    isbn10_to_13,
+    pub_date,
+    to_rating,
+)
 
 from .schemas import (
     BookDetailItem,
@@ -36,23 +39,6 @@ def clear_caches() -> None:
     catalog.clear_cache()  # 도서 상세 캐시는 독서 기록과 함께 쓰므로 catalog가 가진다
 
 
-def isbn10_to_13(isbn10: str) -> str:
-    core = "978" + isbn10[:9]
-    total = sum(int(d) * (1 if i % 2 == 0 else 3) for i, d in enumerate(core))
-    return core + str((10 - total % 10) % 10)
-
-
-def to_rating(star_score: float | None) -> float | None:
-    """예스24 starScore(0~10, 0이면 평점 없음) → 0.5 단위 5점 만점."""
-    if star_score is None or not star_score > 0:
-        return None
-    return min(5.0, max(0.5, math.floor(star_score + 0.5) / 2))
-
-
-def _pub_date(value: str) -> str:
-    return f"{value[:4]}-{value[4:6]}-{value[6:]}" if re.fullmatch(r"\d{8}", value) else value
-
-
 def to_summary(book: Yes24Book) -> BookSummaryItem:
     return BookSummaryItem(
         isbn13=book.isbn13,
@@ -60,7 +46,7 @@ def to_summary(book: Yes24Book) -> BookSummaryItem:
         author=clean_author(book.author),
         publisher=book.publisher,
         cover_url=book.cover,
-        pub_date=_pub_date(book.publish_date),
+        pub_date=pub_date(book.publish_date),
         category_code=map_category(book.source_category),
         source_category=book.source_category,
         rating=to_rating(book.star_score),

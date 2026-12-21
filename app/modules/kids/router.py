@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends
 
 from app.core.deprecation import DeprecatedRoute
 
+from .catalog.router import router as catalog_router
 from .children.router import legacy_router as children_legacy_router
 from .children.router import router as children_router
 from .deps import require_kids_app
@@ -24,6 +25,7 @@ v1_router.include_router(read_books_router)
 v1_router.include_router(reading_goals_router)
 v1_router.include_router(scraps_router)
 v1_router.include_router(reviews_router)
+v1_router.include_router(catalog_router)
 
 legacy_router = APIRouter(
     prefix="/api/kids",
