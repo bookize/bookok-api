@@ -6461,6 +6461,1856 @@
         }
       }
     },
+    "/api/v1/kids/admin/stats": {
+      "get": {
+        "tags": [
+          "kids-admin"
+        ],
+        "summary": "관리자 통계",
+        "operationId": "stats_api_v1_kids_admin_stats_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "today",
+                "7d",
+                "30d",
+                "all"
+              ],
+              "type": "string",
+              "default": "7d",
+              "title": "Period"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminStatsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님(admin_required), 탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 이미지 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/admin/literacy-items": {
+      "get": {
+        "tags": [
+          "kids-admin"
+        ],
+        "summary": "문해력 문항 분석",
+        "operationId": "literacy_items_api_v1_kids_admin_literacy_items_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "gradeLevel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 6,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gradelevel"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiteracyItemsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님(admin_required), 탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 이미지 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/admin/users": {
+      "get": {
+        "tags": [
+          "kids-admin"
+        ],
+        "summary": "회원 목록",
+        "operationId": "list_users_api_v1_kids_admin_users_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "isAdmin",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Isadmin"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님(admin_required), 탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 이미지 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/admin/users/{user_id}": {
+      "patch": {
+        "tags": [
+          "kids-admin"
+        ],
+        "summary": "관리자 지정·해제",
+        "operationId": "update_user_api_v1_kids_admin_users__user_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패(invalid_input), 내 관리자 권한 해제(cannot_change_self)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님(admin_required), 탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 이미지 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/admin/reports": {
+      "get": {
+        "tags": [
+          "kids-admin"
+        ],
+        "summary": "신고·문의 목록",
+        "description": "처리 대기 중인 것이 먼저 온다. 신고는 대상 글·댓글의 지금 상태를 함께 준다.",
+        "operationId": "list_reports_api_v1_kids_admin_reports_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending",
+                    "resolved",
+                    "rejected"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "report",
+                    "inquiry"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminReportListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님(admin_required), 탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 이미지 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/admin/reports/{report_id}": {
+      "patch": {
+        "tags": [
+          "kids-admin"
+        ],
+        "summary": "신고·문의 처리·반려",
+        "description": "답변은 신고자의 내 신고 목록에 보인다. 대상 글·댓글 숨김은 글·댓글 API로 따로 한다.",
+        "operationId": "update_report_api_v1_kids_admin_reports__report_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Report Id"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateReportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님(admin_required), 탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 이미지 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/admin/posts": {
+      "get": {
+        "tags": [
+          "kids-admin"
+        ],
+        "summary": "글 목록",
+        "operationId": "list_posts_api_v1_kids_admin_posts_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "유아동 독서 고민",
+                    "유아동 교육 고민",
+                    "자유게시판"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "name": "isNotice",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Isnotice"
+            }
+          },
+          {
+            "name": "isDeleted",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Isdeleted"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님(admin_required), 탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 이미지 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "kids-admin"
+        ],
+        "summary": "공지 쓰기",
+        "operationId": "create_notice_api_v1_kids_admin_posts_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateNoticeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPost"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님(admin_required), 탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 이미지 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/admin/posts/{post_id}": {
+      "get": {
+        "tags": [
+          "kids-admin"
+        ],
+        "summary": "글 상세",
+        "description": "숨긴 글도 준다. 조회수로 세지 않는다.",
+        "operationId": "get_post_api_v1_kids_admin_posts__post_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "글 id",
+              "title": "Post Id"
+            },
+            "description": "글 id"
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPost"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님(admin_required), 탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 이미지 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "kids-admin"
+        ],
+        "summary": "공지 지정·글 숨김·복구",
+        "operationId": "update_post_api_v1_kids_admin_posts__post_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "글 id",
+              "title": "Post Id"
+            },
+            "description": "글 id"
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePostRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPost"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님(admin_required), 탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 이미지 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/admin/posts/{post_id}/image": {
+      "get": {
+        "tags": [
+          "kids-admin"
+        ],
+        "summary": "글 이미지(관리자)",
+        "description": "숨긴 글의 이미지도 준다(신고 확인용).",
+        "operationId": "get_post_image_api_v1_kids_admin_posts__post_id__image_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "글 id",
+              "title": "Post Id"
+            },
+            "description": "글 id"
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "이미지",
+            "content": {
+              "image/jpeg": {},
+              "image/png": {}
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님(admin_required), 탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 이미지 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/admin/comments": {
+      "get": {
+        "tags": [
+          "kids-admin"
+        ],
+        "summary": "댓글 목록",
+        "operationId": "list_comments_api_v1_kids_admin_comments_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Postid"
+            }
+          },
+          {
+            "name": "isDeleted",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Isdeleted"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCommentListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님(admin_required), 탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 이미지 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/admin/comments/{comment_id}": {
+      "patch": {
+        "tags": [
+          "kids-admin"
+        ],
+        "summary": "댓글 숨김·복구",
+        "operationId": "update_comment_api_v1_kids_admin_comments__comment_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "comment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "댓글 id",
+              "title": "Comment Id"
+            },
+            "description": "댓글 id"
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCommentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminComment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님(admin_required), 탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 이미지 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/admin/popups": {
+      "get": {
+        "tags": [
+          "kids-admin"
+        ],
+        "summary": "팝업 목록",
+        "operationId": "list_popups_api_v1_kids_admin_popups_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPopupListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님(admin_required), 탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 이미지 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "kids-admin"
+        ],
+        "summary": "팝업 만들기",
+        "operationId": "create_popup_api_v1_kids_admin_popups_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePopupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPopup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님(admin_required), 탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 이미지 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kids/admin/popups/{popup_id}": {
+      "patch": {
+        "tags": [
+          "kids-admin"
+        ],
+        "summary": "팝업 고치기·켜고 끄기",
+        "operationId": "update_popup_api_v1_kids_admin_popups__popup_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "popup_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Popup Id"
+            }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Firebase App Check 토큰(키즈 앱·웹)",
+              "title": "X-Firebase-Appcheck"
+            },
+            "description": "Firebase App Check 토큰(키즈 앱·웹)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePopupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPopup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님(admin_required), 탈퇴 유예 중이거나 허용되지 않은 앱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "키즈 데이터 저장소나 이미지 저장소를 쓸 수 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음(not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/reading-records/stats": {
       "get": {
         "tags": [
@@ -7723,6 +9573,603 @@
   },
   "components": {
     "schemas": {
+      "AdminComment": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "postId": {
+            "type": "integer",
+            "title": "Postid"
+          },
+          "postTitle": {
+            "type": "string",
+            "title": "Posttitle"
+          },
+          "parentId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parentid"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "authorId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Authorid"
+          },
+          "authorNickname": {
+            "type": "string",
+            "title": "Authornickname"
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "title": "Isdeleted"
+          },
+          "reportCount": {
+            "type": "integer",
+            "title": "Reportcount"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "postId",
+          "postTitle",
+          "parentId",
+          "content",
+          "authorId",
+          "authorNickname",
+          "isDeleted",
+          "reportCount",
+          "createdAt"
+        ],
+        "title": "AdminComment"
+      },
+      "AdminCommentListResponse": {
+        "properties": {
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminComment"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "total",
+          "items"
+        ],
+        "title": "AdminCommentListResponse",
+        "description": "최신순. 지운 댓글도 들어 있다."
+      },
+      "AdminPopup": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "imageUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imageurl"
+          },
+          "linkUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linkurl"
+          },
+          "isActive": {
+            "type": "boolean",
+            "title": "Isactive"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiresat"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "content",
+          "imageUrl",
+          "linkUrl",
+          "isActive",
+          "expiresAt",
+          "createdAt"
+        ],
+        "title": "AdminPopup"
+      },
+      "AdminPopupListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPopup"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "AdminPopupListResponse",
+        "description": "최신순. 앱은 사용 중이고 만료되지 않은 것 중 가장 최근 하나를 보여 준다."
+      },
+      "AdminPost": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "authorId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Authorid"
+          },
+          "authorNickname": {
+            "type": "string",
+            "title": "Authornickname"
+          },
+          "isNotice": {
+            "type": "boolean",
+            "title": "Isnotice"
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "title": "Isdeleted"
+          },
+          "imageUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imageurl"
+          },
+          "viewCount": {
+            "type": "integer",
+            "title": "Viewcount"
+          },
+          "likeCount": {
+            "type": "integer",
+            "title": "Likecount"
+          },
+          "commentCount": {
+            "type": "integer",
+            "title": "Commentcount"
+          },
+          "reportCount": {
+            "type": "integer",
+            "title": "Reportcount"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "category",
+          "title",
+          "content",
+          "authorId",
+          "authorNickname",
+          "isNotice",
+          "isDeleted",
+          "imageUrl",
+          "viewCount",
+          "likeCount",
+          "commentCount",
+          "reportCount",
+          "createdAt"
+        ],
+        "title": "AdminPost"
+      },
+      "AdminPostListResponse": {
+        "properties": {
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPost"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "total",
+          "items"
+        ],
+        "title": "AdminPostListResponse",
+        "description": "최신순. 지운 글도 들어 있다."
+      },
+      "AdminReport": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "reporterId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Reporterid"
+          },
+          "reporterNickname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reporternickname"
+          },
+          "targetType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Targettype"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "resolved",
+              "rejected"
+            ],
+            "title": "Status"
+          },
+          "replyContent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replycontent"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "title",
+          "content",
+          "reporterId",
+          "reporterNickname",
+          "targetType",
+          "target",
+          "status",
+          "replyContent",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "AdminReport"
+      },
+      "AdminReportListResponse": {
+        "properties": {
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminReport"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "total",
+          "items"
+        ],
+        "title": "AdminReportListResponse",
+        "description": "대기 중인 것이 먼저, 그다음 최신순."
+      },
+      "AdminStatsResponse": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": [
+              "today",
+              "7d",
+              "30d",
+              "all"
+            ],
+            "title": "Period"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "members": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "kidsMembers": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "children": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "readBooks": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "literacyAssessments": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "posts": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "comments": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "reports": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "pendingReports": {
+            "type": "integer",
+            "title": "Pendingreports"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "since",
+          "members",
+          "kidsMembers",
+          "children",
+          "readBooks",
+          "literacyAssessments",
+          "posts",
+          "comments",
+          "reports",
+          "pendingReports"
+        ],
+        "title": "AdminStatsResponse",
+        "description": "우리 DB의 건수 집계. 옛 통계의 방문·사용 시간은 없다(버린 사용 기록 표를 읽던 숫자)."
+      },
+      "AdminUser": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nickname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nickname"
+          },
+          "authProvider": {
+            "type": "string",
+            "title": "Authprovider"
+          },
+          "isAdmin": {
+            "type": "boolean",
+            "title": "Isadmin"
+          },
+          "childCount": {
+            "type": "integer",
+            "title": "Childcount"
+          },
+          "postCount": {
+            "type": "integer",
+            "title": "Postcount"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "deletedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deletedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nickname",
+          "authProvider",
+          "isAdmin",
+          "childCount",
+          "postCount",
+          "createdAt",
+          "deletedAt"
+        ],
+        "title": "AdminUser"
+      },
+      "AdminUserListResponse": {
+        "properties": {
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminUser"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "total",
+          "items"
+        ],
+        "title": "AdminUserListResponse",
+        "description": "가입 최신순."
+      },
       "Assessment": {
         "properties": {
           "id": {
@@ -9012,6 +11459,109 @@
         ],
         "title": "CreateManualBookRequest",
         "description": "직접 입력 도서 등록 본문. 검색에 없는 책(ISBN 없는 책)을 회원이 직접 만든다.\n\n만든 회원만 볼 수 있고 탈퇴하면 함께 지워진다(docs/08-shared-db.md 2장). 쪽수·표지는 받지\n않는다(보내도 무시한다). 같은 제목·저자로 다시 등록해도 막지 않고 새 도서가 생긴다(#56 결정)."
+      },
+      "CreateNoticeRequest": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "유아동 독서 고민",
+              "유아동 교육 고민",
+              "자유게시판"
+            ],
+            "title": "Category"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 5000,
+            "minLength": 1,
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "title",
+          "content"
+        ],
+        "title": "CreateNoticeRequest",
+        "description": "공지 글. 작성자는 '북콕 운영팀'으로 보이고 커뮤니티 목록 맨 위에 온다."
+      },
+      "CreatePopupRequest": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "imageUrl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imageurl"
+          },
+          "linkUrl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linkurl"
+          },
+          "isActive": {
+            "type": "boolean",
+            "title": "Isactive",
+            "default": true
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiresat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "CreatePopupRequest"
       },
       "CreatePostRequest": {
         "properties": {
@@ -10493,6 +13043,163 @@
         ],
         "title": "LikeResponse"
       },
+      "LiteracyItem": {
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Questionid"
+          },
+          "gradeLevel": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gradelevel"
+          },
+          "passageTitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passagetitle"
+          },
+          "area": {
+            "type": "string",
+            "title": "Area"
+          },
+          "questionType": {
+            "type": "string",
+            "title": "Questiontype"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "attemptCount": {
+            "type": "integer",
+            "title": "Attemptcount"
+          },
+          "accuracyRate": {
+            "type": "number",
+            "title": "Accuracyrate"
+          },
+          "unsureRate": {
+            "type": "number",
+            "title": "Unsurerate"
+          },
+          "avgTimeSec": {
+            "type": "number",
+            "title": "Avgtimesec"
+          },
+          "discriminationIndex": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discriminationindex"
+          },
+          "needsReview": {
+            "type": "boolean",
+            "title": "Needsreview"
+          },
+          "reviewReasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reviewreasons"
+          }
+        },
+        "type": "object",
+        "required": [
+          "questionId",
+          "gradeLevel",
+          "passageTitle",
+          "area",
+          "questionType",
+          "question",
+          "attemptCount",
+          "accuracyRate",
+          "unsureRate",
+          "avgTimeSec",
+          "discriminationIndex",
+          "needsReview",
+          "reviewReasons"
+        ],
+        "title": "LiteracyItem"
+      },
+      "LiteracyItemsResponse": {
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/LiteracyItemsSummary"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LiteracyItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "items"
+        ],
+        "title": "LiteracyItemsResponse",
+        "description": "검수된 문항별 응답 분석(옛 `get_literacy_item_analytics`). 재검수 필요 문항이 먼저 온다."
+      },
+      "LiteracyItemsSummary": {
+        "properties": {
+          "totalResponses": {
+            "type": "integer",
+            "title": "Totalresponses"
+          },
+          "uniqueItemsTested": {
+            "type": "integer",
+            "title": "Uniqueitemstested"
+          },
+          "totalVerifiedItems": {
+            "type": "integer",
+            "title": "Totalverifieditems"
+          },
+          "avgAccuracyRate": {
+            "type": "number",
+            "title": "Avgaccuracyrate"
+          },
+          "avgUnsureRate": {
+            "type": "number",
+            "title": "Avgunsurerate"
+          },
+          "flaggedCount": {
+            "type": "integer",
+            "title": "Flaggedcount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "totalResponses",
+          "uniqueItemsTested",
+          "totalVerifiedItems",
+          "avgAccuracyRate",
+          "avgUnsureRate",
+          "flaggedCount"
+        ],
+        "title": "LiteracyItemsSummary"
+      },
       "ManualBookListResponse": {
         "properties": {
           "items": {
@@ -10597,6 +13304,24 @@
           "createdAt"
         ],
         "title": "MeResponse"
+      },
+      "Metric": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "inPeriod": {
+            "type": "integer",
+            "title": "Inperiod"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "inPeriod"
+        ],
+        "title": "Metric"
       },
       "Passage": {
         "properties": {
@@ -11859,6 +14584,58 @@
         ],
         "title": "ReportListResponse"
       },
+      "ReportTarget": {
+        "properties": {
+          "postId": {
+            "type": "integer",
+            "title": "Postid"
+          },
+          "commentId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commentid"
+          },
+          "postTitle": {
+            "type": "string",
+            "title": "Posttitle"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "authorId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Authorid"
+          },
+          "authorNickname": {
+            "type": "string",
+            "title": "Authornickname"
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "title": "Isdeleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "postId",
+          "commentId",
+          "postTitle",
+          "content",
+          "authorId",
+          "authorNickname",
+          "isDeleted"
+        ],
+        "title": "ReportTarget",
+        "description": "신고한 글·댓글의 지금 상태. 대상이 사라졌으면(탈퇴로 지워짐 등) 신고의 `target`이 null."
+      },
       "ReviewItem": {
         "properties": {
           "id": {
@@ -12420,6 +15197,19 @@
         "title": "UpdateChildRequest",
         "description": "보낸 필드만 고친다. 하나 이상 보내야 한다.\n\n이름·별명은 null로 지울 수 없다. 생년월일·성별·관심 주제·연령 구분은 null로 지운다.\n연령 구분을 null로 지우거나, `ageGroup` 없이 생년월일만 고치면 생년월일로 계산한 값이 나간다.\n생년월일·성별·관심 주제·연령 구분은 Cloud SQL 전환(`KIDS_CLOUDSQL_ENABLED`) 뒤에만 고칠 수 있다."
       },
+      "UpdateCommentRequest": {
+        "properties": {
+          "isDeleted": {
+            "type": "boolean",
+            "title": "Isdeleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "isDeleted"
+        ],
+        "title": "UpdateCommentRequest"
+      },
       "UpdateGoalRequest": {
         "properties": {
           "goalType": {
@@ -12579,6 +15369,115 @@
         ],
         "title": "UpdateMeRequest"
       },
+      "UpdatePopupRequest": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "imageUrl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imageurl"
+          },
+          "linkUrl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linkurl"
+          },
+          "isActive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isactive"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiresat"
+          }
+        },
+        "type": "object",
+        "title": "UpdatePopupRequest",
+        "description": "보낸 필드만 바꾼다. content·imageUrl·linkUrl·expiresAt은 null을 보내면 지운다."
+      },
+      "UpdatePostRequest": {
+        "properties": {
+          "isNotice": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isnotice"
+          },
+          "isDeleted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isdeleted"
+          }
+        },
+        "type": "object",
+        "title": "UpdatePostRequest"
+      },
       "UpdateRecordRequest": {
         "properties": {
           "readDate": {
@@ -12661,6 +15560,50 @@
         "type": "object",
         "title": "UpdateRecordRequest",
         "description": "PATCH 본문. 보낸 필드만 바꾼다.\n\n`review`는 null 또는 공백뿐인 문자열로, `categoryOverride`는 null로 지울 수 있다.\n`readDate`·`rating`은 지울 수 없다. 바꿀 내용이 하나도 없으면 400이다."
+      },
+      "UpdateReportRequest": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "resolved",
+              "rejected"
+            ],
+            "title": "Status"
+          },
+          "replyContent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replycontent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "UpdateReportRequest",
+        "description": "처리(resolved)는 답변이 필요하고, 반려(rejected)는 답변을 함께 남길 수 있다."
+      },
+      "UpdateUserRequest": {
+        "properties": {
+          "isAdmin": {
+            "type": "boolean",
+            "title": "Isadmin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "isAdmin"
+        ],
+        "title": "UpdateUserRequest"
       },
       "app__modules__bookok__goals__schemas__GoalItem": {
         "properties": {

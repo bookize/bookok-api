@@ -318,6 +318,7 @@ uv run python -m jobs.migrate_kids --source postgresql://.../복원한_DB --appl
 
      키즈 라우터에 이 표에 없는 `public` 작업이 필요해지면 `api_core`로 역할을 바꾸지 말고 이 표를 고친다.
    - Cloud Run이 접속하는 로그인 역할은 두 역할의 멤버지만 **자기 권한은 없다**. 요청 트랜잭션 시작 때 키즈 라우터는 `SET LOCAL ROLE api_kids`, 나머지는 `SET LOCAL ROLE api_core`를 건다. 역할을 거는 것을 잊으면 권한 오류로 끝난다(닫힌 쪽으로 실패).
+   - 키즈 관리자 API(`/api/v1/kids/admin/*`, `users.is_admin` 회원만)는 `SET LOCAL ROLE api_kids_admin`을 건다(`0014`). 회원 목록 컬럼과 `is_admin` 수정, 커뮤니티 글·댓글·신고·팝업 관리, 통계용 건수(자녀·독서 기록·진단은 `id`·`created_at`만, 문항 응답은 분석 컬럼만)만 갖는다. 자녀 이름·생년월일, 진단 결과 문장, Firebase uid는 읽지 못한다. 본인 행 RLS가 있는 표에는 이 역할만의 읽기·수정 정책을 더했다.
    - 마이그레이션 역할(테이블 주인)은 따로 둔다. 탈퇴 삭제 작업은 같은 로그인으로 `SET LOCAL ROLE api_purge`를 건다(`users` 조회·삭제와 외부 삭제 목록 `account_deletion_tasks` 관리만, 회원 데이터는 읽지 못함). 연관 데이터의 연쇄 삭제는 외래 키가 테이블 주인 권한으로 하므로 `api_purge`에 따로 주지 않는다.
 3. **RLS(B)**: 도서 참조 테이블의 INSERT·UPDATE에는 2장 "탈퇴와 삭제"의 직접 입력 도서 소유 검사(`WITH CHECK`)도 건다. 회원 데이터 테이블(`kids.children`, `kids.read_books`, `kids.reading_goals`, `kids.literacy_assessments`, `reading_records` 등)에 `user_id`(또는 `parent_id`) `= current_setting('app.user_id')` 정책을 건다. 성인 `0001_init.sql`의 `(SELECT current_setting(...))` 방식을 따른다. 자녀를 참조하는 키즈 테이블(`read_books`, `reading_goals`, `literacy_assessments`, `guardian_consents`)의 INSERT·UPDATE에는 자녀 소유 검사(그 자녀의 `parent_id = user_id`)도 건다. 외래 키 검사가 RLS를 거치지 않아 `kids.children`의 RLS만으로는 다른 회원의 자녀 id를 넣는 것을 막지 못한다(`0009`). 지문·문항 같은 콘텐츠 테이블은 회원 데이터가 아니라 RLS 대신 역할 권한으로만 막는다.
 

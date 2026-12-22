@@ -190,7 +190,7 @@ def user_rate_limit(name: str, max_calls: int, period: float) -> Callable[..., A
 
 GCP 권한이 필요한 작업이다. 코드 PR과 함께 체크리스트로 진행한다.
 
-- Cloud SQL 사용자 분리: 마이그레이션 역할(테이블 주인), 앱 로그인 역할(자기 권한 없이 `api_core`·`api_kids`·`api_purge` 멤버). 삭제 작업은 같은 로그인으로 트랜잭션마다 `api_purge`를 건다
+- Cloud SQL 사용자 분리: 마이그레이션 역할(테이블 주인), 앱 로그인 역할(자기 권한 없이 `api_core`·`api_kids`·`api_kids_admin`·`api_purge` 멤버). 삭제 작업은 같은 로그인으로 트랜잭션마다 `api_purge`를 건다
 - 탈퇴 삭제 작업: Cloud Run 작업 `bookok-api-delete-accounts`(`python -m jobs.delete_accounts`)와 매일 스케줄. 작업의 서비스 계정에 Firebase Authentication Admin(`roles/firebaseauth.admin`) 권한. Firebase 계정 삭제는 메타데이터 서버 토큰으로 Identity Toolkit REST를 부른다
 - Secret Manager: `SUPABASE_DATABASE_URL`, Supabase JWT 비밀키(HS256, `SUPABASE_JWT_SECRET`), Apple 로그인 키(`.p8`), 전환기 Supabase 계정 삭제용 `SUPABASE_SERVICE_ROLE_KEY`(#52까지)
 - 설정값: `FIREBASE_PROJECT_ID`(`bookok-491905`), `SUPABASE_URL`, `SUPABASE_JWT_SECRET`(Secret Manager)은 PR 2, `DB_ROLE_SWITCH`는 PR 3, `KIDS_SUPABASE_ENABLED`, `SUPABASE_DATABASE_URL`(Secret Manager), `APP_CHECK_MODE_KIDS`, `FIREBASE_PROJECT_NUMBER`, `APP_CHECK_APP_IDS`는 PR 4, `KIDS_CLOUDSQL_ENABLED`는 #50, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`(Secret Manager), `APPLE_CLIENT_IDS`는 PR 5a, `SUPABASE_SERVICE_ROLE_KEY`(Secret Manager)는 PR 5b에서 추가. 모두 꺼진 기본값이라 넣지 않아도 지금 동작 그대로다
@@ -199,13 +199,14 @@ GCP 권한이 필요한 작업이다. 코드 PR과 함께 체크리스트로 진
 
 배포된 서버에 영향이 없도록 단계마다 되돌릴 수 있게 나눈다. 1은 언제 해도 동작이 바뀌지 않고, 실제로 바뀌는 것은 3뿐이다.
 
-1. **마이그레이션 `0005`·`0006` 적용**(`bookok-api-migrate`). 역할(`api_core`·`api_kids`·`api_purge`, 접속 불가), 권한, RLS가 생긴다. 지금 서버는 테이블 주인으로 접속하고 `DB_ROLE_SWITCH`가 꺼져 있어 그대로 동작한다.
+1. **마이그레이션 `0005`·`0006`(키즈 관리자는 `0014`까지) 적용**(`bookok-api-migrate`). 역할(`api_core`·`api_kids`·`api_kids_admin`·`api_purge`, 접속 불가), 권한, RLS가 생긴다. 지금 서버는 테이블 주인으로 접속하고 `DB_ROLE_SWITCH`가 꺼져 있어 그대로 동작한다.
 2. **앱 로그인 사용자 만들기**. `gcloud sql users create`로 만든 사용자는 `cloudsqlsuperuser` 멤버가 되므로, 테이블 주인 사용자로 SQL을 실행해 만든다.
    ```sql
    CREATE ROLE bookok_api LOGIN NOINHERIT PASSWORD '<Secret Manager에 둘 값>';
-   GRANT api_core, api_kids, api_purge TO bookok_api;
+   GRANT api_core, api_kids, api_kids_admin, api_purge TO bookok_api;
    GRANT CONNECT ON DATABASE <DB 이름> TO bookok_api;
    ```
+   이미 만든 사용자에게는 `0014` 적용 뒤 `GRANT api_kids_admin TO bookok_api;`만 더한다(역할 전환 전에는 쓰지 않는다).
    만들기만 해서는 아무 것도 바뀌지 않는다. 이름이 `bookok_app`이 아닌 것은 그 이름이 이미 테이블 주인(마이그레이션·지금 서버 접속)이라서다(`10-prod-db.md`).
 3. **서비스 전환**(한 번에, 같은 리비전으로):
    - 서비스의 `DATABASE_URL`을 `bookok_api` 접속으로 바꾼다. 마이그레이션 작업(`bookok-api-migrate`)은 계속 주인 접속을 쓰므로 시크릿을 나눈다(예: 서비스용 `DATABASE_URL_APP`, 작업용 기존 `DATABASE_URL`).

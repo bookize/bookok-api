@@ -57,6 +57,10 @@ class AccountDeleted(Exception):
     """탈퇴를 요청해 유예 중인 회원이다. 403 {"error": "account_deleted"}."""
 
 
+class AdminRequired(Exception):
+    """관리자(`users.is_admin`)만 부를 수 있는 경로다. 403 {"error": "admin_required"}."""
+
+
 class ReauthRequired(Exception):
     """최근에 다시 로그인해야 하는 요청(탈퇴)이다. 401 {"error": "reauth_required"}."""
 
@@ -130,6 +134,10 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AccountDeleted)
     async def account_deleted(_: Request, exc: AccountDeleted) -> JSONResponse:
         return JSONResponse(status_code=403, content={"error": "account_deleted"})
+
+    @app.exception_handler(AdminRequired)
+    async def admin_required(_: Request, exc: AdminRequired) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"error": "admin_required"})
 
     @app.exception_handler(ReauthRequired)
     async def reauth_required(_: Request, exc: ReauthRequired) -> JSONResponse:
