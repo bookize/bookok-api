@@ -30,7 +30,7 @@ Cloud Scheduler(매일 04:30 KST) ▶ Cloud Run Job bookok-api-delete-accounts(�
 | Cloud Scheduler | `bookok-api-purge-daily` | `0 4 * * *` Asia/Seoul, 서비스 계정 `purge-scheduler`(작업 실행 권한만) |
 | Cloud Scheduler | `bookok-api-delete-accounts-daily` | `30 4 * * *` Asia/Seoul, 같은 `purge-scheduler`(이 작업의 `roles/run.invoker`만) |
 | Cloud Storage | `bookok-db-transfer-bookok-491905` | DB 덤프를 옮길 때만 쓴다. `final/` 아래는 30일 뒤 자동 삭제(수명 주기 규칙, 삭제 후 7일 복구 가능). 지금은 옛 `bookok-dev-db` 최종 내보내기 하나(2026-12-21) |
-| Cloud Storage | `bookok-kids-community-bookok-491905` | 키즈 커뮤니티 이미지(#50 7번). 서울 리전, 공개 접근 차단, 균일 버킷 수준 액세스. `api-gateway`에 `roles/storage.objectCreator`·`roles/storage.objectViewer`만. 이미지는 서버가 전달한다(아래 "키즈 커뮤니티 이미지 버킷") |
+| Cloud Storage | `bookok-kids-community-bookok-491905` | 키즈 커뮤니티 이미지(#50 7번, 2026-12-22 생성). 서울 리전, 공개 접근 차단, 균일 버킷 수준 액세스. `api-gateway`에 `roles/storage.objectCreator`·`roles/storage.objectViewer`만. 이미지는 서버가 전달한다(아래 "키즈 커뮤니티 이미지 버킷") |
 | 서비스 계정 | `api-gateway` | `bookok-api` 서비스와 `bookok-api-purge`의 실행 계정(옛 Hono 때 만든 이름). **지우면 서비스가 멈춘다** |
 | 이미지 | `asia-northeast3-docker.pkg.dev/bookok-491905/bookok/api:<커밋>-<설명>` | 저장소 루트 `Dockerfile` |
 
