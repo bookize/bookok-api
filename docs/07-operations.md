@@ -5,8 +5,7 @@
 ## 구성
 
 ```
-클라이언트 ──HTTPS──▶ https://bookok-api-899136641561.asia-northeast3.run.app (웹·성인 앱, 4단계 전까지)
-          └─HTTPS──▶ https://api.bookok.kr ─▶ 외부 애플리케이션 부하 분산기(34.160.202.51) ─▶ 서버리스 NEG
+클라이언트 ──HTTPS──▶ https://api.bookok.kr ─▶ 외부 애플리케이션 부하 분산기(34.160.202.51) ─▶ 서버리스 NEG
                       Cloud Run bookok-api ──▶ Cloud SQL bookok-prod-db (공통·성인·키즈)
                                            └──▶ Neon Postgres (웹 추천·피드백·클릭, WEB_DATABASE_URL)
 Cloud Scheduler(매일 04:00 KST) ▶ Cloud Run Job bookok-api-purge(90일 삭제, WEB_DATABASE_URL 필수)
@@ -15,12 +14,12 @@ Cloud Scheduler(매일 04:30 KST) ▶ Cloud Run Job bookok-api-delete-accounts(�
 
 `api.bookok.kr`(PM 기준서 2026-12-10의 도메인)은 키즈 앱이 이 API를 호출하기 전(#50)에 연결한다. 서울 리전은 Cloud Run 도메인 매핑을 지원하지 않아 로드밸런서(월 약 $18)가 필요하므로, 그전까지는 웹(#49)도 `run.app` 주소를 직접 호출한다(2026-12-10 결정). 앱에 넣은 주소는 바꾸려면 스토어 배포가 필요하니 앱은 처음부터 `api.bookok.kr`을 쓴다(아래 "api.bookok.kr 연결" 참고).
 
-2026-12-21 PM 비용 승인(월 약 $18~20, #50) 뒤 로드밸런서를 만들고 `api.bookok.kr`을 연결했다(아래 절차 1~3). 웹·성인 앱은 4단계(호출 주소 전환일)까지 계속 `run.app`을 부르고, 서비스 설정(`TRUSTED_PROXY_HOPS=1`, ingress 전체 허용)도 그때까지 그대로다.
+2026-12-21 PM 비용 승인(월 약 $18~20, #50) 뒤 로드밸런서를 만들고 `api.bookok.kr`을 연결했다(아래 절차 1~3). 2026-12-22 웹(`bookok-web`)의 호출 주소를 `api.bookok.kr`로 바꿔 배포하고 곧바로 4단계(`TRUSTED_PROXY_HOPS=2`, ingress 로드밸런서만 허용)를 적용했다. 이제 `run.app` 주소는 외부에서 부를 수 없다(404).
 
 | 리소스 | 이름 | 비고 |
 |---|---|---|
 | Cloud SQL | `bookok-prod-db` | PostgreSQL 17, `db-f1-micro`, 단일 존, 자동 백업 14개(03:00 KST), PITR 7일, 삭제 방지(#51, 2026-12-14 전환). 콘솔의 "자동 장애 조치 없음"·"다른 지역 복제 없음" 권장은 비용(HA는 DB 비용 약 2배) 때문에 출시 뒤 사용량을 보고 다시 정한다. 옛 인스턴스 `bookok-dev-db`는 2026-12-21 삭제(#87) |
-| Cloud Run 서비스 | `bookok-api` | 인스턴스 최소·최대 1(호출 제한이 메모리 기반, #54). ingress 전체 허용(`run.app` 직접 호출). 4단계(호출 주소 전환일)부터 로드밸런서만 허용 |
+| Cloud Run 서비스 | `bookok-api` | 인스턴스 최소·최대 1(호출 제한이 메모리 기반, #54). ingress `internal-and-cloud-load-balancing`(로드밸런서만 허용, 2026-12-22). `run.app` 직접 호출은 404 |
 | 고정 IP | `bookok-api-ip` | 전역 IPv4 `34.160.202.51`(2026-12-21, #50). Cloudflare `api` A 레코드(DNS only)가 가리킨다. 지우면 IP가 바뀌어 DNS도 고쳐야 한다 |
 | 로드밸런서 | `bookok-api-neg` → `bookok-api-backend` → `bookok-api-urlmap` → `bookok-api-https-proxy` → `bookok-api-https` | 전역 외부 애플리케이션 부하 분산기(`EXTERNAL_MANAGED`). 서버리스 NEG(`asia-northeast3`, `bookok-api`), 백엔드 로깅 끔, 443만(HTTP 80 없음). 전달 규칙이 있는 동안 월 약 $18 과금 |
 | 인증서 | `bookok-api-cert` | Google 관리형, `api.bookok.kr`. 자동 갱신은 DNS가 이 IP를 가리키고 프록시(주황 구름)가 꺼져 있어야 된다 |
@@ -41,7 +40,7 @@ Cloud Scheduler(매일 04:30 KST) ▶ Cloud Run Job bookok-api-delete-accounts(�
 | 이름 | 운영 값 | 뜻 |
 |---|---|---|
 | `WEB_DATABASE_URL` | Secret Manager | 웹(`bookok-web`, `app/modules/web/`) 전용 Neon Postgres 접속 주소. **필수**: 코어 DB로 폴백하지 않으며, `bookok-api`(전체 앱)와 웹 전용 앱은 이 값이 없으면 시작하지 않는다. 웹 스키마(`migrations_web`)는 코어 DB에 없어 폴백하면 추천 저장이 조용히 실패하기 때문이다. `jobs/purge.py`와 `alembic -n alembic_web`도 이 값을 사용하며 `DB_ROLE_SWITCH`는 적용하지 않는다 |
-| `TRUSTED_PROXY_HOPS` | `1` | `X-Forwarded-For`에서 믿을 프록시 수. `run.app` 직접은 1(Cloud Run 앞단이 사용자 IP를 맨 오른쪽에 붙인다). 로드밸런서 경유는 2(`<사용자>, <로드밸런서>`) |
+| `TRUSTED_PROXY_HOPS` | `2` (2026-12-22, 로드밸런서 경유) | `X-Forwarded-For`에서 믿을 프록시 수. `run.app` 직접은 1(Cloud Run 앞단이 사용자 IP를 맨 오른쪽에 붙인다). 로드밸런서 경유는 2(`<사용자>, <로드밸런서>`) |
 | `CORS_ORIGINS` | `["https://bookok.kr"]` | 브라우저가 직접 호출하는 웹 출처. 성인 앱(Next.js 웹 + Capacitor WebView)이 `bookok-api`를 직접 부르게 되면(#56) 옛 Hono의 기본값인 `https://app.bookok.kr`, `capacitor://localhost`(iOS), `https://localhost`(Android)도 필요하다. WebView도 브라우저처럼 CORS를 적용한다. 허용 메서드는 `GET`·`POST`·`PATCH`·`DELETE` |
 | `FIREBASE_PROJECT_ID` | `bookok-491905` | Firebase ID 토큰의 aud·iss 검증(#48). 비우면 로그인 API가 모두 401 |
 | `SUPABASE_URL` | `https://<키즈 Supabase 프로젝트>.supabase.co` | 전환기 Supabase 토큰의 iss 검증(#48, #53까지) |
@@ -120,7 +119,7 @@ done
 
 | 항목 | 기준 |
 |---|---|
-| 업타임 체크 | `https://api.bookok.kr/health`, 5분마다, 본문에 `"status":"ok"`(`bookok-api-health-api-bookok-kr-HZF-S0vKBBA`, 2026-12-21). 알림 `bookok-api 업타임 실패`가 이 체크를 본다. 옛 `run.app` 체크(`bookok-api-health-2jWOlOxzqWY`)는 알림 없이 남겨 두었다가 4단계 날 지운다 |
+| 업타임 체크 | `https://api.bookok.kr/health`, 5분마다, 본문에 `"status":"ok"`(`bookok-api-health-api-bookok-kr-HZF-S0vKBBA`, 2026-12-21). 알림 `bookok-api 업타임 실패`가 이 체크를 본다. 옛 `run.app` 체크는 4단계 뒤 지웠다(2026-12-22) |
 | 알림 `bookok-api 5xx (503 제외)` | 503이 아닌 5xx가 5분에 3건 초과 |
 | 알림 `bookok-api 503 지속` | 503이 10분에 20건 초과. 정보나루 지연으로 캐시가 빌 때의 503은 정상 범위라 잠깐은 알리지 않는다 |
 | 알림 `bookok-api 작업 실패 (90일 삭제·탈퇴 삭제)` | `bookok-api-purge`·`bookok-api-delete-accounts` 실행이 실패로 끝남(`run.googleapis.com/job/completed_execution_count`의 `result=failed`). 탈퇴 삭제는 회원이나 외부 계정 삭제가 하나라도 실패하면 실패다. 실패 항목은 다음 날 다시 시도된다 |
@@ -153,7 +152,7 @@ G forwarding-rules create bookok-api-https --global --load-balancing-scheme=EXTE
 
 그래서 1~3은 새 리소스를 더하기만 하고 **실제 사용자 트래픽은 보내지 않는다**(`/health` 확인과 업타임 체크만). 호출자의 주소 전환은 4 직전에 몰아서 배포하고 곧바로 4를 적용한다. 순서는 "모든 호출자 전환 준비 → 배포 → 즉시 4"다. 스토어 배포가 필요해 바로 옮길 수 없는 호출자가 있으면 4를 그 호출자가 옮겨질 때까지 미뤄야 하고, 그동안 먼저 옮긴 호출자의 사용자는 로드밸런서 주소 하나로 함께 세어진다. 이 위험을 받아들이지 않으면 다른 호출자의 전환도 함께 미룬다. 키즈 앱 테스트 빌드는 1~3 동안 `api.bookok.kr`을 불러도 되지만, 소수 테스트용일 때만이다.
 
-1~3은 2026-12-21에 마쳤다(#50). 고정 IP `34.160.202.51`, 인증서 `ACTIVE`(Google Trust Services, 자동 갱신). Cloudflare는 담당자에게 요청해 추가했다.
+1~3은 2026-12-21, 4·5는 2026-12-22에 마쳤다(#50). 고정 IP `34.160.202.51`, 인증서 `ACTIVE`(Google Trust Services, 자동 갱신). Cloudflare는 담당자에게 요청해 추가했다. 4 당시 `run.app` 호출자는 웹뿐이었고(성인 앱·스토어 빌드 없음), 5의 확인 결과는 400 60회·429 1회, 위조 헤더 429, `run.app` 404였고, 이 IP가 429인 동안 다른 IP(Cloud Shell)는 400, 직후 이 IP는 다시 429였다. 키즈 앱(새 RN 앱)이 `api.bookok.kr`로 출시되면 `TRUSTED_PROXY_HOPS=1`로 되돌리지 않는다(아래 4의 되돌리기 참고, #108).
 
 1. 위 리소스를 만들고(고정 IP는 `G addresses describe bookok-api-ip --global --format='value(address)'`), Cloudflare(`bookok.kr` 네임서버)에 `api` A 레코드 → 고정 IP를 **DNS only**로 추가한다. 프록시(주황 구름)를 켜면 인증서 발급과 IP 판별이 깨진다. 기존 `@`·`www`·`app` 레코드는 건드리지 않는다
 2. `gcloud compute ssl-certificates describe bookok-api-cert --global --format='value(managed.status)'`가 `ACTIVE`가 될 때까지 기다린 뒤(15~60분), `curl https://api.bookok.kr/health`가 응답하는지 본다
@@ -174,9 +173,9 @@ G forwarding-rules create bookok-api-https --global --load-balancing-scheme=EXTE
    - 빠뜨린 `run.app` 호출자를 잠시 살릴 때: `--ingress all`만 적용하고 `TRUSTED_PROXY_HOPS=2`는 그대로 둔다. 그동안 `run.app` 요청은 `X-Forwarded-For` 값이 하나뿐이라 Cloud Run 앞단 주소 하나로 함께 세어지고, 위조한 `X-Forwarded-For`로 제한을 피할 수 있다. 그 호출자를 옮기는 동안만 짧게 열고 다시 `--ingress internal-and-cloud-load-balancing`으로 막는다
    - `TRUSTED_PROXY_HOPS=1`로 되돌릴 때(웹·성인 앱을 `run.app`으로 되돌리는 경우): 순서는 ① `--ingress all`(HOPS=2 유지) ② 호출자 주소를 `run.app`으로 되돌려 배포 ③ `--update-env-vars TRUSTED_PROXY_HOPS=1`. ①을 먼저 해야 되돌린 호출자가 막히지 않는다. ①~③ 사이 `run.app` 요청은 위 경우처럼 앞단 주소 하나로 세어지고 위조 `X-Forwarded-For`로 제한을 피할 수 있으니 길게 끌지 않는다. ③ 뒤에는 `api.bookok.kr`로 오는 요청이 로드밸런서 주소 하나로 세어진다
    - 키즈 앱이 `api.bookok.kr`로 출시된 뒤에는 설치된 앱을 되돌릴 수 없으므로 `TRUSTED_PROXY_HOPS=1`로 되돌리지 않는다(키즈 앱 사용자 전체가 IP 하나로 묶인다). 문제는 ingress만 잠시 여는 첫 번째 방법이나 로드밸런서를 고쳐서 푼다
-5. IP 판별을 확인한다. `/api/books/abc`(잘못된 ISBN이라 외부 API를 부르지 않고 400)는 IP당 1분에 60회까지라 61번째부터 429가 난다
+5. IP 판별을 확인한다. `/api/v1/books/abc`(잘못된 ISBN이라 외부 API를 부르지 않고 400)는 IP당 1분에 60회까지라 61번째부터 429가 난다
    ```bash
-   U=https://api.bookok.kr/api/books/abc
+   U=https://api.bookok.kr/api/v1/books/abc
    for i in $(seq 61); do curl -s -o /dev/null -w '%{http_code}\n' ${U}; done | sort | uniq -c  # 400 60, 429 1
    curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: 203.0.113.7' ${U}             # 429여야 한다
    curl -s -o /dev/null -w '%{http_code}\n' ${U/api.bookok.kr/bookok-api-899136641561.asia-northeast3.run.app}  # 403·404(막힘)
