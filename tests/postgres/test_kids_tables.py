@@ -218,16 +218,14 @@ def test_item_responses_survive_assessment_deletion(members, owner_engine):
     )
 
 
-@pytest.mark.parametrize("table", ["posts", "comments", "reports"])
-def test_community_tables_closed_until_api(members, owner_engine, table):
-    """구조만 있고 권한은 커뮤니티 API를 옮길 때(#50) 준다. 그 전까지 두 역할 모두 거부된다.
-
-    서평(`reviews`)은 키즈 API가 열었다(0011, tests/postgres/test_kids_api.py).
-    """
+@pytest.mark.parametrize(
+    "table", ["posts", "comments", "reports", "post_likes", "post_views", "user_blocks", "popups"]
+)
+def test_community_tables_closed_to_core_role(members, owner_engine, table):
+    """커뮤니티 표는 키즈 API(0013, tests/postgres/test_kids_community.py)만 연다."""
     a, _ = members
     owner_scalar(owner_engine, f"SELECT count(*) FROM kids.{table}")  # noqa: S608  고정 목록
-    for role in ("api_kids", "api_core"):
-        assert_denied(f"SELECT 1 FROM kids.{table}", role, a)  # noqa: S608  고정 목록
+    assert_denied(f"SELECT 1 FROM kids.{table}", "api_core", a)  # noqa: S608  고정 목록
 
 
 def test_item_responses_are_write_only_for_kids_role(members):

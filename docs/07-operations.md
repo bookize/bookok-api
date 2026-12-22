@@ -29,6 +29,7 @@ Cloud Scheduler(매일 04:30 KST) ▶ Cloud Run Job bookok-api-delete-accounts(�
 | Cloud Scheduler | `bookok-api-purge-daily` | `0 4 * * *` Asia/Seoul, 서비스 계정 `purge-scheduler`(작업 실행 권한만) |
 | Cloud Scheduler | `bookok-api-delete-accounts-daily` | `30 4 * * *` Asia/Seoul, 같은 `purge-scheduler`(이 작업의 `roles/run.invoker`만) |
 | Cloud Storage | `bookok-db-transfer-bookok-491905` | DB 덤프를 옮길 때만 쓴다. `final/` 아래는 30일 뒤 자동 삭제(수명 주기 규칙, 삭제 후 7일 복구 가능). 지금은 옛 `bookok-dev-db` 최종 내보내기 하나(2026-12-21) |
+| Cloud Storage | `bookok-kids-community-bookok-491905` | 키즈 커뮤니티 이미지(#50 7번, 2026-12-22 생성). 서울 리전, 공개 접근 차단, 균일 버킷 수준 액세스. `api-gateway`에 `roles/storage.objectCreator`·`roles/storage.objectViewer`만. 이미지는 서버가 전달한다(아래 "키즈 커뮤니티 이미지 버킷") |
 | 서비스 계정 | `api-gateway` | `bookok-api` 서비스와 `bookok-api-purge`의 실행 계정(옛 Hono 때 만든 이름). **지우면 서비스가 멈춘다** |
 | 이미지 | `asia-northeast3-docker.pkg.dev/bookok-491905/bookok/api:<커밋>-<설명>` | 저장소 루트 `Dockerfile` |
 
@@ -48,6 +49,7 @@ Cloud Scheduler(매일 04:30 KST) ▶ Cloud Run Job bookok-api-delete-accounts(�
 | `KIDS_SUPABASE_ENABLED` | `false` | 전환기 `/api/v1/kids/*`(구 `/api/kids/*`)가 Supabase에 연결한다(#52까지). 꺼져 있으면 연결하지 않고 503. 켜는 순서는 `09-shared-backend.md` 5장 |
 | `SUPABASE_DATABASE_URL` | Secret Manager | Supabase Postgres의 Supavisor **세션 모드**(포트 5432) 주소, `postgres` 사용자. `KIDS_SUPABASE_ENABLED`를 켤 때만 필요 |
 | `KIDS_LITERACY_SESSION_SECRET` | Secret Manager | 문해력 진단 세션 토큰의 HMAC 서명 키(32바이트 이상 임의 값, #50). 비어 있으면 문해력 진단 API는 503. 바꾸면 진행 중인 진단 세션(최대 2시간)은 다시 시작해야 한다. 코드·문서에 값을 적지 않는다 |
+| `KIDS_COMMUNITY_BUCKET` | `bookok-kids-community-bookok-491905` | 키즈 커뮤니티 이미지 버킷 이름(#50). 비어 있으면 이미지 올리기·보기는 503(글·댓글은 동작). `KIDS_CLOUDSQL_ENABLED`를 켤 때 함께 넣는다 |
 | `APP_CHECK_MODE_KIDS` | `off` | `/api/v1/kids/*`(구 `/api/kids/*`)의 App Check: `off`·`log`·`enforce`. `enforce`는 키즈 앱 강제 업데이트 뒤(#50) |
 | `FIREBASE_PROJECT_NUMBER` | 프로젝트 번호(숫자) | App Check 토큰의 aud·iss 검증. Firebase 콘솔 프로젝트 설정에서 확인. 비우면 App Check 토큰은 모두 무효 |
 | `APPLE_TEAM_ID`, `APPLE_KEY_ID` | Apple Developer 값 | 탈퇴할 때 Sign in with Apple 토큰 해지용 client secret 서명(#48). 비어 있으면 Apple 회원의 탈퇴는 503 |
@@ -86,6 +88,25 @@ gcloud run jobs execute bookok-api-migrate --region asia-northeast3 --wait
 4. **잔여 테이블 정리**: 이관 완료 후에도 Cloud SQL에 `recommendation_*` 테이블이 남아 있는 동안에는 `jobs/purge.py`가 Neon과 Cloud SQL 두 DB의 90일 경과 `concern`·`reason`을 함께 지운다. 이관 검증과 안정화가 끝나면 Cloud SQL에서 웹 4개 테이블을 비우거나 제거한다. **2026-12-21 완료**: 웹 DB는 서버를 나누지 않고 따로 관리하기로 해 마이그레이션 `0012`로 지웠다. 전환 전 기록(12-08~15, 추천 5건)은 확인용이라 옮기지 않았다(제거 후에는 `jobs/purge.py`가 코어 DB를 자동으로 건너뛴다).
 
 `bookize/bookok`의 `Deploy API` 워크플로는 같은 서비스 이름으로 배포해 이 서비스를 덮어쓰므로 꺼 두었다(#55). 다시 켜지 않는다.
+
+## 키즈 커뮤니티 이미지 버킷 (#50 7번)
+
+키즈 앱 2.0.0의 커뮤니티 이미지는 옛 Supabase Storage(`post_images`, 공개 URL) 대신 이 버킷에 둔다. 아이 사진이 올라올 수 있어 공개 URL을 만들지 않고, 글을 볼 수 있는 회원에게만 서버가 전달한다(`GET /api/v1/kids/posts/{id}/image`). 올릴 때 메타데이터(촬영 위치 등)를 지운다. 옛 Storage 파일은 테스트 데이터라 옮기지 않는다(#52).
+
+```bash
+P=bookok-491905; R=asia-northeast3
+BUCKET=gs://bookok-kids-community-$P
+gcloud storage buckets create $BUCKET --project=$P --location=$R \
+  --uniform-bucket-level-access --public-access-prevention
+SA=api-gateway@$P.iam.gserviceaccount.com
+for ROLE in roles/storage.objectCreator roles/storage.objectViewer; do
+  gcloud storage buckets add-iam-policy-binding $BUCKET --member=serviceAccount:$SA --role=$ROLE
+done
+```
+
+- 버킷만 만들면 운영에 영향이 없다(서버가 아직 읽지 않는다). `KIDS_COMMUNITY_BUCKET`은 `KIDS_CLOUDSQL_ENABLED`를 켤 때 함께 넣는다: `gcloud run services update bookok-api --region $R --update-env-vars KIDS_COMMUNITY_BUCKET=bookok-kids-community-$P`
+- 서비스 계정에는 지우기 권한을 주지 않는다. 글을 지워도 이미지는 버킷에 남지만(관리자 신고 확인용) 서버가 더는 전달하지 않는다. 탈퇴로 글이 지워진 이미지와 글에 쓰지 않은 이미지를 정리하는 작업은 출시 뒤 따로 정한다
+- 확인: 키즈 테스트 계정으로 이미지를 올리고 글을 써서 `imageUrl`이 200인지, `gcloud storage objects describe`로 `posts/<키>`가 있는지 본다. 버킷 주소로 직접 열면 403이어야 한다
 
 ## 개인정보와 로그
 

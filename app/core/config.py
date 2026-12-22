@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     # 대신 Cloud SQL을 읽는다. 꺼져 있으면 Cloud SQL 기반 키즈 API(자녀 추가·삭제, 독서 기록·목표,
     # 찜, 서평)는 503이다. #52 운영 이관과 키즈 앱 2.0.0 출시 때 켠다
     kids_cloudsql_enabled: bool = False
+    # 키즈 커뮤니티 이미지 버킷(공개 접근 차단, docs/07-operations.md).
+    # 비어 있으면 이미지 올리기·보기는 503.
+    # 서비스 계정에 이 버킷의 objectCreator·objectViewer가 필요하다
+    kids_community_bucket: str | None = None
     # 문해력 진단 세션 토큰의 HMAC 서명 키(Secret Manager, #50). 비어 있으면 문해력 진단 API는 503
     kids_literacy_session_secret: str | None = None
     # 탈퇴 삭제 작업이 이관 회원의 Supabase 계정을 지울 때만 쓴다(Secret Manager, #52까지).

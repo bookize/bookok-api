@@ -8,7 +8,15 @@ from fastapi.responses import JSONResponse
 from app.core.schema import CamelModel
 
 Source = Literal[
-    "data4library", "yes24", "embedding", "llm", "firebase", "supabase", "apple", "kids_store"
+    "data4library",
+    "yes24",
+    "embedding",
+    "llm",
+    "firebase",
+    "supabase",
+    "apple",
+    "kids_store",
+    "gcs",
 ]
 
 _LOC_SOURCES = {"body", "query", "path", "header", "cookie"}

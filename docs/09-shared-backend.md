@@ -168,7 +168,7 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 | 전환기 Supabase 토큰 | `DELETE /api/v1/me`는 403 `firebase_login_required`. Supabase 토큰에는 `auth_time`이 없어 같은 재인증 기준을 적용할 수 없고, 키즈 앱은 #53까지 기존 `delete-account`를 그대로 쓴다 |
 | 전환기 삭제(#52 전) | Firebase로 탈퇴한 회원의 키즈 데이터가 아직 Supabase에 있으면(#53이 #52보다 먼저 끝난 이관 회원) 삭제 작업이 Supabase Auth Admin API로 `auth.users`도 지운다. 기존 `delete-account`가 마지막에 부르는 것과 같은 API다. `SUPABASE_SERVICE_ROLE_KEY`가 없으면 목록에 남기고 실패로 알린다. `delete-account`는 Auth 계정을 지우기 전에 키즈 테이블 행을 직접 지우므로, 외래 키가 연쇄 삭제가 아닌 테이블이 있으면 Admin API가 실패한다(목록에 남아 알림). 켜기 전에 팀 테스트 계정으로 확인한다 |
 
-- Storage 이미지 삭제는 새 이미지 저장소가 정해진 뒤(#50 커뮤니티 이전)로 넘긴다. 기존 Storage 파일은 테스트 데이터라 옮기지 않는다(#52).
+- 커뮤니티 이미지는 공개 접근을 막은 버킷(`07-operations.md` "키즈 커뮤니티 이미지 버킷")에 두고 서버가 글을 볼 수 있는 회원에게만 전달한다. 탈퇴로 글이 지워지면 이미지는 더 전달되지 않지만 버킷 객체는 남는다. 객체 정리 작업은 출시 뒤 정한다(#50 7번). 기존 Storage 파일은 테스트 데이터라 옮기지 않는다(#52).
 - 삭제 작업은 삭제 전용 DB 역할 `api_purge`로 돈다(`users` 조회·삭제와 목록 관리만, 회원 데이터는 읽지 못함. 마이그레이션 `0006`).
 
 ## 7. 로그인 사용자 호출 제한
