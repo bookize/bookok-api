@@ -71,6 +71,25 @@ Firebase 토큰의 회원 찾기 순서:
   - #52는 이 회원을 옮기지 않고, 전환기에 만들어진 이 회원의 `users` 행도 지운다.
 - 약관 동의(`user_consents`)는 가입 처리와 별도 API로 받는다. 동의 흐름은 #47 추천안(계정 공통 + 서비스별 두 단계)을 따른다.
 
+### 키즈 회원 Firebase 가져오기 (#53)
+
+`jobs/import_kids_firebase`가 키즈 Supabase 덤프의 `auth.users`를 Identity Platform에 넣는다(`accounts:batchCreate`).
+
+| 항목 | 규칙 |
+|---|---|
+| uid | Supabase `auth.users.id` 문자열 그대로. 위 2번 단계로 `users.id`와 이어진다 |
+| 이메일·비밀번호 | 이메일은 소문자로, `email_confirmed_at`이 있으면 인증됨. `$2a$` bcrypt 해시를 그대로 넣는다(`hashAlgorithm=BCRYPT`) |
+| 소셜 | `identities.provider_id`를 공급자 고유 ID(`rawId`)로 연결: `google` → `google.com`, `apple` → `apple.com`, `kakao` → `oidc.kakao` |
+| 빼는 회원 | 위 이관 대상이 아닌 회원(탈퇴 상태), `auth.users.deleted_at`이 있는 회원, 공용 API 삭제 목록(`account_deletion_tasks`)에 있는 회원 |
+| 멈추는 경우 | 알 수 없는 제공자, bcrypt가 아닌 해시, 로그인할 방법이 없는 회원, 같은 이메일·공급자 ID가 둘. 아무것도 넣지 않는다 |
+| 다시 실행 | 이미 있는 uid는 건너뛰고 덮어쓰지 않는다(`allowOverwrite=false`, `sanityCheck=true`). 넣은 뒤 다시 조회해 회원 수와 로그인 방법별 연결 수를 확인한다 |
+
+- 기본은 원본만 읽는 시험 실행이다. `--apply --tenant <id>`는 리허설용 테넌트에, `--apply --production`은 운영 프로젝트에 넣는다(`DATABASE_URL` 필수).
+- 로컬에서는 `FIREBASE_ADMIN_ACCESS_TOKEN=$(gcloud auth print-access-token)`으로 토큰을 준다(Firebase Authentication Admin 권한). 없으면 Cloud Run 메타데이터 서버에서 받는다.
+- 출력은 건수와 오류 종류뿐이다(이메일·uid·번호는 `*`로 가린다).
+- 리허설에서 확인할 것: 들어간 회원 수, `oidc.kakao` 연결이 들어가는지(확인 출력의 `oidc.kakao` 건수, 안 들어가면 카카오 회원은 첫 로그인 때 서버가 카카오 고유 ID로 연결해야 한다). 실제 회원으로 로그인해 보지 않는다.
+- 리허설 테넌트에는 실제 회원 이메일이 들어가므로 확인이 끝나면 테넌트를 지운다.
+
 ### 인터페이스(예정)
 
 ```python

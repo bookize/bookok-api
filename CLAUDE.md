@@ -16,6 +16,7 @@
 - 90일 삭제: `uv run python -m jobs.purge` (매일 1회, `WEB_DATABASE_URL` 필수. 코어 DB의 웹 테이블은 `0012`로 지워 웹 DB만 정리한다. 실제 DB에 적용되니 로컬 실행 주의)
 - 탈퇴 삭제: `uv run python -m jobs.delete_accounts` (매일 1회, 실제 회원·Firebase 계정을 지우니 로컬에서 실행하지 않는다)
 - 키즈 이관: `uv run python -m jobs.migrate_kids --source <복원한 키즈 백업 DB> [--apply]` (1회용, `DATABASE_URL`의 실제 DB에 쓰니 로컬 실행 주의. 기본은 되돌리는 시험 실행)
+- 키즈 회원 Firebase 가져오기: `uv run python -m jobs.import_kids_firebase --source <복원한 키즈 백업 DB> [--apply --tenant <id> | --apply --production]` (#53, 기본은 Firebase를 부르지 않는 시험 실행. 리허설은 테스트 테넌트, `--production`은 실제 Firebase 계정을 만든다)
 
 ## 구조와 의존 규칙
 
