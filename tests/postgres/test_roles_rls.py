@@ -102,7 +102,14 @@ def test_core_role_cannot_touch_kids_schema(members):
 
 def test_kids_role_cannot_touch_adult_only_tables(members):
     a, _ = members
-    assert_denied("SELECT count(*) FROM user_consents", "api_kids", a)
+    # 동의 이력은 커뮤니티 이용 규약 확인용으로 읽기만 한다(0013, 본인 행만)
+    assert_denied(
+        "INSERT INTO user_consents (user_id, consent_type, version, app)"
+        " VALUES (:a, 'kids_community', 'v1', 'kids')",
+        "api_kids",
+        a,
+        a=a,
+    )
     assert_denied("SELECT count(*) FROM reading_records", "api_kids", a)
     assert_denied("UPDATE users SET nickname = 'x'", "api_kids", a)
 

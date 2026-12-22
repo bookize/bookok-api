@@ -8,7 +8,11 @@ from pydantic import Field, StringConstraints
 
 from app.core.schema import CamelModel
 
-ConsentType = Literal["terms", "privacy", "age14", "marketing", "concern_ai", "kids_terms"]
+# kids_community: 키즈 커뮤니티 이용 규약(옛 키즈 앱 profiles.eula_agreed_at).
+# 키즈 글·댓글 쓰기에 필요
+ConsentType = Literal[
+    "terms", "privacy", "age14", "marketing", "concern_ai", "kids_terms", "kids_community"
+]
 AppName = Literal["kids", "adult", "web"]
 Nickname = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
 

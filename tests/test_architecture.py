@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated, Union, get_args, get_origin
 
+from fastapi import Response
 from fastapi.routing import APIRoute, iter_route_contexts
 
 from app.core.schema import CamelModel
@@ -248,6 +249,9 @@ def test_all_api_routes_declare_camel_response_model() -> None:
         if not isinstance(route, APIRoute) or not path.startswith("/api/"):
             continue
         if route.status_code == 204:
+            continue
+        # 이미지 같은 바이너리 응답(response_class=Response)은 JSON 모델이 없다
+        if route.response_class is Response:
             continue
         checked += 1
         if route.response_model is None or not _contains_only_camel_models(route.response_model):
