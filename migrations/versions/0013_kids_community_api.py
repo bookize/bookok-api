@@ -117,14 +117,22 @@ def upgrade() -> None:
         "ix_kids_reports_target", "reports", ["target_type", "target_id"], schema="kids"
     )
 
-    for table in ("post_likes", "post_views"):
-        _per_member_table(table)
-        op.execute(f"GRANT SELECT, INSERT ON kids.{table} TO api_kids")
-        op.execute(f"ALTER TABLE kids.{table} ENABLE ROW LEVEL SECURITY")
-        op.execute(f"CREATE POLICY public_read ON kids.{table} FOR SELECT USING (true)")
-        op.execute(
-            f"CREATE POLICY insert_own ON kids.{table} FOR INSERT WITH CHECK (user_id = {APP_USER})"
-        )
+    # 좋아요·조회: 건수는 모두가 세고, 본인 행만 넣는다. 테이블마다 따로 적는다(projections의
+    # RLS 규칙이 반복문 안 f-string을 읽지 못한다)
+    _per_member_table("post_likes")
+    op.execute("GRANT SELECT, INSERT ON kids.post_likes TO api_kids")
+    op.execute("ALTER TABLE kids.post_likes ENABLE ROW LEVEL SECURITY")
+    op.execute("CREATE POLICY public_read ON kids.post_likes FOR SELECT USING (true)")
+    op.execute(
+        f"CREATE POLICY insert_own ON kids.post_likes FOR INSERT WITH CHECK (user_id = {APP_USER})"
+    )
+    _per_member_table("post_views")
+    op.execute("GRANT SELECT, INSERT ON kids.post_views TO api_kids")
+    op.execute("ALTER TABLE kids.post_views ENABLE ROW LEVEL SECURITY")
+    op.execute("CREATE POLICY public_read ON kids.post_views FOR SELECT USING (true)")
+    op.execute(
+        f"CREATE POLICY insert_own ON kids.post_views FOR INSERT WITH CHECK (user_id = {APP_USER})"
+    )
     # 좋아요 취소. 조회 기록은 지우지 않는다
     op.execute("GRANT DELETE ON kids.post_likes TO api_kids")
     op.execute(

@@ -81,13 +81,45 @@ def _keep_jpeg_segment(marker: int, payload: bytes) -> bool:
     return not (0xE1 <= marker <= 0xEF or marker == 0xFE)  # 나머지 APPn·주석은 버린다
 
 
+def _entropy_end(data: bytes, pos: int) -> int:
+    """스캔의 압축 데이터가 끝나는 위치(다음 마커의 0xFF). 마커 없이 파일이 끝나면 len(data).
+
+    압축 데이터 안의 `FF00`(0xFF 값)과 RST 마커(`FFD0`~`FFD7`)는 데이터로 본다.
+    """
+    while True:
+        i = data.find(b"\xff", pos)
+        if i < 0 or i + 1 >= len(data):
+            return len(data)
+        following = data[i + 1]
+        if following == 0x00 or 0xD0 <= following <= 0xD7:
+            pos = i + 2
+        elif following == 0xFF:  # 채움 바이트
+            pos = i + 1
+        else:
+            return i
+
+
 def _strip_jpeg(data: bytes) -> bytes:
-    """남길 세그먼트만 모은다. 회전 정보는 JFIF(APP0) 바로 뒤에 새 Exif로 넣는다."""
+    """남길 세그먼트와 스캔만 모은다. 회전 정보는 JFIF(APP0) 바로 뒤에 새 Exif로 넣는다.
+
+    프로그레시브 JPEG의 스캔 사이에 있는 세그먼트에도 같은 규칙을 쓰고, 첫 EOI 뒤의 바이트(모션
+    포토의 동영상, 보조 이미지 등)는 버린다.
+    """
     jfif = b""
     out = bytearray()
     orientation: int | None = None
+    scanned = False
     pos = 2
+
+    def finish() -> bytes:
+        if not scanned:  # 스캔 없이 끝난 파일
+            raise InvalidImage("깨진 JPEG입니다.")
+        exif = _orientation_segment(orientation) if orientation not in (None, 1) else b""
+        return b"\xff\xd8" + jfif + exif + bytes(out) + b"\xff\xd9"
+
     while True:
+        if pos >= len(data) and scanned:  # EOI 없이 끝난 파일은 EOI를 붙여 닫는다
+            return finish()
         # 마커 앞의 채움 바이트(0xFF)는 건너뛴다
         if pos >= len(data) or data[pos] != 0xFF:
             raise InvalidImage("깨진 JPEG입니다.")
@@ -97,9 +129,9 @@ def _strip_jpeg(data: bytes) -> bytes:
             raise InvalidImage("깨진 JPEG입니다.")
         marker = data[pos]
         pos += 1
-        if marker == 0xD9 or 0xD0 <= marker <= 0xD7 or marker == 0x01:  # 길이 없는 마커
-            if marker == 0xD9:  # 스캔 없이 끝난 파일
-                raise InvalidImage("깨진 JPEG입니다.")
+        if marker == 0xD9:
+            return finish()
+        if 0xD0 <= marker <= 0xD7 or marker == 0x01:  # 길이 없는 마커
             out += bytes((0xFF, marker))
             continue
         if pos + 2 > len(data):
@@ -109,11 +141,14 @@ def _strip_jpeg(data: bytes) -> bytes:
         if length < 2 or end > len(data):
             raise InvalidImage("깨진 JPEG입니다.")
         payload = data[pos + 2 : end]
-        if marker == 0xE1 and orientation is None:
+        if marker == 0xDA:  # 스캔 머리 + 압축 데이터
+            scan_end = _entropy_end(data, end)
+            out += b"\xff\xda" + data[pos:scan_end]
+            scanned = True
+            pos = scan_end
+            continue
+        if marker == 0xE1 and orientation is None and not scanned:
             orientation = _exif_orientation(payload)
-        if marker == 0xDA:  # 스캔 시작: 여기부터 끝까지 픽셀 데이터
-            exif = _orientation_segment(orientation) if orientation not in (None, 1) else b""
-            return b"\xff\xd8" + jfif + exif + bytes(out) + b"\xff\xda" + data[pos:]
         if marker == 0xE0 and not jfif and not out:
             jfif = b"\xff\xe0" + data[pos:end]
         elif _keep_jpeg_segment(marker, payload):

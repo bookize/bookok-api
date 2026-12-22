@@ -80,6 +80,35 @@ def test_jpeg_without_rotation_gets_no_exif():
     assert cleaned == b"\xff\xd8" + JFIF + DQT + SCAN
 
 
+def test_jpeg_drops_metadata_between_scans_and_after_eoi():
+    """프로그레시브 스캔 사이의 APP1(GPS)과 EOI 뒤의 모션 포토 데이터도 지운다(PR #111 리뷰)."""
+    scan1 = segment(0xDA, b"\x01\x01\x00\x00\x3f\x00") + b"\x12\xff\x00\x34\xff\xd0\x56"
+    scan2 = segment(0xDA, b"\x01\x01\x00\x01\x3f\x00") + b"\x78\x9a"
+    data = (
+        b"\xff\xd8"
+        + JFIF
+        + DQT
+        + scan1
+        + segment(0xE1, exif(6) + SECRET)  # 스캔 사이: 회전 정보로 쓰지 않고 버린다
+        + segment(0xFE, SECRET)
+        + scan2
+        + b"\xff\xd9"
+        + b"\x00\x00\x00\x18ftypmp42"
+        + SECRET  # 모션 포토 동영상
+    )
+    cleaned, _ = strip_metadata(data)
+    assert SECRET not in cleaned
+    assert b"ftyp" not in cleaned
+    # 압축 데이터 안의 FF00·RST는 그대로 둔다
+    assert cleaned == b"\xff\xd8" + JFIF + DQT + scan1 + scan2 + b"\xff\xd9"
+
+
+def test_jpeg_without_eoi_is_closed():
+    data = b"\xff\xd8" + JFIF + DQT + SCAN.removesuffix(b"\xff\xd9")
+    cleaned, _ = strip_metadata(data)
+    assert cleaned == b"\xff\xd8" + JFIF + DQT + SCAN
+
+
 def test_png_drops_text_chunks():
     cleaned, kind = strip_metadata(PNG)
     assert kind == "image/png"
