@@ -97,8 +97,8 @@ def get_sessionmaker() -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(get_engine(), expire_on_commit=False)
 
 
-DbRole = Literal["api_core", "api_kids", "api_purge"]
-_ROLES: tuple[DbRole, ...] = ("api_core", "api_kids", "api_purge")
+DbRole = Literal["api_core", "api_kids", "api_kids_admin", "api_purge"]
+_ROLES: tuple[DbRole, ...] = ("api_core", "api_kids", "api_kids_admin", "api_purge")
 
 
 @asynccontextmanager
@@ -110,6 +110,7 @@ async def transaction(
     `DB_ROLE_SWITCH`가 켜져 있으면(Postgres만) 트랜잭션 시작 때 DB 역할과 RLS용 회원 id를 건다
     (docs/09-shared-backend.md 3장). 둘 다 `LOCAL`이라 트랜잭션이 끝나면 풀린다.
     - role: 성인·공통 기능은 api_core, 키즈 기능(/api/kids/*)만 api_kids,
+      키즈 관리자 API(/api/v1/kids/admin/*)만 api_kids_admin,
       탈퇴 삭제 작업(jobs/delete_accounts.py)만 api_purge
     - user_id: 로그인 회원. RLS 정책이 `app.user_id`와 비교한다. 비로그인이면 None
     꺼져 있으면 지금처럼 로그인 역할 그대로 쓴다(운영 DB에 역할이 준비되기 전).

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends
 
 from app.core.deprecation import DeprecatedRoute
 
+from .admin.router import router as admin_router
 from .catalog.router import router as catalog_router
 from .children.router import legacy_router as children_legacy_router
 from .children.router import router as children_router
@@ -38,6 +39,8 @@ v1_router.include_router(reading_insights_router)
 v1_router.include_router(recommendations_router)
 v1_router.include_router(community_router)
 v1_router.include_router(popups_router)
+# 관리자 API(/api/v1/kids/admin/*, bookok-web /admin). users.is_admin 회원만
+v1_router.include_router(admin_router)
 
 legacy_router = APIRouter(
     prefix="/api/kids",
