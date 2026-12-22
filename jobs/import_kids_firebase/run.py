@@ -10,7 +10,8 @@
 - 프로젝트는 `FIREBASE_PROJECT_ID`. 액세스 토큰은 `FIREBASE_ADMIN_ACCESS_TOKEN`이 있으면 그 값
   (로컬: `gcloud auth print-access-token`, Firebase Authentication Admin 권한 필요), 없으면
   Cloud Run 메타데이터 서버에서 받는다
-- `DATABASE_URL`이 있으면 공용 API에서 이미 탈퇴한 회원(`account_deletion_tasks`)을 뺀다
+- `DATABASE_URL`이 있으면 공용 API에서 이미 탈퇴한 회원(`account_deletion_tasks`)과 탈퇴 유예 중인
+  회원(`users.deleted_at`)을 뺀다
 - 이미 있는 uid는 건너뛰고(`accounts:lookup`) 없는 회원만 넣으며 덮어쓰지 않는다. 그래서 여러 번
   실행해도 되고, 덤프 뒤 옛 앱에서 가입한 회원은 새 덤프로 다시 돌리면 들어간다
 - 넣은 뒤 다시 조회해 들어간 회원 수와 로그인 방법별 연결 수를 확인한다
@@ -118,18 +119,23 @@ async def read_accounts(source: AsyncConnection) -> list[SourceAccount]:
     return accounts
 
 
+# 공용 API에서 탈퇴한 회원: 삭제 목록(완료 포함)과 탈퇴 유예 중인 회원(아직 목록에 없음)
+READ_DELETION_REQUESTED = """
+SELECT coalesce(array_agg(subject), '{}') FROM (
+  SELECT subject FROM account_deletion_tasks
+  UNION SELECT id::text FROM users WHERE deleted_at IS NOT NULL
+) t
+"""
+
+
 async def read_deletion_requested() -> frozenset[UUID] | None:
-    """공용 API에서 탈퇴한 회원(삭제 목록, 완료 포함). DATABASE_URL이 없으면 None."""
+    """공용 API에서 탈퇴한 회원(삭제 목록, 탈퇴 유예 중). DATABASE_URL이 없으면 None."""
     if not settings.database_url:
         return None
     engine = db.make_engine(db.normalize_database_url(settings.database_url), poolclass=NullPool)
     try:
         async with engine.connect() as conn:
-            subjects = (
-                await conn.execute(
-                    text("SELECT coalesce(array_agg(subject), '{}') FROM account_deletion_tasks")
-                )
-            ).scalar_one()
+            subjects = (await conn.execute(text(READ_DELETION_REQUESTED))).scalar_one()
     finally:
         await engine.dispose()
     ids = set()

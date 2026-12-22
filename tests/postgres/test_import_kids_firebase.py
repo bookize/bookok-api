@@ -132,20 +132,23 @@ def test_dry_run_reads_deletion_list_and_prints_counts_only(
     async def queue(sql: str) -> None:
         engine = db.make_engine(pg_urls.owner, poolclass=NullPool)
         async with engine.begin() as conn:
-            await conn.execute(text(sql), {"s": str(REQUESTED)})
+            await conn.execute(text(sql), {"s": str(REQUESTED), "b": BANNED})
         await engine.dispose()
 
     monkeypatch.setattr(settings, "database_url", pg_urls.owner)
     run(queue("INSERT INTO account_deletion_tasks (target, subject) VALUES ('supabase', :s)"))
+    # 탈퇴 유예 중(아직 삭제 목록에 없음)
+    run(queue("INSERT INTO users (id, auth_provider, deleted_at) VALUES (:b, 'apple', now())"))
     try:
         assert run(main(source_url, False, None, False)) == 0
     finally:
         run(queue("DELETE FROM account_deletion_tasks WHERE subject = :s"))
+        run(queue("DELETE FROM users WHERE id = :b"))
 
     out = capsys.readouterr().out
     assert "원본 회원\t5" in out
-    assert "가져올 회원\t3" in out
-    assert "deletion_requested\t1" in out
+    assert "가져올 회원\t2" in out
+    assert "deletion_requested\t2" in out
     assert "oidc.kakao\t1" in out
     assert "시험 실행" in out
     assert "@" not in out
