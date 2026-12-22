@@ -8,13 +8,19 @@ CREATE TABLE auth.users (
     id uuid PRIMARY KEY,
     email character varying(255),
     encrypted_password character varying(255),
-    created_at timestamp with time zone
+    created_at timestamp with time zone,
+    email_confirmed_at timestamp with time zone,
+    last_sign_in_at timestamp with time zone,
+    banned_until timestamp with time zone,
+    deleted_at timestamp with time zone
 );
 
 CREATE TABLE auth.identities (
     id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
     user_id uuid NOT NULL,
     provider text NOT NULL,
+    provider_id text,
+    identity_data jsonb,
     created_at timestamp with time zone
 );
 

@@ -71,6 +71,25 @@ Firebase 토큰의 회원 찾기 순서:
   - #52는 이 회원을 옮기지 않고, 전환기에 만들어진 이 회원의 `users` 행도 지운다.
 - 약관 동의(`user_consents`)는 가입 처리와 별도 API로 받는다. 동의 흐름은 #47 추천안(계정 공통 + 서비스별 두 단계)을 따른다.
 
+### 키즈 회원 Firebase 가져오기 (#53)
+
+`jobs/import_kids_firebase`가 키즈 Supabase 덤프의 `auth.users`를 Identity Platform에 넣는다(`accounts:batchCreate`).
+
+| 항목 | 규칙 |
+|---|---|
+| uid | Supabase `auth.users.id` 문자열 그대로. 위 2번 단계로 `users.id`와 이어진다 |
+| 이메일·비밀번호 | 이메일은 소문자로, `email_confirmed_at`이 있으면 인증됨. `$2a$` bcrypt 해시를 그대로 넣는다(`hashAlgorithm=BCRYPT`) |
+| 소셜 | `identities.provider_id`를 공급자 고유 ID(`rawId`)로 연결: `google` → `google.com`, `apple` → `apple.com`, `kakao` → `oidc.kakao` |
+| 빼는 회원 | 위 이관 대상이 아닌 회원(탈퇴 상태), `auth.users.deleted_at`이 있는 회원, 공용 API 삭제 목록(`account_deletion_tasks`)에 있거나 탈퇴 유예 중(`users.deleted_at`)인 회원 |
+| 멈추는 경우 | 알 수 없는 제공자, bcrypt가 아닌 해시, 로그인할 방법이 없는 회원, 같은 이메일·공급자 ID가 둘. 아무것도 넣지 않는다 |
+| 다시 실행 | 이미 있는 uid는 건너뛰고 덮어쓰지 않는다(`allowOverwrite=false`, `sanityCheck=true`). 넣은 뒤 다시 조회해 회원 수와 로그인 방법별 연결 수를 확인한다 |
+
+- 기본은 원본만 읽는 시험 실행이다. `--apply --tenant <id>`는 리허설용 테넌트에, `--apply --production`은 운영 프로젝트에 넣는다(`DATABASE_URL` 필수).
+- 로컬에서는 `FIREBASE_ADMIN_ACCESS_TOKEN=$(gcloud auth print-access-token)`으로 토큰을 준다(Firebase Authentication Admin 권한). 없으면 Cloud Run 메타데이터 서버에서 받는다.
+- 출력은 건수와 오류 종류뿐이다(이메일·uid·번호는 `*`로 가린다).
+- 리허설에서 확인할 것: 들어간 회원 수, `oidc.kakao` 연결이 들어가는지(확인 출력의 `oidc.kakao` 건수, 안 들어가면 카카오 회원은 첫 로그인 때 서버가 카카오 고유 ID로 연결해야 한다). 실제 회원으로 로그인해 보지 않는다.
+- 리허설 테넌트에는 실제 회원 이메일이 들어가므로 확인이 끝나면 테넌트를 지운다.
+
 ### 인터페이스(예정)
 
 ```python
@@ -164,7 +183,7 @@ async def list_records(user: CurrentUser) -> list[ReadingRecordOut]: ...
 |---|---|
 | 요청 `DELETE /api/v1/me` | **Firebase 토큰만** 받는다. 재인증 확인(토큰 `auth_time`이 5분 이내, 넘으면 401 `reauth_required`), `users.deleted_at` 기록. Apple로 로그인한 적 있는 회원(토큰의 `firebase.identities`에 `apple.com`)은 앱이 탈퇴 직전 다시 받은 `authorizationCode`와 그 앱(`app`)을 함께 보내고, 서버가 앱에 맞는 client_id(`APPLE_CLIENT_IDS`)로 바로 교환·해지한다(리프레시 토큰을 저장하지 않음, `app/integrations/apple/`). code가 없거나 Apple이 거절하면 400, 설정이 비었거나 Apple 장애면 503이고 **둘 다 탈퇴를 기록하지 않는다** |
 | 유예 7일 | `POST /api/v1/me/restore`만 허용하고 다른 API는 403 `account_deleted`. 복구하면 `deleted_at`을 지운다. Apple 회원은 다시 로그인하면 다시 연결된다 |
-| 삭제 작업(매일, `jobs/delete_accounts.py`) | 7일 지난 회원을 **한 명씩 따로 트랜잭션으로** `users` 행 삭제(연쇄 삭제, `08-shared-db.md` 2장). 같은 트랜잭션에서 남은 외부 계정 삭제를 목록(`account_deletion_tasks`, 대상과 계정 id만)에 넣고, 커밋한 뒤 목록 전체를 처리한다(Firebase 계정 삭제, 이관 회원은 Supabase 계정 삭제). 성공하면 완료 시각을 남기고 하루 뒤 목록에서 뺀다(이미 발급된 토큰이 최대 1시간 유효해서, 그동안 그 토큰으로 회원이 새로 생기지 않게). 실패하면 시도 횟수·오류 종류를 남겨 다음 날 다시 시도한다. 하나라도 실패하면 작업이 종료 코드 1로 끝나 알림이 된다. 목록에 남은 계정의 토큰은 회원을 새로 만들지 않고 403 `account_deleted` |
+| 삭제 작업(매일, `jobs/delete_accounts.py`) | 7일 지난 회원을 **한 명씩 따로 트랜잭션으로** `users` 행 삭제(연쇄 삭제, `08-shared-db.md` 2장). 같은 트랜잭션에서 남은 외부 계정 삭제를 목록(`account_deletion_tasks`, 대상과 계정 id만)에 넣고, 커밋한 뒤 목록 전체를 처리한다(Firebase 계정 삭제, 이관 회원은 Supabase 계정 삭제. 아직 Firebase로 로그인하지 않아 `firebase_uid`가 없는 이관 회원도 #53으로 가져온 uid = id 계정을 지운다). 성공하면 완료 시각을 남기고 하루 뒤 목록에서 뺀다(이미 발급된 토큰이 최대 1시간 유효해서, 그동안 그 토큰으로 회원이 새로 생기지 않게). 실패하면 시도 횟수·오류 종류를 남겨 다음 날 다시 시도한다. 하나라도 실패하면 작업이 종료 코드 1로 끝나 알림이 된다. 목록에 남은 계정의 토큰은 회원을 새로 만들지 않고 403 `account_deleted` |
 | 전환기 Supabase 토큰 | `DELETE /api/v1/me`는 403 `firebase_login_required`. Supabase 토큰에는 `auth_time`이 없어 같은 재인증 기준을 적용할 수 없고, 키즈 앱은 #53까지 기존 `delete-account`를 그대로 쓴다 |
 | 전환기 삭제(#52 전) | Firebase로 탈퇴한 회원의 키즈 데이터가 아직 Supabase에 있으면(#53이 #52보다 먼저 끝난 이관 회원) 삭제 작업이 Supabase Auth Admin API로 `auth.users`도 지운다. 기존 `delete-account`가 마지막에 부르는 것과 같은 API다. `SUPABASE_SERVICE_ROLE_KEY`가 없으면 목록에 남기고 실패로 알린다. `delete-account`는 Auth 계정을 지우기 전에 키즈 테이블 행을 직접 지우므로, 외래 키가 연쇄 삭제가 아닌 테이블이 있으면 Admin API가 실패한다(목록에 남아 알림). 켜기 전에 팀 테스트 계정으로 확인한다 |
 

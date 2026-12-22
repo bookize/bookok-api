@@ -99,9 +99,13 @@ class TestDeletionTargets:
             ("supabase", str(user_id)),
         ]
 
-    def test_supabase_only_member(self):
+    def test_member_not_yet_on_firebase_also_deletes_imported_firebase_account(self):
+        # #53으로 uid = id인 Firebase 계정을 미리 만들어 두었을 수 있다
         user_id = uuid4()
-        assert deletion_targets(user_id, None) == [("supabase", str(user_id))]
+        assert deletion_targets(user_id, None) == [
+            ("firebase", str(user_id)),
+            ("supabase", str(user_id)),
+        ]
 
     def test_uuid_uid_of_another_member_is_not_supabase(self):
         assert [t for t, _ in deletion_targets(uuid4(), str(uuid4()))] == ["firebase"]
