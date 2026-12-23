@@ -94,11 +94,12 @@ def plan_users(src: list[SourceUser], deletion_requested: set[UUID] = frozenset(
                 "deleted_at": None,
             }
         )
+        # 옛 앱의 커뮤니티 이용 규약(아동 안전 가이드라인) 동의 시각(#50 7번, 0013)
         if u.eula_agreed_at is not None:
             consents.append(
                 {
                     "user_id": u.id,
-                    "consent_type": "terms",
+                    "consent_type": "kids_community",
                     "version": "kids-legacy",
                     "app": "kids",
                     "agreed_at": u.eula_agreed_at,

@@ -22,7 +22,15 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core import users as _users  # noqa: F401  users 테이블을 metadata에 등록(FK 대상)
 from app.core.db import Base
 
-CONSENT_TYPES = ("terms", "privacy", "age14", "marketing", "concern_ai", "kids_terms")
+CONSENT_TYPES = (
+    "terms",
+    "privacy",
+    "age14",
+    "marketing",
+    "concern_ai",
+    "kids_terms",
+    "kids_community",
+)
 APPS = ("kids", "adult", "web")
 
 

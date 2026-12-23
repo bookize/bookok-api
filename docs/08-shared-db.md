@@ -224,8 +224,10 @@ erDiagram
 | kids | `reading_goals` | 키즈 | `reading_goals` | 성인 `reading_goals`와 구조가 달라 따로 둔다 |
 | kids | `literacy_passages`, `literacy_questions` | 키즈 | 같은 이름 | 필수 이관. `embedding`은 옮기지 않는다(결정 4) |
 | kids | `literacy_assessments`, `literacy_item_responses`, `literacy_word_answers` | 키즈 | 같은 이름 | 필수 이관 |
-| kids | `posts`, `comments`, `reports`, `reviews` | 키즈 | 같은 이름 | 구조만 만든다(데이터 없음) |
-| 폐기 | | 키즈 | `app_sessions`, `service_usage_logs`, `literacy_session_nonces`, `literacy_rate_events`, `deep_report_requests`, `popups` | #52 판정. 호출 제한·세션은 `bookok-api` 방식으로 대체(#54) |
+| kids | `posts`, `comments`, `reports`, `reviews` | 키즈 | 같은 이름 | 구조만 만든다(데이터 없음). 권한·RLS는 `0011`(서평)·`0013`(커뮤니티) |
+| kids | `post_likes`, `post_views`, `user_blocks` | 신규 | 옛 `posts.likes`·`views` 숫자, 기기 저장소의 차단 목록 | 회원당 한 번 좋아요·조회, 서버에 저장하는 차단(#50 7번, `0013`) |
+| kids | `popups` | 키즈 | `popups` | #52에서 폐기했다가 앱 첫 화면 팝업·관리자 팝업 때문에 다시 만든다(데이터는 옮기지 않음, `0013`) |
+| 폐기 | | 키즈 | `app_sessions`, `service_usage_logs`, `literacy_session_nonces`, `literacy_rate_events`, `deep_report_requests` | #52 판정(`popups`는 `0013`에서 다시 만듦). 호출 제한·세션은 `bookok-api` 방식으로 대체(#54) |
 
 ## 2. 키즈 Supabase → 새 스키마 이관 규칙
 
@@ -266,7 +268,7 @@ uv run python -m jobs.migrate_kids --source postgresql://.../복원한_DB --appl
 |---|---|---|
 | `auth.users` | `users` | `id` 그대로, `created_at` 그대로, `auth_provider`는 가입 제공자(`google`/`apple`/`kakao`/`email`). 이메일·비밀번호 해시는 `users`에 넣지 않고 Firebase로만 옮긴다(#53) |
 | `profiles` | `users` | `nickname` → `nickname`(20자 초과는 자르고 건수만 기록), `is_admin` 또는 `role = 'admin'` → `is_admin`, `favorite_libraries` → 그대로. `full_name`·`name`·`phone`·`birthdate`·`email`은 옮기지 않는다(쟁점 B-1). `is_active`·`unlinked_at`이 탈퇴 상태인 회원은 옮기지 않고, #53에서 Firebase로도 가져오지 않는다. 전환기에 공용 API가 만든 이 회원의 `users` 행은 이관 때 지운다(`09-shared-backend.md` 2장) |
-| `profiles.eula_agreed_at` | `user_consents` | 값이 있으면 `consent_type = 'terms'`, `version = 'kids-legacy'`, `app = 'kids'`, `agreed_at = eula_agreed_at` 한 행 |
+| `profiles.eula_agreed_at` | `user_consents` | 커뮤니티 이용 규약(아동 안전 가이드라인) 동의 시각이다(옛 앱 커뮤니티 첫 화면). 값이 있으면 `consent_type = 'kids_community'`(#50 7번, `0013`에서 추가. 그 전 리허설은 `terms`로 옮겼다), `version = 'kids-legacy'`, `app = 'kids'`, `agreed_at = eula_agreed_at` 한 행 |
 | `books` | `books` | `bookid`가 ISBN13이면 `isbn13`만 남기고 `title`·`author`·`imgsrc`·`description`·`toc`·`publisher`·`pages`·`pubDate`는 버린다. `category` → `category_code`(15개 코드 대응표, 없으면 `ETC`). ISBN이 아닌 행은 직접 입력 도서로 옮기고, 그 도서를 참조하는 기록의 회원을 `created_by`로 넣는다. 여러 회원이 참조하면 회원마다 사본을 만들고, 아무도 참조하지 않으면 버린다(16행이라 건별 확인). `genre`·`recommendation_type`은 쟁점 A-4 |
 | `children` | `kids.children` | `id` 그대로(identity 시퀀스를 최댓값 다음으로 맞춤), `parent_id` 그대로(`users.id`), `type`은 키즈 앱의 네 값(`영아`·`유아`·`초등저학년`·`초등고학년`)이면 `age_group`으로 옮기고, 아니면 비운다(API가 생년월일로 계산, 건수는 `children_age_group_dropped`). 부모가 고를 수 있는 값이라 계산으로 대신하지 않는다(#50 결정 2026-12-15) |
 | `read_books` | `kids.read_books` | 모든 행을 옮긴다. 원본 `child_id`가 NOT NULL이라 모든 행이 자녀 기록이다. `book_id`는 대응표로 변환, 나머지 그대로. `observation_data`는 키 집합만 집계해 확인하고(값은 보지 않음) 외부 도서 정보 키가 있으면 뺀다 |
@@ -311,11 +313,12 @@ uv run python -m jobs.migrate_kids --source postgresql://.../복원한_DB --appl
      | `categories` | SELECT | SELECT | 도서 생성 때 카테고리 |
      | `books` | SELECT, INSERT, UPDATE(`title`·`authors`·`category_code`만), DELETE(`0008`, 내가 만든 직접 입력 도서만) | SELECT, INSERT | 독서 기록·찜 추가 때 없는 도서 생성(옛 `ensure_book` RPC). 직접 입력 도서 수정·삭제(#72)는 성인·공통 라우터(`api_core`)만 한다 |
      | `book_scraps` | SELECT, INSERT, DELETE | SELECT, INSERT, DELETE | 찜(쟁점 A-3) |
-     | `user_consents` | SELECT, INSERT, UPDATE | 없음 | 가입·약관 동의는 앱과 관계없이 공통 계정 라우터(`api_core`)가 쓰고, 키즈 앱도 그 API를 부른다 |
+     | `user_consents` | SELECT, INSERT, UPDATE | SELECT(`0013`) | 가입·약관 동의는 앱과 관계없이 공통 계정 라우터(`api_core`)가 쓰고, 키즈 앱도 그 API를 부른다. `api_kids`는 커뮤니티 이용 규약 동의 확인용으로 본인 행만 읽는다 |
      | 그 밖의 `public` 테이블 | 기능별 | 없음 | |
 
      키즈 라우터에 이 표에 없는 `public` 작업이 필요해지면 `api_core`로 역할을 바꾸지 말고 이 표를 고친다.
    - Cloud Run이 접속하는 로그인 역할은 두 역할의 멤버지만 **자기 권한은 없다**. 요청 트랜잭션 시작 때 키즈 라우터는 `SET LOCAL ROLE api_kids`, 나머지는 `SET LOCAL ROLE api_core`를 건다. 역할을 거는 것을 잊으면 권한 오류로 끝난다(닫힌 쪽으로 실패).
+   - 키즈 관리자 API(`/api/v1/kids/admin/*`, `users.is_admin` 회원만)는 `SET LOCAL ROLE api_kids_admin`을 건다(`0014`). 회원 목록 컬럼과 `is_admin` 수정, 커뮤니티 글·댓글·신고·팝업 관리, 통계용 건수(자녀·독서 기록·진단은 `id`·`created_at`만, 문항 응답은 분석 컬럼만)만 갖는다. 자녀 이름·생년월일, 진단 결과 문장, Firebase uid는 읽지 못한다. 본인 행 RLS가 있는 표에는 이 역할만의 읽기·수정 정책을 더했다.
    - 마이그레이션 역할(테이블 주인)은 따로 둔다. 탈퇴 삭제 작업은 같은 로그인으로 `SET LOCAL ROLE api_purge`를 건다(`users` 조회·삭제와 외부 삭제 목록 `account_deletion_tasks` 관리만, 회원 데이터는 읽지 못함). 연관 데이터의 연쇄 삭제는 외래 키가 테이블 주인 권한으로 하므로 `api_purge`에 따로 주지 않는다.
 3. **RLS(B)**: 도서 참조 테이블의 INSERT·UPDATE에는 2장 "탈퇴와 삭제"의 직접 입력 도서 소유 검사(`WITH CHECK`)도 건다. 회원 데이터 테이블(`kids.children`, `kids.read_books`, `kids.reading_goals`, `kids.literacy_assessments`, `reading_records` 등)에 `user_id`(또는 `parent_id`) `= current_setting('app.user_id')` 정책을 건다. 성인 `0001_init.sql`의 `(SELECT current_setting(...))` 방식을 따른다. 자녀를 참조하는 키즈 테이블(`read_books`, `reading_goals`, `literacy_assessments`, `guardian_consents`)의 INSERT·UPDATE에는 자녀 소유 검사(그 자녀의 `parent_id = user_id`)도 건다. 외래 키 검사가 RLS를 거치지 않아 `kids.children`의 RLS만으로는 다른 회원의 자녀 id를 넣는 것을 막지 못한다(`0009`). 지문·문항 같은 콘텐츠 테이블은 회원 데이터가 아니라 RLS 대신 역할 권한으로만 막는다.
 
@@ -360,7 +363,7 @@ uv run python -m jobs.migrate_kids --source postgresql://.../복원한_DB --appl
 1. **App Check 도입 시점**: → 단계적으로 도입한다. #48에서 서버 검증을 넣고(기본 꺼 둠), 키즈 앱이 App Check를 붙이고(#50, #53) 강제 업데이트 기준 버전이 퍼진 뒤 `/api/kids/*`에 강제한다([`09-shared-backend.md`](09-shared-backend.md) 4장).
 2. **추천 테이블 위치**: `public`에 그대로 둔다(옮길 이유가 없다). 테이블 이름도 바꾸지 않는다. → 이후 웹 DB를 따로 관리하기로 해 웹 DB(Neon)로 옮기고 코어 DB에서는 `0012`로 지웠다(#94, 2026-12-21).
 3. **폐기 테이블에 기대는 기능**: `get_admin_analytics`(관리자 통계)는 `app_sessions`·`service_usage_logs`를 읽는다. 폐기 후 관리자 통계를 GA4로 대체할지 정한다.
-4. **Alembic 순서**: `0004` 공통(`categories`, `users`, `user_consents`, `books`, `book_scraps`, #48 PR 2), `0005` `kids` 스키마와 역할(`kids.children`과 RLS까지, #48 PR 3), 이후 나머지 키즈 테이블과 성인 기록은 머지 순서대로 번호를 잇는다. `0006`은 탈퇴 삭제, `0007`은 성인 기록(`reading_records`, `reading_goals`, #56), `0008`은 직접 입력 도서 수정·삭제 권한과 RLS 정책(#72)이다. `0009`는 나머지 키즈 테이블(독서 기록·목표, 문해력 5개, 법정대리인 동의)과 `api_kids` 권한·RLS, `0010`은 커뮤니티 4개 테이블의 구조만이다(권한·RLS는 커뮤니티 API를 옮길 때, #52). `0011`은 키즈 API(#50)의 `kids.children.age_group`과 `kids.reviews` 권한·RLS·유일 제약이다. `0003`은 추천의 `llm_rerank`(#57). 키즈 Supabase 마이그레이션과 성인 `0001_init.sql`은 참고만 하고 그대로 옮기지 않는다.
+4. **Alembic 순서**: `0004` 공통(`categories`, `users`, `user_consents`, `books`, `book_scraps`, #48 PR 2), `0005` `kids` 스키마와 역할(`kids.children`과 RLS까지, #48 PR 3), 이후 나머지 키즈 테이블과 성인 기록은 머지 순서대로 번호를 잇는다. `0006`은 탈퇴 삭제, `0007`은 성인 기록(`reading_records`, `reading_goals`, #56), `0008`은 직접 입력 도서 수정·삭제 권한과 RLS 정책(#72)이다. `0009`는 나머지 키즈 테이블(독서 기록·목표, 문해력 5개, 법정대리인 동의)과 `api_kids` 권한·RLS, `0010`은 커뮤니티 4개 테이블의 구조만이다(권한·RLS는 커뮤니티 API를 옮길 때, #52). `0011`은 키즈 API(#50)의 `kids.children.age_group`과 `kids.reviews` 권한·RLS·유일 제약이다. `0013`은 커뮤니티 API(#50 7번)의 `posts`·`comments`·`reports` 권한·RLS(공개 읽기, 본인 쓰기, 컬럼 단위 권한으로 공지·상태 컬럼은 막음), `post_likes`·`post_views`·`user_blocks`·`popups`, `user_consents`의 `kids_community`와 `api_kids` 읽기 권한이다. `0003`은 추천의 `llm_rerank`(#57). 키즈 Supabase 마이그레이션과 성인 `0001_init.sql`은 참고만 하고 그대로 옮기지 않는다.
 
 ## 참고
 

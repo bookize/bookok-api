@@ -80,12 +80,13 @@ def deletion_targets(user_id: UUID, firebase_uid: str | None) -> list[tuple[Dele
     """이 회원을 지울 때 함께 지울 외부 계정.
 
     - Firebase 계정이 있으면 Firebase
+    - firebase_uid가 아직 없는 회원(Supabase로 들어온 이관 회원)도 Firebase에 uid = id로 미리
+      가져와 둔 계정이 있을 수 있어(#53, `jobs/import_kids_firebase`) 그 uid를 지운다. 없으면
+      삭제가 `USER_NOT_FOUND`로 성공한다
     - Supabase에도 계정이 있는 회원(firebase_uid가 없거나 Supabase id 그대로인 이관 회원)이면
       Supabase. 새로 가입한 Firebase 회원은 Supabase에 계정이 없다
     """
-    targets: list[tuple[DeletionTarget, str]] = []
-    if firebase_uid is not None:
-        targets.append(("firebase", firebase_uid))
+    targets: list[tuple[DeletionTarget, str]] = [("firebase", firebase_uid or str(user_id))]
     if firebase_uid is None or canonical_uuid(firebase_uid) == user_id:
         targets.append(("supabase", str(user_id)))
     return targets

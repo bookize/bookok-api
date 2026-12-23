@@ -58,6 +58,7 @@ def world(memory_db):
 @pytest.fixture
 def yes24(monkeypatch):
     """catalog.lookup 대역. books에 넣은 ISBN만 찾고, down이 켜지면 장애를 낸다."""
+    catalog.clear_cache()
     state = SimpleNamespace(calls=[], books={}, down=False)
 
     async def lookup(isbn13: str) -> Yes24Book | None:
@@ -68,7 +69,8 @@ def yes24(monkeypatch):
 
     monkeypatch.setattr(catalog, "lookup", lookup)
     state.books[ISBN] = Yes24Book(isbn13=ISBN, title="예스24 제목", source_category=NOVEL)
-    return state
+    yield state
+    catalog.clear_cache()
 
 
 def record(book: dict[str, Any], day: str = "2026-01-10", **extra: Any) -> CreateRecordRequest:

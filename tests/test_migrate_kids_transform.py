@@ -89,12 +89,12 @@ def test_admin_role_or_flag_makes_admin():
     assert [r["is_admin"] for r in plan.users] == [True, True]
 
 
-def test_eula_becomes_one_kids_legacy_terms_consent():
+def test_eula_becomes_one_kids_legacy_community_consent():
     plan = plan_users([src_user(eula_agreed_at=T1), src_user(eula_agreed_at=None)])
     assert plan.consents == [
         {
             "user_id": plan.users[0]["id"],
-            "consent_type": "terms",
+            "consent_type": "kids_community",
             "version": "kids-legacy",
             "app": "kids",
             "agreed_at": T1,

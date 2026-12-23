@@ -119,6 +119,40 @@ V1_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/v1/kids/children/{child_id}/reading-analysis"),
         ("POST", "/api/v1/kids/children/{child_id}/reading-plan"),
         ("GET", "/api/v1/kids/children/{child_id}/recommendations"),
+        ("GET", "/api/v1/kids/posts"),
+        ("POST", "/api/v1/kids/posts"),
+        ("GET", "/api/v1/kids/posts/{post_id}"),
+        ("DELETE", "/api/v1/kids/posts/{post_id}"),
+        ("GET", "/api/v1/kids/posts/{post_id}/image"),
+        ("PUT", "/api/v1/kids/posts/{post_id}/like"),
+        ("DELETE", "/api/v1/kids/posts/{post_id}/like"),
+        ("GET", "/api/v1/kids/posts/{post_id}/comments"),
+        ("POST", "/api/v1/kids/posts/{post_id}/comments"),
+        ("DELETE", "/api/v1/kids/comments/{comment_id}"),
+        ("POST", "/api/v1/kids/reports"),
+        ("GET", "/api/v1/kids/reports"),
+        ("POST", "/api/v1/kids/blocks"),
+        ("GET", "/api/v1/kids/blocks"),
+        ("DELETE", "/api/v1/kids/blocks/{block_id}"),
+        ("POST", "/api/v1/kids/community/images"),
+        ("GET", "/api/v1/kids/popups/current"),
+        # 관리자 API(#50, bookok-web /admin)
+        ("GET", "/api/v1/kids/admin/stats"),
+        ("GET", "/api/v1/kids/admin/literacy-items"),
+        ("GET", "/api/v1/kids/admin/users"),
+        ("PATCH", "/api/v1/kids/admin/users/{user_id}"),
+        ("GET", "/api/v1/kids/admin/reports"),
+        ("PATCH", "/api/v1/kids/admin/reports/{report_id}"),
+        ("GET", "/api/v1/kids/admin/posts"),
+        ("POST", "/api/v1/kids/admin/posts"),
+        ("GET", "/api/v1/kids/admin/posts/{post_id}"),
+        ("PATCH", "/api/v1/kids/admin/posts/{post_id}"),
+        ("GET", "/api/v1/kids/admin/posts/{post_id}/image"),
+        ("GET", "/api/v1/kids/admin/comments"),
+        ("PATCH", "/api/v1/kids/admin/comments/{comment_id}"),
+        ("GET", "/api/v1/kids/admin/popups"),
+        ("POST", "/api/v1/kids/admin/popups"),
+        ("PATCH", "/api/v1/kids/admin/popups/{popup_id}"),
         ("GET", "/api/v1/reading-records/stats"),
         ("GET", "/api/v1/reading-records"),
         ("POST", "/api/v1/reading-records"),
@@ -158,7 +192,7 @@ def _sample_yes24_book(isbn13: str = "9791141691370") -> Yes24Book:
 
 def test_all_30_legacy_routes_are_hidden_and_v1_routes_are_in_openapi() -> None:
     assert len(LEGACY_ROUTES) == 30
-    assert len(V1_ROUTES) == 57
+    assert len(V1_ROUTES) == 90
 
     found_legacy: set[tuple[str, str]] = set()
     found_v1: set[tuple[str, str]] = set()

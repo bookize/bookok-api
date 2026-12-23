@@ -8,7 +8,15 @@ from fastapi.responses import JSONResponse
 from app.core.schema import CamelModel
 
 Source = Literal[
-    "data4library", "yes24", "embedding", "llm", "firebase", "supabase", "apple", "kids_store"
+    "data4library",
+    "yes24",
+    "embedding",
+    "llm",
+    "firebase",
+    "supabase",
+    "apple",
+    "kids_store",
+    "gcs",
 ]
 
 _LOC_SOURCES = {"body", "query", "path", "header", "cookie"}
@@ -47,6 +55,10 @@ class AppNotAllowed(Exception):
 
 class AccountDeleted(Exception):
     """탈퇴를 요청해 유예 중인 회원이다. 403 {"error": "account_deleted"}."""
+
+
+class AdminRequired(Exception):
+    """관리자(`users.is_admin`)만 부를 수 있는 경로다. 403 {"error": "admin_required"}."""
 
 
 class ReauthRequired(Exception):
@@ -122,6 +134,10 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AccountDeleted)
     async def account_deleted(_: Request, exc: AccountDeleted) -> JSONResponse:
         return JSONResponse(status_code=403, content={"error": "account_deleted"})
+
+    @app.exception_handler(AdminRequired)
+    async def admin_required(_: Request, exc: AdminRequired) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"error": "admin_required"})
 
     @app.exception_handler(ReauthRequired)
     async def reauth_required(_: Request, exc: ReauthRequired) -> JSONResponse:

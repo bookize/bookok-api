@@ -26,7 +26,8 @@ _transport: httpx.AsyncBaseTransport | None = None
 _token: tuple[str, float] | None = None  # (토큰, 만료 시각 monotonic)
 
 
-async def _access_token(client: httpx.AsyncClient) -> str:
+async def access_token(client: httpx.AsyncClient) -> str:
+    """메타데이터 서버에서 받은 서비스 계정 액세스 토큰(만료 전까지 재사용)."""
     global _token
     now = time.monotonic()
     if _token is not None and now < _token[1]:
@@ -50,7 +51,7 @@ async def delete_account(uid: str) -> None:
     if not project:
         raise UpstreamUnavailable("firebase", "not configured")
     async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS, transport=_transport) as client:
-        token = await _access_token(client)
+        token = await access_token(client)
         try:
             resp = await client.post(
                 DELETE_URL.format(project=project),

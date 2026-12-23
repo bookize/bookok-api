@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.modules.common.libraries import service
+from app.modules.common.libraries import router, service
 from app.modules.common.libraries.schemas import LibrariesResponse, LibraryItem
 
 client = TestClient(app)
@@ -25,6 +25,13 @@ OK = LibrariesResponse(
         )
     ],
 )
+
+
+@pytest.fixture(autouse=True)
+def _reset_limiter():
+    router._limiter._hits.clear()
+    yield
+    router._limiter._hits.clear()
 
 
 @pytest.fixture
@@ -131,3 +138,18 @@ def test_legacy_route_returns_deprecation_header(calls):
     assert r.headers["deprecation"] == "true"
     assert r.json()["status"] == "ok"
     assert recorded == [(ISBN, "11010")]
+
+
+def test_rate_limit_blocks_excess_requests_and_shares_quota_with_legacy(calls):
+    recorded, _ = calls
+    for _ in range(router.RATE_LIMIT_PER_MINUTE):
+        assert get(params={"region": "11010"}).status_code == 200
+
+    limited = get(params={"region": "11010"})
+    assert limited.status_code == 429
+    assert limited.json() == {"error": "rate_limited"}
+
+    legacy_limited = client.get(f"/api/books/{ISBN}/libraries", params={"region": "11010"})
+    assert legacy_limited.status_code == 429
+    assert legacy_limited.json() == {"error": "rate_limited"}
+    assert len(recorded) == router.RATE_LIMIT_PER_MINUTE

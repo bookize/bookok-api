@@ -16,6 +16,7 @@
 - 90일 삭제: `uv run python -m jobs.purge` (매일 1회, `WEB_DATABASE_URL` 필수. 코어 DB의 웹 테이블은 `0012`로 지워 웹 DB만 정리한다. 실제 DB에 적용되니 로컬 실행 주의)
 - 탈퇴 삭제: `uv run python -m jobs.delete_accounts` (매일 1회, 실제 회원·Firebase 계정을 지우니 로컬에서 실행하지 않는다)
 - 키즈 이관: `uv run python -m jobs.migrate_kids --source <복원한 키즈 백업 DB> [--apply]` (1회용, `DATABASE_URL`의 실제 DB에 쓰니 로컬 실행 주의. 기본은 되돌리는 시험 실행)
+- 키즈 회원 Firebase 가져오기: `uv run python -m jobs.import_kids_firebase --source <복원한 키즈 백업 DB> [--apply --tenant <id> | --apply --production]` (#53, 기본은 Firebase를 부르지 않는 시험 실행. 리허설은 테스트 테넌트, `--production`은 실제 Firebase 계정을 만든다)
 
 ## 구조와 의존 규칙
 
@@ -23,7 +24,7 @@
   - `common`: `account`, `books`, `categories`, `libraries`
   - `web`: `recommendations`, `engagement` (`app/modules/web/db.py`가 `WEB_DATABASE_URL` Neon DB 연결을 담당한다. 코어 DB로 폴백하지 않고, 웹 경로를 여는 앱은 이 값 없이 시작하지 않는다)
   - `bookok`: `records`, `stats`, `goals`, `librarian`
-  - `kids`: `children`, `read_books`, `reading_goals`, `scraps`, `reviews` (`app/modules/kids/store.py`가 Cloud SQL 연결을 담당하고 `KIDS_CLOUDSQL_ENABLED`가 꺼져 있으면 503. 꺼져 있는 동안 자녀 조회·수정만 Supabase(`supabase.py`)를 읽는다. 하위 기능이 함께 쓰는 도서 처리·커서는 `books.py`·`cursor.py`)
+  - `kids`: `children`, `read_books`, `reading_goals`, `scraps`, `reviews`, `community`, `popups`, `admin` (`app/modules/kids/store.py`가 Cloud SQL 연결을 담당하고 `KIDS_CLOUDSQL_ENABLED`가 꺼져 있으면 503. 꺼져 있는 동안 자녀 조회·수정만 Supabase(`supabase.py`)를 읽는다. 하위 기능이 함께 쓰는 도서 처리·커서는 `books.py`·`cursor.py`)
 - `app/integrations/<외부 API>/`: 모듈끼리 공유하는 외부 API 클라이언트와 `fixtures/`
 - `app/core/`: 설정, 공통 스키마(`CamelModel`), 오류(`UpstreamUnavailable`), 공통 인증·DB(`docs/09-shared-backend.md`)
 - 허용 방향은 `modules → integrations, core`와 `integrations → core`뿐. 모듈 간(`app.modules.<A>` ↔ `app.modules.<B>`) 및 같은 모듈 안 하위 기능 간 import는 금지한다(`tests/test_architecture.py`). `web` 모듈은 통합 회원·인증·코어 DB(`app/core/auth.py`, `app/core/users.py`, `app/core/db.py` 세션 등)에서 격리된다

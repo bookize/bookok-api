@@ -45,6 +45,30 @@ CANONICAL_V1_PATHS = frozenset(
         "/api/v1/kids/children/{child_id}/reading-analysis",
         "/api/v1/kids/children/{child_id}/reading-plan",
         "/api/v1/kids/children/{child_id}/recommendations",
+        "/api/v1/kids/posts",
+        "/api/v1/kids/posts/{post_id}",
+        "/api/v1/kids/posts/{post_id}/image",
+        "/api/v1/kids/posts/{post_id}/like",
+        "/api/v1/kids/posts/{post_id}/comments",
+        "/api/v1/kids/comments/{comment_id}",
+        "/api/v1/kids/reports",
+        "/api/v1/kids/blocks",
+        "/api/v1/kids/blocks/{block_id}",
+        "/api/v1/kids/community/images",
+        "/api/v1/kids/popups/current",
+        "/api/v1/kids/admin/stats",
+        "/api/v1/kids/admin/literacy-items",
+        "/api/v1/kids/admin/users",
+        "/api/v1/kids/admin/users/{user_id}",
+        "/api/v1/kids/admin/reports",
+        "/api/v1/kids/admin/reports/{report_id}",
+        "/api/v1/kids/admin/posts",
+        "/api/v1/kids/admin/posts/{post_id}",
+        "/api/v1/kids/admin/posts/{post_id}/image",
+        "/api/v1/kids/admin/comments",
+        "/api/v1/kids/admin/comments/{comment_id}",
+        "/api/v1/kids/admin/popups",
+        "/api/v1/kids/admin/popups/{popup_id}",
     }
 )
 
@@ -56,9 +80,9 @@ def test_openapi_json_is_up_to_date():
 
     paths = committed["paths"]
     assert all(p.startswith("/api/v1/") for p in paths)
-    assert len(paths) == len(CANONICAL_V1_PATHS) == 40
+    assert len(paths) == len(CANONICAL_V1_PATHS) == 64
     assert set(paths) == CANONICAL_V1_PATHS
-    assert sum(len(ops) for ops in paths.values()) == 57
+    assert sum(len(ops) for ops in paths.values()) == 90
 
     responses = paths["/api/v1/recommendations"]["post"]["responses"]
     assert "400" in responses
@@ -68,6 +92,7 @@ def test_openapi_json_is_up_to_date():
     # 소장 조회는 장애도 200(status: unavailable)으로 돌려준다
     lib = paths["/api/v1/books/{isbn}/libraries"]["get"]["responses"]
     assert "400" in lib
+    assert "429" in lib
     assert "422" not in lib
     assert "503" not in lib
 

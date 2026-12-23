@@ -419,3 +419,66 @@ class Review(Base):
     rating: Mapped[int | None] = mapped_column(Integer)
     review_text: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
+
+
+class PostLike(Base):
+    """게시글 좋아요. 회원당 한 번, 좋아요 수는 이 표의 건수다(0013)."""
+
+    __tablename__ = "post_likes"
+    __table_args__ = {"schema": "kids"}  # noqa: RUF012
+
+    post_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("kids.posts.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[UUID] = mapped_column(Uuid, _user_fk(), primary_key=True)
+    created_at: Mapped[datetime] = _created_at()
+
+
+class PostView(Base):
+    """게시글 조회. 회원당 한 번 세고, 조회수는 이 표의 건수다(0013)."""
+
+    __tablename__ = "post_views"
+    __table_args__ = {"schema": "kids"}  # noqa: RUF012
+
+    post_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("kids.posts.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[UUID] = mapped_column(Uuid, _user_fk(), primary_key=True)
+    created_at: Mapped[datetime] = _created_at()
+
+
+class UserBlock(Base):
+    """내가 차단한 회원. 커뮤니티 목록에서 그 회원의 글·댓글을 뺀다(0013)."""
+
+    __tablename__ = "user_blocks"
+    __table_args__ = (
+        CheckConstraint("user_id <> blocked_user_id", name="not_self"),
+        UniqueConstraint("user_id", "blocked_user_id"),
+        {"schema": "kids"},
+    )
+
+    # 차단 해제에 쓰는 id. 앱에 상대 회원 id를 내보내지 않는다
+    id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer(), "sqlite"), primary_key=True, autoincrement=True
+    )
+    user_id: Mapped[UUID] = mapped_column(Uuid, _user_fk(), nullable=False)
+    blocked_user_id: Mapped[UUID] = mapped_column(Uuid, _user_fk(), nullable=False)
+    created_at: Mapped[datetime] = _created_at()
+
+
+class Popup(Base):
+    """앱 첫 화면 팝업(옛 Supabase `popups`, 0013). `api_kids`는 읽기만 한다."""
+
+    __tablename__ = "popups"
+    __table_args__ = {"schema": "kids"}  # noqa: RUF012
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    content: Mapped[str | None] = mapped_column(Text)
+    image_url: Mapped[str | None] = mapped_column(Text)
+    link_url: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created_at()
