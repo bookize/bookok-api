@@ -96,7 +96,10 @@ def _error(status: int, code: str) -> JSONResponse:
 async def list_records(
     query: Annotated[ListRecordsQuery, Query()], user: CurrentUser
 ) -> RecordListResponse:
-    """읽은 날짜 최신순. `nextCursor`를 `cursor`로 보내 다음 페이지를 받는다."""
+    """읽은 날짜 최신순. `nextCursor`를 `cursor`로 보내 다음 페이지를 받는다.
+
+    `isbn13`(숫자 13자리)을 주면 그 책의 내 기록만 준다. 직접 입력 도서는 나오지 않는다.
+    `year`·`month`·`category`와 함께 쓰면 모두 만족하는 기록만 준다."""
     try:
         page = await service.list_records(user.id, query)
     except InvalidCursor:

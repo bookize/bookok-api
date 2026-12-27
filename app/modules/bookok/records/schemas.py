@@ -240,11 +240,12 @@ class UpdateRecordRequest(CamelModel):
 
 
 class ListRecordsQuery(BaseModel):
-    """GET 목록 쿼리. year·month로 기간, category로 필터. 커서는 불투명 문자열."""
+    """GET 목록 쿼리. year·month로 기간, category·isbn13으로 필터(AND). 커서는 불투명 문자열."""
 
     year: Annotated[int, Field(ge=1900, le=2100)] | None = None
     month: Annotated[int, Field(ge=1, le=12)] | None = None
     category: CategoryCode | None = None
+    isbn13: Isbn13 | None = None
     limit: Annotated[int, Field(ge=1, le=LIST_MAX_LIMIT)] = LIST_DEFAULT_LIMIT
     cursor: Annotated[str, Field(max_length=100)] | None = None
 

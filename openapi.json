@@ -8429,7 +8429,7 @@
           "reading-records"
         ],
         "summary": "내 독서 기록 목록",
-        "description": "읽은 날짜 최신순. `nextCursor`를 `cursor`로 보내 다음 페이지를 받는다.",
+        "description": "읽은 날짜 최신순. `nextCursor`를 `cursor`로 보내 다음 페이지를 받는다.\n\n`isbn13`(숫자 13자리)을 주면 그 책의 내 기록만 준다. 직접 입력 도서는 나오지 않는다.\n`year`·`month`·`category`와 함께 쓰면 모두 만족하는 기록만 준다.",
         "operationId": "list_records_api_v1_reading_records_get",
         "security": [
           {
@@ -8505,6 +8505,24 @@
                 }
               ],
               "title": "Category"
+            }
+          },
+          {
+            "name": "isbn13",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{13}$",
+                  "description": "ISBN-13(숫자 13자리)"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Isbn13"
             }
           },
           {
