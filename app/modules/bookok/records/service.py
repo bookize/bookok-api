@@ -143,6 +143,7 @@ async def list_records(user_id: UUID, query: ListRecordsQuery) -> RecordPage:
             year=query.year,
             month=query.month,
             category=query.category,
+            isbn13=query.isbn13,
             limit=query.limit,
             after=after,
         )

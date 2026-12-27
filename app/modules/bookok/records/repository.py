@@ -270,12 +270,14 @@ async def list_records(
     year: int | None,
     month: int | None,
     category: str | None,
+    isbn13: str | None,
     limit: int,
     after: tuple[date, UUID] | None,
 ) -> tuple[list[RecordRow], bool]:
     """내 기록을 (읽은 날짜, id) 내림차순 키셋 페이지네이션으로. (이번 페이지, 다음이 있는가).
 
     `after`는 이전 페이지의 마지막 항목이다. 카테고리는 기록에서 직접 지정한 값을 우선한다.
+    `isbn13`을 주면 그 책의 기록만 나온다(직접 입력 도서는 ISBN이 없어 빠진다).
     """
     stmt = _RECORD_SELECT.where(ReadingRecord.user_id == user_id)
     if (period := _period_range(year, month)) is not None:
@@ -284,6 +286,8 @@ async def list_records(
         stmt = stmt.where(
             func.coalesce(ReadingRecord.category_override, Book.category_code) == category
         )
+    if isbn13 is not None:
+        stmt = stmt.where(Book.isbn13 == isbn13)
     if after is not None:
         stmt = stmt.where(tuple_(ReadingRecord.read_date, ReadingRecord.id) < tuple_(*after))
     stmt = stmt.order_by(ReadingRecord.read_date.desc(), ReadingRecord.id.desc()).limit(limit + 1)

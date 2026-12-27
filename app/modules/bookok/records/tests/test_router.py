@@ -24,6 +24,7 @@ pytestmark = pytest.mark.usefixtures("auth_settings")
 client = TestClient(app)
 
 ISBN = "9791141691370"
+OTHER_ISBN = "9788936434120"
 MISSING_ISBN = "9791141699999"
 NOVEL = "국내도서>소설/시/희곡>한국소설"
 _uids = count(1)
@@ -310,6 +311,47 @@ def test_list_filters_and_is_limited_to_my_records(memory_db, yes24) -> None:
     assert len(client.get("/api/v1/reading-records", headers=other).json()["items"]) == 1
 
 
+def test_list_filters_by_isbn13(memory_db, yes24) -> None:
+    mine, other = member(), member()
+    first = record(mine, "2026-01-10").json()["id"]
+    reread = record(mine, "2026-03-05", categoryOverride="ETC").json()["id"]
+    record(mine, "2026-02-01", isbn13=OTHER_ISBN)
+    record(mine, "2026-02-02", bookId=manual_book(mine))  # 직접 입력 도서(isbn13 없음)
+    record(other, "2026-01-11")  # 같은 ISBN을 다른 회원이 기록했다
+
+    def ids(headers=mine, **params: Any) -> list[str]:
+        res = client.get("/api/v1/reading-records", params=params, headers=headers)
+        assert res.status_code == 200, res.text
+        return [i["id"] for i in res.json()["items"]]
+
+    assert ids(isbn13=ISBN) == [reread, first]
+    assert len(ids(other, isbn13=ISBN)) == 1
+    assert ids(isbn13=MISSING_ISBN) == []  # 기록이 없는 ISBN은 빈 목록
+    # 다른 필터와는 AND
+    assert ids(isbn13=ISBN, year=2026, month=3) == [reread]
+    assert ids(isbn13=ISBN, category="NOVEL") == [first]
+    assert ids(isbn13=ISBN, year=2025) == []
+
+
+def test_isbn13_filter_paginates_with_cursor(memory_db, yes24) -> None:
+    h = member()
+    expected = []
+    for day in range(1, 6):
+        expected.append(record(h, f"2026-01-{day:02d}").json()["id"])
+        record(h, f"2026-01-{day:02d}", isbn13=OTHER_ISBN)  # 사이사이에 다른 책
+    expected.reverse()
+
+    pages, cursor = [], None
+    for _ in range(10):
+        params = {"isbn13": ISBN, "limit": 2, **({"cursor": cursor} if cursor else {})}
+        page = client.get("/api/v1/reading-records", params=params, headers=h).json()
+        pages.append([i["id"] for i in page["items"]])
+        cursor = page["nextCursor"]
+        if cursor is None:
+            break
+    assert pages == [expected[:2], expected[2:4], expected[4:]]
+
+
 @pytest.mark.parametrize(
     ("params", "field"),
     [
@@ -319,6 +361,11 @@ def test_list_filters_and_is_limited_to_my_records(memory_db, yes24) -> None:
         ({"month": 13, "year": 2026}, "month"),
         ({"category": "NOPE"}, "category"),
         ({"cursor": "not-a-cursor"}, "cursor"),
+        ({"isbn13": "979114169137"}, "isbn13"),  # 12자리
+        ({"isbn13": "97911416913700"}, "isbn13"),  # 14자리
+        ({"isbn13": "979-11-416-9137-0"}, "isbn13"),  # 하이픈은 받지 않는다(등록과 같다)
+        ({"isbn13": "979114169137X"}, "isbn13"),
+        ({"isbn13": ""}, "isbn13"),
     ],
 )
 def test_invalid_list_query_is_400(memory_db, yes24, params, field) -> None:
