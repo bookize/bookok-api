@@ -235,6 +235,17 @@ Firebase `oidc.kakao`에는 클라이언트 ID를 하나(키즈 앱의 네이티
 - 탈퇴 유예 회원에게도 토큰을 준다. 이후 `/api/v1/me`가 403 `account_deleted`를 준다(다른 로그인과 같다)
 - 이메일은 받지도 저장하지도 않는다. 같은 이메일의 다른 회원과 자동으로 합치지 않는다
 
+## 키즈 Android Apple 로그인 콜백 `POST /api/v1/auth/apple/callback`
+
+앱이 아니라 Apple 로그인 화면이 브라우저로 부른다. iOS는 네이티브 로그인이라 쓰지 않는다.
+
+1. 앱이 Services ID와 이 주소를 넣어 Apple 로그인 화면을 연다(`response_mode=form_post`)
+2. Apple이 폼으로 보낸 값 중 `state`·`code`·`id_token`·`error`만 303으로 앱에 넘긴다: `intent://apple-callback?…#Intent;scheme=com.bookok.kr;package=com.bookok.kr;end`
+3. 앱이 `state`를 확인하고 Firebase에 로그인한다. 탈퇴할 때는 `code`를 `app=web`과 함께 `DELETE /api/v1/me`로 보낸다
+
+- 서버는 값을 검증하거나 저장하지 않는다. 이름·이메일(`user`)은 넘기지 않는다
+- 오류: 400 `invalid_input`(`state` 없음은 field `state`, 16KiB 초과·잘못된 형식은 field `body`)
+
 ## 공통 규칙·오류
 
 | HTTP | 경우 | 본문 |

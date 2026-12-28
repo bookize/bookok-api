@@ -3,12 +3,20 @@
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import RedirectResponse
 
 from app.core.client_ip import client_ip, ip_bucket
-from app.core.errors import ErrorResponse, InvalidInputError, RateLimited, RateLimitedError
+from app.core.errors import (
+    ErrorResponse,
+    InvalidField,
+    InvalidInputError,
+    RateLimited,
+    RateLimitedError,
+)
 from app.core.ratelimit import RateLimiter
 
 from . import service
+from .apple_callback import MAX_BODY_BYTES, app_redirect_url
 from .schemas import KakaoLoginRequest, KakaoLoginResponse
 
 # IP 하나가 1분에 시도할 수 있는 로그인 수(실패 포함). 한 번에 카카오·Google API를 여러 번 부른다
@@ -61,3 +69,27 @@ async def kakao_login(req: KakaoLoginRequest, response: Response) -> KakaoLoginR
     """
     response.headers["Cache-Control"] = "no-store"  # 토큰을 캐시에 남기지 않는다
     return await service.kakao_login(req)
+
+
+@v1_router.post(
+    "/apple/callback",
+    status_code=303,
+    response_class=Response,
+    responses={400: {"model": InvalidInputError, "description": "`state` 없음, 잘못된 본문"}},
+    summary="키즈 Android Apple 로그인 콜백",
+)
+async def apple_callback(request: Request) -> Response:
+    """Apple 로그인 화면이 폼으로 보낸 결과를 키즈 Android 앱으로 넘긴다.
+
+    앱이 직접 부르지 않는다.
+    """
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_BODY_BYTES:
+            raise InvalidField("body")
+    return RedirectResponse(
+        app_redirect_url(bytes(body)),
+        status_code=303,
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )

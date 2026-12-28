@@ -5,6 +5,7 @@ from app.main import app
 
 CANONICAL_V1_PATHS = frozenset(
     {
+        "/api/v1/auth/apple/callback",
         "/api/v1/auth/kakao",
         "/api/v1/me",
         "/api/v1/me/consents",
@@ -81,9 +82,9 @@ def test_openapi_json_is_up_to_date():
 
     paths = committed["paths"]
     assert all(p.startswith("/api/v1/") for p in paths)
-    assert len(paths) == len(CANONICAL_V1_PATHS) == 65
+    assert len(paths) == len(CANONICAL_V1_PATHS) == 66
     assert set(paths) == CANONICAL_V1_PATHS
-    assert sum(len(ops) for ops in paths.values()) == 91
+    assert sum(len(ops) for ops in paths.values()) == 92
 
     responses = paths["/api/v1/recommendations"]["post"]["responses"]
     assert "400" in responses
