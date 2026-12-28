@@ -118,8 +118,9 @@ async def _revoke_apple(req: DeleteMeRequest) -> None:
     client_id = settings.apple_client_ids.get(req.app)
     if client_id is None:
         raise UpstreamUnavailable("apple", "not configured")
+    redirect_uri = settings.apple_redirect_uri if req.app == "web" else None
     try:
-        await apple.revoke_with_code(req.apple_authorization_code, client_id)
+        await apple.revoke_with_code(req.apple_authorization_code, client_id, redirect_uri)
     except apple.AppleCodeRejected as exc:
         raise InvalidField("appleAuthorizationCode") from exc
 

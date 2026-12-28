@@ -55,7 +55,8 @@ Cloud Scheduler(매일 04:30 KST) ▶ Cloud Run Job bookok-api-delete-accounts(�
 | `APPLE_TEAM_ID`, `APPLE_KEY_ID` | Apple Developer 값 | 탈퇴할 때 Sign in with Apple 토큰 해지용 client secret 서명(#48). 비어 있으면 Apple 회원의 탈퇴는 503 |
 | `APPLE_PRIVATE_KEY` | Secret Manager | Sign in with Apple 키(`.p8`) 내용. 코드·문서에 값을 적지 않는다 |
 | `SUPABASE_SERVICE_ROLE_KEY` | Secret Manager | 탈퇴 삭제 작업이 이관 회원의 Supabase 계정을 지울 때만 쓴다(#52까지). 비어 있으면 그 삭제는 목록에 남고 작업이 실패로 끝난다 |
-| `APPLE_CLIENT_IDS` | `{}` | 앱 종류 → Apple client_id(JSON). 앱은 번들 ID, 웹은 Services ID. 예: `{"kids": "<번들 ID>"}` |
+| `APPLE_CLIENT_IDS` | `{}` | 앱 종류 → Apple client_id(JSON). 앱은 번들 ID, 웹 로그인(키즈 Android 포함, `app=web`)은 Services ID. 예: `{"kids": "<번들 ID>", "web": "<Services ID>"}` |
+| `APPLE_REDIRECT_URI` | `https://api.bookok.kr/api/v1/auth/apple/callback` | 웹 로그인에서 받은 code를 교환할 때 보내는 주소. Apple 콘솔의 Return URL, 앱의 인가 요청과 같아야 한다 |
 | `APP_CHECK_APP_IDS` | `{}` | Firebase 앱 ID → `kids`·`adult`·`web` 대응(JSON). 예: `{"1:123:ios:abc": "kids"}` |
 
 `TRUSTED_PROXY_HOPS`가 실제 경로와 다르면 모든 사용자가 같은 IP로 세어지거나(값이 너무 작음, 로드밸런서 주소를 쓴다) 위조 IP를 믿게 된다(값이 너무 큼, 클라이언트가 넣은 왼쪽 값을 쓴다). 로드밸런서를 바꾸거나 앞에 프록시(Cloudflare 등)를 더하면 함께 바꾼다.

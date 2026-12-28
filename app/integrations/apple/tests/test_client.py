@@ -57,6 +57,15 @@ def revoke() -> None:
     asyncio.run(apple.revoke_with_code("the-code", CLIENT_ID))
 
 
+def test_web_code_is_exchanged_with_its_redirect_uri(monkeypatch):
+    seen = use(monkeypatch, ok_flow({"refresh_token": "rt"}))
+    asyncio.run(apple.revoke_with_code("the-code", CLIENT_ID, "https://api.test/callback"))
+
+    exchange, revoked = form(seen[0]), form(seen[1])
+    assert exchange["redirect_uri"] == "https://api.test/callback"
+    assert "redirect_uri" not in revoked
+
+
 def test_exchanges_code_and_revokes_refresh_token(monkeypatch):
     seen = use(monkeypatch, ok_flow({"access_token": "at", "refresh_token": "rt"}))
     revoke()
@@ -66,6 +75,7 @@ def test_exchanges_code_and_revokes_refresh_token(monkeypatch):
     assert exchange["code"] == "the-code"
     assert exchange["grant_type"] == "authorization_code"
     assert exchange["client_id"] == CLIENT_ID
+    assert "redirect_uri" not in exchange  # 네이티브 앱에서 받은 코드
     assert revoked == {
         "client_id": CLIENT_ID,
         "client_secret": exchange["client_secret"],

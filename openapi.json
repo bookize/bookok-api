@@ -676,6 +676,31 @@
         }
       }
     },
+    "/api/v1/auth/apple/callback": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "키즈 Android Apple 로그인 콜백",
+        "description": "Apple 로그인 화면이 폼으로 보낸 결과를 키즈 Android 앱으로 넘긴다.\n\n앱이 직접 부르지 않는다.",
+        "operationId": "apple_callback_api_v1_auth_apple_callback_post",
+        "responses": {
+          "303": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "`state` 없음, 잘못된 본문",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [

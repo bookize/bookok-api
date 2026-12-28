@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     apple_private_key: str | None = None
     # 앱 종류 → Apple client_id. 앱은 번들 ID, 웹은 Services ID. 예: {"kids": "kr.bookok.kids"}
     apple_client_ids: dict[Literal["kids", "adult", "web"], str] = {}
+    # 웹 로그인(키즈 Android)의 code를 교환할 때 보낸다. 앱의 인가 요청에 쓴 주소와 같아야 한다
+    apple_redirect_uri: str = "https://api.bookok.kr/api/v1/auth/apple/callback"
     # 웹 카카오 로그인(POST /api/v1/auth/kakao, #119). REST 키나 redirect 목록이 비어 있으면 503.
     # REST 키는 웹이 인가 요청에 쓰는 키(ID 토큰의 aud)다. Firebase `oidc.kakao`의 클라이언트 ID는
     # 네이티브 앱 키이며 이 값으로 바꾸지 않는다(키즈 앱 로그인이 막힌다)

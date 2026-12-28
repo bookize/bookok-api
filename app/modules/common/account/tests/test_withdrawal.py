@@ -34,15 +34,17 @@ def deleted_at(maker, uid: str) -> datetime | None:
 
 
 @pytest.fixture
-def revoked(monkeypatch) -> list[tuple[str, str]]:
+def revoked(monkeypatch) -> list[tuple[str, str, str | None]]:
     """Apple 해지 호출을 기록만 한다."""
-    calls: list[tuple[str, str]] = []
+    calls: list[tuple[str, str, str | None]] = []
 
-    async def fake(code: str, client_id: str) -> None:
-        calls.append((code, client_id))
+    async def fake(code: str, client_id: str, redirect_uri: str | None = None) -> None:
+        calls.append((code, client_id, redirect_uri))
 
     monkeypatch.setattr(apple, "revoke_with_code", fake)
-    monkeypatch.setattr(settings, "apple_client_ids", {"kids": "kr.example.kids"})
+    monkeypatch.setattr(
+        settings, "apple_client_ids", {"kids": "kr.example.kids", "web": "kr.example.auth"}
+    )
     return calls
 
 
@@ -120,7 +122,7 @@ def test_apple_member_revokes_before_deleting(memory_db, revoked):
         headers=bearer(apple_token("uidA1")),
     )
     assert resp.status_code == 200
-    assert revoked == [("code-1", "kr.example.kids")]
+    assert revoked == [("code-1", "kr.example.kids", None)]
     assert deleted_at(memory_db, "uidA1") is not None
 
 
@@ -143,7 +145,19 @@ def test_apple_linked_member_signed_in_with_google_also_revokes(memory_db, revok
         headers=bearer(token),
     )
     assert resp.status_code == 200
-    assert revoked == [("c", "kr.example.kids")]
+    assert revoked == [("c", "kr.example.kids", None)]
+
+
+def test_android_apple_member_uses_web_client(memory_db, revoked):
+    resp = client.request(
+        "DELETE",
+        "/api/v1/me",
+        json={"app": "web", "appleAuthorizationCode": "c"},
+        headers=bearer(apple_token("uidA6")),
+    )
+    assert resp.status_code == 200
+    assert revoked == [("c", "kr.example.auth", settings.apple_redirect_uri)]
+    assert deleted_at(memory_db, "uidA6") is not None
 
 
 @pytest.mark.parametrize(
@@ -165,7 +179,7 @@ def test_apple_member_input_errors(memory_db, revoked, body, field):
 
 
 def test_rejected_apple_code_is_400(memory_db, monkeypatch, revoked):
-    async def reject(code: str, client_id: str) -> None:
+    async def reject(code: str, client_id: str, redirect_uri: str | None = None) -> None:
         raise apple.AppleCodeRejected
 
     monkeypatch.setattr(apple, "revoke_with_code", reject)
@@ -181,7 +195,7 @@ def test_rejected_apple_code_is_400(memory_db, monkeypatch, revoked):
 
 
 def test_apple_failure_does_not_delete(memory_db, monkeypatch, revoked):
-    async def down(code: str, client_id: str) -> None:
+    async def down(code: str, client_id: str, redirect_uri: str | None = None) -> None:
         raise UpstreamUnavailable("apple", "revoke 500")
 
     monkeypatch.setattr(apple, "revoke_with_code", down)
