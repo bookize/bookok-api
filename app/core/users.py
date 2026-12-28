@@ -85,9 +85,11 @@ def deletion_targets(user_id: UUID, firebase_uid: str | None) -> list[tuple[Dele
       삭제가 `USER_NOT_FOUND`로 성공한다
     - Supabase에도 계정이 있는 회원(firebase_uid가 없거나 Supabase id 그대로인 이관 회원)이면
       Supabase. 새로 가입한 Firebase 회원은 Supabase에 계정이 없다
+    - 웹 카카오 로그인이 만든 회원(#119)도 uid = id지만 uuid5라 Supabase id(uuid4)와 구분된다.
+      Supabase에 계정이 없으므로 Firebase만 지운다
     """
     targets: list[tuple[DeletionTarget, str]] = [("firebase", firebase_uid or str(user_id))]
-    if firebase_uid is None or canonical_uuid(firebase_uid) == user_id:
+    if firebase_uid is None or (canonical_uuid(firebase_uid) == user_id and user_id.version != 5):
         targets.append(("supabase", str(user_id)))
     return targets
 

@@ -594,6 +594,88 @@
         }
       }
     },
+    "/api/v1/auth/kakao": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "웹 카카오 로그인",
+        "description": "카카오 인증 코드를 확인하고 Firebase 커스텀 토큰을 준다.\n\n웹은 `signInWithCustomToken`으로 로그인한 뒤 ID 토큰으로 다른 API를 부른다. 앱에서 카카오로\n가입한 회원은 같은 uid로 로그인된다. `state` 확인은 웹이 한다.",
+        "operationId": "kakao_login_api_v1_auth_kakao_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KakaoLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KakaoLoginResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패, 등록하지 않은 `redirectUri`(field `redirectUri`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "카카오가 코드를 거절했거나 ID 토큰 검증 실패(kakao_login_failed). 카카오 로그인을 처음부터 다시 한다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "정지된 회원(account_disabled)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한 초과(`Retry-After` 헤더)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "아직 켜지 않음, 카카오·Firebase 장애",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [
@@ -12121,6 +12203,52 @@
           "error"
         ],
         "title": "InvalidInputError"
+      },
+      "KakaoLoginRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Code",
+            "description": "카카오 인증 코드"
+          },
+          "redirectUri": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Redirecturi",
+            "description": "인가 요청에 쓴 Redirect URI. 서버에 등록한 주소와 정확히 같아야 한다"
+          },
+          "nonce": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Nonce",
+            "description": "인가 요청에 넣은 nonce와 같은 값"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "redirectUri",
+          "nonce"
+        ],
+        "title": "KakaoLoginRequest"
+      },
+      "KakaoLoginResponse": {
+        "properties": {
+          "customToken": {
+            "type": "string",
+            "title": "Customtoken",
+            "description": "Firebase 커스텀 토큰(1시간). `signInWithCustomToken`에 넣는다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "customToken"
+        ],
+        "title": "KakaoLoginResponse"
       },
       "KidsAnalysisScore": {
         "properties": {

@@ -24,6 +24,7 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 | 1 | `GET /api/v1/books/{isbn}/libraries` | 소장 도서관 | 아니요 | 구현됨 |
 | 1 | `POST /api/v1/recommendations/{request_id}/feedback`, `POST /api/v1/recommendations/{request_id}/clicks` | 피드백·클릭 | 아니요 | 구현됨 |
 | 1 | `POST /api/v1/recommendations/{request_id}/profile` | 결과 확인 전 프로필 | 아니요 | 구현됨 |
+| 2 | `POST /api/v1/auth/kakao` | 웹 카카오 로그인. 카카오 인증 코드를 확인하고 Firebase 커스텀 토큰을 준다(아래 "웹 카카오 로그인"). 설정(`KAKAO_REST_API_KEY`, `KAKAO_REDIRECT_URIS`)이 없으면 503 | 아니요 | 구현됨 #119 (기본 꺼짐) |
 | 2 | `GET /api/v1/me` | 내 정보(회원 id, 닉네임, 로그인 제공자, 가입 시각). 처음 호출하면 회원을 만든다 | 예 | 구현됨 #48 |
 | 2 | `PATCH /api/v1/me` | 닉네임 수정(1~20자, 앞뒤 공백 제거). 관심 도서관은 키즈 앱의 형식을 확인한 뒤(#50) | 예 | 구현됨 #48 |
 | 2 | `GET /api/v1/me/consents`, `POST /api/v1/me/consents` | 약관 동의 이력·동의. `consentType`: `terms`·`privacy`·`age14`·`marketing`·`concern_ai`·`kids_terms`·`kids_community`(키즈 커뮤니티 이용 규약, 옛 앱 `eula_agreed_at`, #50), `app`: `kids`·`adult`·`web`. 동의할 때마다 1행을 쌓는다. 재동의가 필요한지 알리는 값과 동의 철회는 약관 버전 관리를 정한 뒤 | 예 | 구현됨 #48 |
@@ -209,6 +210,31 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 - 프런트는 `navigator.sendBeacon`으로 보내고 응답을 기다리지 않는다. 실패해도 이동은 막지 않는다
 - `sendBeacon(url, JSON.stringify(body))`는 `Content-Type: text/plain`으로 가므로, 이 엔드포인트는 `text/plain` 본문도 JSON으로 읽는다(`application/json`도 그대로 받는다). 피드백은 `application/json`만 받는다
 
+## 웹 카카오 로그인 `POST /api/v1/auth/kakao`
+
+Firebase `oidc.kakao`에는 클라이언트 ID를 하나(키즈 앱의 네이티브 앱 키)만 넣을 수 있어, 웹은 `signInWithPopup(oidc.kakao)` 대신 이 API를 쓴다(#119). 앱에서 카카오로 가입한 회원은 웹에서도 같은 Firebase uid로 로그인된다.
+
+1. 웹이 `state`와 `nonce`를 만들어 카카오 인가 요청(`https://kauth.kakao.com/oauth/authorize`, `client_id`는 REST API 키, `scope=openid`)을 연다
+2. 돌아온 `state`가 같은지 **웹이** 확인하고, `code`를 이 API로 보낸다
+3. 받은 `customToken`을 `signInWithCustomToken`에 넣는다. 이후는 다른 로그인과 같다(ID 토큰으로 `/api/v1/me` 등 호출)
+
+```json
+// 요청
+{"code": "…", "redirectUri": "https://www.bookok.kr/admin/kakao/callback", "nonce": "…"}
+// 응답 200
+{"customToken": "eyJ…"}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+| --- | --- | --- | --- |
+| `code` | string(1~2048자) | 필수 | 카카오 인증 코드(한 번만 쓸 수 있다) |
+| `redirectUri` | string(1~2048자) | 필수 | 인가 요청에 쓴 주소. 서버 설정 `KAKAO_REDIRECT_URIS`에 정확히 일치해야 한다 |
+| `nonce` | string(1~256자) | 필수 | 인가 요청에 넣은 값 |
+
+- 오류: 400 `invalid_input`(등록하지 않은 주소는 field `redirectUri`), 401 `kakao_login_failed`(코드 거절·ID 토큰 검증 실패, 카카오 로그인을 처음부터 다시), 403 `account_disabled`(정지된 회원), 429 `rate_limited`(IP 하나당 1분에 10회, 실패 포함, `Retry-After`), 503(꺼져 있음, 카카오·Firebase 장애)
+- 탈퇴 유예 회원에게도 토큰을 준다. 이후 `/api/v1/me`가 403 `account_deleted`를 준다(다른 로그인과 같다)
+- 이메일은 받지도 저장하지도 않는다. 같은 이메일의 다른 회원과 자동으로 합치지 않는다
+
 ## 공통 규칙·오류
 
 | HTTP | 경우 | 본문 |
@@ -220,6 +246,8 @@ PM 기준서(2026-12-10)의 단계: **1단계 웹 MVP → 2단계 키즈 데이�
 | 409 | 같은 책에 피드백을 이미 보냄 | `{"error": "already_submitted"}` |
 | 401 | 로그인 토큰이 없거나 잘못됨(`WWW-Authenticate: Bearer`) | `{"error": "unauthorized"}` |
 | 401 | `/api/v1/kids/*`에 App Check 토큰이 없거나 잘못됨, `enforce` 모드만 | `{"error": "app_check_required"}` |
+| 401 | 웹 카카오 로그인: 카카오가 코드를 거절했거나 ID 토큰 검증 실패 | `{"error": "kakao_login_failed"}` |
+| 403 | 웹 카카오 로그인: 정지된 회원 | `{"error": "account_disabled"}` |
 | 403 | 탈퇴 유예 중인 회원(복구 API만 허용) | `{"error": "account_deleted"}` |
 | 401 | 탈퇴 요청의 로그인이 5분보다 오래됨, 다시 로그인 필요 | `{"error": "reauth_required"}` |
 | 403 | 전환기 Supabase 토큰으로 탈퇴 요청 | `{"error": "firebase_login_required"}` |

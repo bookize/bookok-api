@@ -75,6 +75,7 @@ LEGACY_ROUTES: frozenset[tuple[str, str]] = frozenset(
 
 V1_ROUTES: frozenset[tuple[str, str]] = frozenset(
     {
+        ("POST", "/api/v1/auth/kakao"),
         ("POST", "/api/v1/recommendations"),
         ("POST", "/api/v1/recommendations/{request_id}/feedback"),
         ("POST", "/api/v1/recommendations/{request_id}/clicks"),
@@ -192,7 +193,7 @@ def _sample_yes24_book(isbn13: str = "9791141691370") -> Yes24Book:
 
 def test_all_30_legacy_routes_are_hidden_and_v1_routes_are_in_openapi() -> None:
     assert len(LEGACY_ROUTES) == 30
-    assert len(V1_ROUTES) == 90
+    assert len(V1_ROUTES) == 91
 
     found_legacy: set[tuple[str, str]] = set()
     found_v1: set[tuple[str, str]] = set()
