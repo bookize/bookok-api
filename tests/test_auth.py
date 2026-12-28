@@ -47,6 +47,27 @@ def test_firebase_provider_names(raw, expected):
 
 
 @pytest.mark.parametrize(
+    ("identities", "expected"),
+    [
+        ({"oidc.kakao": ["44"]}, "kakao"),
+        ({"google.com": ["1"], "oidc.kakao": ["44"]}, "kakao"),
+        ({"google.com": ["1"]}, "custom"),
+        ({}, "custom"),
+        (None, "custom"),
+    ],
+)
+def test_custom_token_login_with_kakao_link_is_kakao(identities, expected):
+    """웹 카카오 로그인(#119)은 커스텀 토큰이라 sign_in_provider가 custom으로 온다."""
+    firebase = {"sign_in_provider": "custom", "identities": identities}
+    assert verify(firebase_token("u1", firebase=firebase)).provider == expected
+
+
+def test_kakao_link_does_not_change_other_sign_in_providers():
+    firebase = {"sign_in_provider": "google.com", "identities": {"oidc.kakao": ["44"]}}
+    assert verify(firebase_token("u1", firebase=firebase)).provider == "google"
+
+
+@pytest.mark.parametrize(
     "overrides",
     [
         {"aud": "other-project"},

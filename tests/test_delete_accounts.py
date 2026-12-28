@@ -7,7 +7,7 @@
 import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 import pytest
 from fastapi.testclient import TestClient
@@ -106,6 +106,11 @@ class TestDeletionTargets:
             ("firebase", str(user_id)),
             ("supabase", str(user_id)),
         ]
+
+    def test_member_created_by_web_kakao_login_is_not_supabase(self):
+        # 서버가 만든 카카오 회원의 uid는 uuid5다(#119). Supabase id(uuid4)와 달리 계정이 없다
+        user_id = uuid5(NAMESPACE_URL, "kakao-test")
+        assert deletion_targets(user_id, str(user_id)) == [("firebase", str(user_id))]
 
     def test_uuid_uid_of_another_member_is_not_supabase(self):
         assert [t for t, _ in deletion_targets(uuid4(), str(uuid4()))] == ["firebase"]

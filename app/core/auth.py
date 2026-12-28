@@ -23,7 +23,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core import db
 from app.core.config import settings
-from app.core.errors import AccountDeleted, Unauthorized, UpstreamUnavailable
+from app.core.errors import AccountDeleted, Source, Unauthorized, UpstreamUnavailable
 from app.core.users import AccountDeletionTask, TokenIdentity, find_or_create_user
 
 FIREBASE_JWKS_URL = (
@@ -35,7 +35,7 @@ _MAX_AGE = re.compile(r"max-age=(\d+)")
 JwksFetch = Callable[[], Awaitable[tuple[dict[str, Any], float]]]
 
 
-def jwks_fetcher(url: str) -> JwksFetch:
+def jwks_fetcher(url: str, source: Source = "firebase") -> JwksFetch:
     """`url`의 공개 키(JWKS)와 캐시 유효 시간(초, Cache-Control max-age)을 받는 함수."""
 
     async def fetch() -> tuple[dict[str, Any], float]:
@@ -44,13 +44,13 @@ def jwks_fetcher(url: str) -> JwksFetch:
                 resp = await client.get(url)
                 resp.raise_for_status()
         except httpx.HTTPError as exc:
-            raise UpstreamUnavailable("firebase", "jwks") from exc
+            raise UpstreamUnavailable(source, "jwks") from exc
         try:
             data = resp.json()
         except ValueError as exc:
-            raise UpstreamUnavailable("firebase", "jwks") from exc
+            raise UpstreamUnavailable(source, "jwks") from exc
         if not isinstance(data, dict):
-            raise UpstreamUnavailable("firebase", "jwks")
+            raise UpstreamUnavailable(source, "jwks")
         match = _MAX_AGE.search(resp.headers.get("cache-control", ""))
         return data, float(match.group(1)) if match else 3600.0
 
@@ -64,15 +64,19 @@ _RETRY_SECONDS = 60.0  # 다시 받기(성공·실패 모두) 최소 간격
 
 
 class FirebaseKeys:
-    """Firebase 서명 공개 키 캐시(ID 토큰, App Check 토큰).
+    """서명 공개 키 캐시(Firebase ID 토큰, App Check 토큰, 카카오 ID 토큰).
 
     만료됐거나 모르는 kid면 다시 받되, 시도(실패 포함)는 1분에 한 번만 한다.
     다시 받기에 실패하면 가진 키로 계속 검증하고, 키가 하나도 없을 때만 UpstreamUnavailable.
     """
 
     def __init__(
-        self, fetch: JwksFetch = _fetch_firebase_jwks, clock: Callable[[], float] = time.monotonic
+        self,
+        fetch: JwksFetch = _fetch_firebase_jwks,
+        clock: Callable[[], float] = time.monotonic,
+        source: Source = "firebase",
     ):
+        self._source: Source = source
         self._fetch = fetch
         self._clock = clock
         self._keys: dict[str, jwt.PyJWK] = {}
@@ -92,7 +96,7 @@ class FirebaseKeys:
                 if self._should_fetch(kid, now):
                     await self._refresh(now)
         if not self._keys:
-            raise UpstreamUnavailable("firebase", "jwks")
+            raise UpstreamUnavailable(self._source, "jwks")
         return self._keys.get(kid)
 
     async def _refresh(self, now: float) -> None:
@@ -164,6 +168,9 @@ async def _verify_firebase(token: str, header: dict[str, Any], project_id: str) 
     raw_provider = firebase.get("sign_in_provider") or "unknown"
     identities = firebase.get("identities")
     linked = identities.keys() if isinstance(identities, dict) else ()
+    if raw_provider == "custom" and "oidc.kakao" in linked:
+        # 커스텀 토큰은 웹 카카오 로그인(#119)만 발급한다
+        raw_provider = "oidc.kakao"
     return TokenIdentity(
         kind="firebase",
         subject=uid,

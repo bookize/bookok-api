@@ -17,6 +17,7 @@ Source = Literal[
     "apple",
     "kids_store",
     "gcs",
+    "kakao",
 ]
 
 _LOC_SOURCES = {"body", "query", "path", "header", "cookie"}
@@ -55,6 +56,17 @@ class AppNotAllowed(Exception):
 
 class AccountDeleted(Exception):
     """탈퇴를 요청해 유예 중인 회원이다. 403 {"error": "account_deleted"}."""
+
+
+class AccountDisabled(Exception):
+    """정지된(Firebase `disabled`) 회원이다. 403 {"error": "account_disabled"}."""
+
+
+class KakaoLoginFailed(Exception):
+    """카카오가 인증 코드를 거절했거나 ID 토큰 검증에 실패했다. 401 {"error": "kakao_login_failed"}.
+
+    카카오 로그인을 처음부터 다시 하면 된다. 실패 이유는 응답과 로그에 넣지 않는다.
+    """
 
 
 class AdminRequired(Exception):
@@ -134,6 +146,14 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AccountDeleted)
     async def account_deleted(_: Request, exc: AccountDeleted) -> JSONResponse:
         return JSONResponse(status_code=403, content={"error": "account_deleted"})
+
+    @app.exception_handler(AccountDisabled)
+    async def account_disabled(_: Request, exc: AccountDisabled) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"error": "account_disabled"})
+
+    @app.exception_handler(KakaoLoginFailed)
+    async def kakao_login_failed(_: Request, exc: KakaoLoginFailed) -> JSONResponse:
+        return JSONResponse(status_code=401, content={"error": "kakao_login_failed"})
 
     @app.exception_handler(AdminRequired)
     async def admin_required(_: Request, exc: AdminRequired) -> JSONResponse:

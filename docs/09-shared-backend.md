@@ -71,6 +71,18 @@ Firebase 토큰의 회원 찾기 순서:
   - #52는 이 회원을 옮기지 않고, 전환기에 만들어진 이 회원의 `users` 행도 지운다.
 - 약관 동의(`user_consents`)는 가입 처리와 별도 API로 받는다. 동의 흐름은 #47 추천안(계정 공통 + 서비스별 두 단계)을 따른다.
 
+### 웹 카카오 로그인 (#119)
+
+`POST /api/v1/auth/kakao`(`app/modules/common/auth/`, 요청·응답은 `03-api-spec.md`). `oidc.kakao`의 클라이언트 ID는 키즈 앱의 네이티브 앱 키 하나라서, 웹은 서버가 카카오를 확인하고 커스텀 토큰을 발급한다. **`oidc.kakao`의 클라이언트 ID를 REST API 키로 바꾸거나 제공업체를 지우지 않는다**(키즈 앱 로그인이 막히고 이관 회원의 연결이 끊긴다).
+
+1. 코드를 카카오 토큰으로 바꾸고 ID 토큰을 검증한다: 서명(JWKS, RS256), `iss`, `aud`(REST API 키), `exp`, `nonce`. 회원번호는 `sub`
+2. `accounts:lookup`으로 `oidc.kakao` + 회원번호가 연결된 계정을 찾는다. 없으면 `accounts:batchCreate`로 그 연결을 넣어 만들고(이메일 없음, 덮어쓰지 않음) **다시 찾은 계정**을 쓴다. 앱이 그사이 먼저 만들었으면 그 계정이 된다
+3. `disabled` 계정이면 403. 아니면 IAM `signJwt`로 커스텀 토큰을 서명한다(키 파일 없음)
+
+- 웹에서 처음 가입한 회원의 uid는 `uuid5(고정 namespace, "kakao:" + 회원번호)`다. UUID 형식이라 `users.id`도 같은 값이 된다. Supabase id(uuid4)와 버전으로 구분되어, 탈퇴할 때 Supabase 계정 삭제는 하지 않는다. namespace는 바꾸지 않는다.
+- 커스텀 토큰 로그인의 ID 토큰은 `sign_in_provider`가 `custom`이다. `firebase.identities`에 `oidc.kakao`가 있으면 `kakao`로 본다.
+- 카카오 앱이 다르면 회원번호도 다르다. 네이티브 앱 키와 REST API 키는 같은 카카오 앱의 것이어야 한다.
+
 ### 키즈 회원 Firebase 가져오기 (#53)
 
 `jobs/import_kids_firebase`가 키즈 Supabase 덤프의 `auth.users`를 Identity Platform에 넣는다(`accounts:batchCreate`).
@@ -212,6 +224,7 @@ GCP 권한이 필요한 작업이다. 코드 PR과 함께 체크리스트로 진
 - Cloud SQL 사용자 분리: 마이그레이션 역할(테이블 주인), 앱 로그인 역할(자기 권한 없이 `api_core`·`api_kids`·`api_kids_admin`·`api_purge` 멤버). 삭제 작업은 같은 로그인으로 트랜잭션마다 `api_purge`를 건다
 - 탈퇴 삭제 작업: Cloud Run 작업 `bookok-api-delete-accounts`(`python -m jobs.delete_accounts`)와 매일 스케줄. 작업의 서비스 계정에 Firebase Authentication Admin(`roles/firebaseauth.admin`) 권한. Firebase 계정 삭제는 메타데이터 서버 토큰으로 Identity Toolkit REST를 부른다
 - Secret Manager: `SUPABASE_DATABASE_URL`, Supabase JWT 비밀키(HS256, `SUPABASE_JWT_SECRET`), Apple 로그인 키(`.p8`), 전환기 Supabase 계정 삭제용 `SUPABASE_SERVICE_ROLE_KEY`(#52까지)
+- 웹 카카오 로그인(#119): API 서비스 계정에 프로젝트의 `roles/firebaseauth.admin`과 자기 자신에 대한 `roles/iam.serviceAccountTokenCreator`, 설정 `KAKAO_REST_API_KEY`·`KAKAO_REDIRECT_URIS`, 카카오 콘솔에서 클라이언트 시크릿을 켰으면 `KAKAO_CLIENT_SECRET`(Secret Manager). 비어 있으면 503으로 꺼져 있다
 - 설정값: `FIREBASE_PROJECT_ID`(`bookok-491905`), `SUPABASE_URL`, `SUPABASE_JWT_SECRET`(Secret Manager)은 PR 2, `DB_ROLE_SWITCH`는 PR 3, `KIDS_SUPABASE_ENABLED`, `SUPABASE_DATABASE_URL`(Secret Manager), `APP_CHECK_MODE_KIDS`, `FIREBASE_PROJECT_NUMBER`, `APP_CHECK_APP_IDS`는 PR 4, `KIDS_CLOUDSQL_ENABLED`는 #50, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`(Secret Manager), `APPLE_CLIENT_IDS`는 PR 5a, `SUPABASE_SERVICE_ROLE_KEY`(Secret Manager)는 PR 5b에서 추가. 모두 꺼진 기본값이라 넣지 않아도 지금 동작 그대로다
 
 ### DB 역할 전환 켜는 순서

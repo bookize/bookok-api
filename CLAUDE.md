@@ -21,7 +21,7 @@
 ## 구조와 의존 규칙
 
 - `app/modules/{common,web,bookok,kids}/`: 모듈별 하위 기능(`<기능>/router, schemas, service, 단계 파일, tests`)을 한 폴더에 둔다
-  - `common`: `account`, `books`, `categories`, `libraries`
+  - `common`: `account`, `auth`(웹 카카오 로그인), `books`, `categories`, `libraries`
   - `web`: `recommendations`, `engagement` (`app/modules/web/db.py`가 `WEB_DATABASE_URL` Neon DB 연결을 담당한다. 코어 DB로 폴백하지 않고, 웹 경로를 여는 앱은 이 값 없이 시작하지 않는다)
   - `bookok`: `records`, `stats`, `goals`, `librarian`
   - `kids`: `children`, `read_books`, `reading_goals`, `scraps`, `reviews`, `community`, `popups`, `admin` (`app/modules/kids/store.py`가 Cloud SQL 연결을 담당하고 `KIDS_CLOUDSQL_ENABLED`가 꺼져 있으면 503. 꺼져 있는 동안 자녀 조회·수정만 Supabase(`supabase.py`)를 읽는다. 하위 기능이 함께 쓰는 도서 처리·커서는 `books.py`·`cursor.py`)
