@@ -52,20 +52,23 @@ def _client_secret(client_id: str) -> str:
         raise UpstreamUnavailable("apple", "invalid key") from exc
 
 
-async def revoke_with_code(code: str, client_id: str) -> None:
-    """code를 토큰으로 바꾼 뒤 해지한다. 성공하면 그 Apple 계정과 앱의 연결이 끊긴다."""
+async def revoke_with_code(code: str, client_id: str, redirect_uri: str | None = None) -> None:
+    """code를 토큰으로 바꾼 뒤 해지한다. 성공하면 그 Apple 계정과 앱의 연결이 끊긴다.
+
+    `redirect_uri`는 웹 로그인에서 받은 code에만 넣는다(인가 요청에 쓴 주소와 같아야 한다).
+    """
     secret = _client_secret(client_id)
+    exchange = {
+        "client_id": client_id,
+        "client_secret": secret,
+        "code": code,
+        "grant_type": "authorization_code",
+    }
+    if redirect_uri is not None:
+        exchange["redirect_uri"] = redirect_uri
     async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS, transport=_transport) as client:
         try:
-            resp = await client.post(
-                TOKEN_URL,
-                data={
-                    "client_id": client_id,
-                    "client_secret": secret,
-                    "code": code,
-                    "grant_type": "authorization_code",
-                },
-            )
+            resp = await client.post(TOKEN_URL, data=exchange)
         except httpx.HTTPError as exc:
             raise UpstreamUnavailable("apple", "token") from exc
         if resp.status_code == 400 and _error_code(resp) == "invalid_grant":
