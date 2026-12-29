@@ -8,11 +8,10 @@
 
 ## 문서
 
-- [docs/intent.md](docs/intent.md): 무엇을 왜 만드는지
+- [CLAUDE.md](CLAUDE.md): 무엇을 만드는지, 일하는 방식, 개발 규칙과 명령
 - [docs/design.md](docs/design.md): 결정과 이유
 - [docs/operations.md](docs/operations.md): 구성, 배포, 되돌리기
 - [openapi.json](openapi.json): API 명세(실행 중에는 `/docs`)
-- [CLAUDE.md](CLAUDE.md): 개발 규칙과 명령
 
 진행 상황은 [이슈](https://github.com/bookize/bookok-api/issues)에서 관리한다.
 

@@ -2,12 +2,32 @@
 
 북콕 공용 백엔드(FastAPI). 웹, 키즈 앱(`bookok-kids`), 성인 앱(`bookok`)이 모두 이 서비스 하나만 호출한다(#45). 계약의 기준은 코드와 `openapi.json`이다.
 
-## 문서
+## 무엇을 만드나
 
-- `docs/intent.md`: 무엇을 왜 만들고 무엇을 하지 않는지
-- `docs/design.md`: 코드로 알 수 없는 결정과 이유. 추천, 외부 약관, 인증, 탈퇴, DB 역할을 바꾸기 전에 읽는다
-- `docs/operations.md`: GCP 구성, 배포, 되돌리기, 운영 절차
-- 코드나 `openapi.json`에서 보이는 것은 문서에 옮겨 적지 않는다. 진행 상태와 남은 일은 이슈에만 쓴다. 문서를 더 만들지 않는다
+읽을 책을 고르지 못하는 사람의 고민을 듣고, 맞는 책을 이유와 함께 고르고, 빌리거나 살 수 있는 곳까지 잇는다. 웹은 로그인 없는 추천, 성인 앱은 독서 기록, 키즈 앱은 보호자가 쓰는 자녀 독서 기록·문해력 진단이 중심이다. 기능을 바꿀 때 아래를 지킨다.
+
+- 추천은 고민만 받는다. 연령·분야·분량을 묻거나 짐작해 덧붙이지 않는다. 동네는 소장 도서관을 찾을 때만 쓴다
+- 추천 이유는 확인된 책 정보에만 근거한다. 맞지 않는 책을 억지로 연결하지 않고, 고민이 반영되지 않았으면 알린다
+- 웹 추천·피드백·클릭은 익명이다. 로그인한 회원이 추천을 받아도 회원과 연결하지 않는다
+- 하지 않는 것: 전자책·오디오북·해외 원서 추천, 도서 판매와 결제, 외부 도서 정보로 자체 도서 DB 만들기
+
+## 일하는 방식
+
+- 의도는 GitHub 이슈가 원본이다. 문제, 원하는 결과, 영향, 제약, 열린 질문을 적고, 결정이 바뀌면 댓글만 달지 말고 본문도 고친다. 작은 수정은 PR 본문의 이유로 충분하다
+- 설계와 고른 이유는 PR 본문에 쓴다. 써 봐야 아는 것은 기본 꺼짐이나 draft PR로 먼저 만들어 본다
+- 되돌리기 어려운 변경(DB 스키마·데이터 이관, 인증·탈퇴, 회원·아동 데이터, 이미 배포된 앱이 쓰는 API 계약, 약관)은 구현하기 전에 이슈에서 설계를 합의한다
+- 병합한 뒤에도 유효한 결정만 `docs/design.md`에 남긴다. 코드나 `openapi.json`에서 보이는 것과 진행 상태는 문서에 적지 않는다
+
+## 먼저 읽을 것
+
+| 바꾸는 것 | 읽을 곳 |
+|---|---|
+| 추천의 흐름·프롬프트·순위 | [추천](docs/design.md#추천) |
+| 예스24·정보나루 호출, 도서 정보 저장 | [외부 데이터와 약관](docs/design.md#외부-데이터와-약관) |
+| 로그인, 회원 찾기, 카카오·Apple | [인증](docs/design.md#인증) |
+| 회원 데이터 쿼리, 테이블, RLS, DB 역할 | [본인 데이터](docs/design.md#본인-데이터), [도서·키즈 데이터](docs/design.md#도서키즈-데이터) |
+| 탈퇴, 삭제 작업, 보관 기간 | [탈퇴와 삭제](docs/design.md#탈퇴와-삭제) |
+| 배포, 환경변수, GCP, 키즈 이관 작업 | [운영](docs/operations.md) |
 
 ## 명령
 
@@ -27,13 +47,11 @@
 
 ## 구조와 의존 규칙
 
-- `app/modules/{common,web,bookok,kids}/`: 모듈별 하위 기능(`<기능>/router, schemas, service, 단계 파일, tests`)을 한 폴더에 둔다
-  - `common`: `account`, `auth`(웹 카카오 로그인), `books`, `categories`, `libraries`
-  - `web`: `recommendations`, `engagement` (`app/modules/web/db.py`가 `WEB_DATABASE_URL` Neon DB 연결을 담당한다. 코어 DB로 폴백하지 않고, 웹 경로를 여는 앱은 이 값 없이 시작하지 않는다)
-  - `bookok`: `records`, `stats`, `goals`, `librarian`
-  - `kids`: `children`, `read_books`, `reading_goals`, `reading_insights`, `scraps`, `reviews`, `catalog`, `recommendations`, `librarian`, `literacy`, `community`, `popups`, `admin` (`app/modules/kids/store.py`가 Cloud SQL 연결을 담당하고 `KIDS_CLOUDSQL_ENABLED`가 꺼져 있으면 503. 꺼져 있는 동안 자녀 조회·수정만 Supabase(`supabase.py`)를 읽는다. 하위 기능이 함께 쓰는 도서 처리·커서는 `books.py`·`cursor.py`)
+- `app/modules/{common,web,bookok,kids}/`: 모듈별 하위 기능을 한 폴더에 둔다(`router`, `schemas`, `service`, `tests`). `bookok`이 성인 앱이다
+- `web`은 Neon(`WEB_DATABASE_URL`), 나머지는 Cloud SQL(`DATABASE_URL`)을 쓴다. `web`은 코어 DB로 폴백하지 않는다
+- 키즈 기능은 `app/modules/kids/store.py`의 트랜잭션으로만 DB를 쓴다. `KIDS_CLOUDSQL_ENABLED`가 꺼져 있으면 503이고, 자녀 조회·수정만 Supabase를 읽는다
 - `app/integrations/<외부 API>/`: 모듈끼리 공유하는 외부 API 클라이언트와 `fixtures/`
-- `app/core/`: 설정, 공통 스키마(`CamelModel`), 오류(`UpstreamUnavailable`), 공통 인증·DB(`docs/design.md`)
+- `app/core/`: 설정, 공통 스키마(`CamelModel`), 오류(`UpstreamUnavailable`), 공통 인증·DB
 - 허용 방향은 `modules → integrations, core`와 `integrations → core`뿐. 모듈 간(`app.modules.<A>` ↔ `app.modules.<B>`) 및 같은 모듈 안 하위 기능 간 import는 금지한다(`tests/test_architecture.py`). `web` 모듈은 통합 회원·인증·코어 DB(`app/core/auth.py`, `app/core/users.py`, `app/core/db.py` 세션 등)에서 격리된다
 - 정식 경로는 모두 `/api/v1/`로 시작하며 `openapi.json`에는 `/api/v1/*`만 노출된다(전환기 구버전 `/api/*` 별칭은 `Deprecation: true` 응답 헤더와 함께 `include_in_schema=False`로 유지). 키즈 데이터는 `/api/v1/kids/*`(구 `/api/kids/*`, `app/modules/kids/`)에서만 다룬다
 

@@ -44,6 +44,12 @@ uv run python scripts/eval_live.py --strategies baseline,prod
 
 추천 방식과 장애 여부별로 지연과 피드백·클릭을 봅니다. 읽기 전용 계정으로 실행합니다.
 
+- 긍정률: `like / (like + dislike)`. 아래 SQL의 `like_rate`는 `already_read`까지 분모에 넣으므로 값이 다릅니다
+- 중복 추천률(`already_read_rate`): 이미 읽은 책의 비율. 추천이 틀린 것과 구분해 봅니다
+- 클릭률(`request_ctr`): 구매 링크를 누른 요청의 비율
+
+목표 값은 정하지 않았습니다.
+
 ```sql
 WITH req AS (
     SELECT
