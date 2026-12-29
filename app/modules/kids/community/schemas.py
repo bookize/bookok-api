@@ -40,12 +40,12 @@ ReportTitle = Title
 
 class ListPostsQuery(CamelModel):
     category: Category | None = None
-    # latest: 최신순, popular: 조회수순. 둘 다 공지가 먼저 온다
     sort: PostSort = "latest"
-    # 제목·본문에 들어 있는 글(대소문자 구분 없음)
+    """latest: 최신순, popular: 조회수순. 둘 다 공지가 먼저 온다"""
     q: (
         Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)] | None
     ) = None
+    """제목·본문에 들어 있는 글(대소문자 구분 없음)"""
     page: int = Field(1, ge=1, le=MAX_PAGE)
 
 
@@ -60,17 +60,17 @@ class PostSummary(CamelModel):
     id: int
     category: str
     title: str
-    # 본문 앞 100자
     preview: str
+    """본문 앞 100자"""
     author_nickname: str
     is_notice: bool
     is_mine: bool
     has_image: bool
-    # 조회한 회원 수(회원당 한 번)
     view_count: int
+    """조회한 회원 수(회원당 한 번)"""
     like_count: int
-    # 지우지 않은 댓글 수
     comment_count: int
+    """지우지 않은 댓글 수"""
     created_at: datetime
 
 
@@ -84,8 +84,8 @@ class PostListResponse(CamelModel):
 
 class PostDetail(PostSummary):
     content: str
-    # 이미지 경로(`/api/v1/kids/posts/{id}/image`, 로그인·App Check 헤더로 받는다). 없으면 null
     image_url: str | None
+    """이미지 경로(`/api/v1/kids/posts/{id}/image`, 로그인·App Check 헤더로 받는다). 없으면 null"""
     liked_by_me: bool
 
 
@@ -96,21 +96,21 @@ class LikeResponse(CamelModel):
 
 class ListCommentsQuery(CamelModel):
     limit: int = Field(COMMENT_DEFAULT_LIMIT, ge=1, le=COMMENT_MAX_LIMIT)
-    # 앞 쪽 응답의 nextCursor
     cursor: int | None = Field(None, ge=1)
+    """앞 쪽 응답의 nextCursor"""
 
 
 class CreateCommentRequest(CamelModel):
     content: CommentContent
-    # 답글이면 같은 글의 댓글 id(답글의 답글은 받지 않는다)
     parent_id: int | None = Field(None, ge=1)
+    """답글이면 같은 글의 댓글 id(답글의 답글은 받지 않는다)"""
 
 
 class CommentItem(CamelModel):
     id: int
     parent_id: int | None
-    # 지운 댓글은 답글이 남아 있을 때만 자리로 보인다(content·authorNickname null)
     is_deleted: bool
+    """지운 댓글은 답글이 남아 있을 때만 자리로 보인다(content·authorNickname null)"""
     content: str | None
     author_nickname: str | None
     is_mine: bool
@@ -131,8 +131,8 @@ class CreateReportRequest(CamelModel):
     target_type: Literal["post", "comment"] | None = None
     target_id: int | None = Field(None, ge=1)
     title: ReportTitle | None = None
-    # 신고 사유 또는 문의 내용
     content: ReportContent
+    """신고 사유 또는 문의 내용"""
 
     @model_validator(mode="after")
     def _shape(self) -> Self:
@@ -149,8 +149,8 @@ class ReportItem(CamelModel):
     title: str
     content: str
     target_type: str | None
-    # 처리 상태: pending(접수), resolved(처리), rejected(반려)
     status: str
+    """처리 상태: pending(접수), resolved(처리), rejected(반려)"""
     reply_content: str | None
     created_at: datetime
 
@@ -180,8 +180,8 @@ class CreateBlockRequest(CamelModel):
 
 class BlockItem(CamelModel):
     id: int
-    # 차단할 때가 아니라 지금 닉네임. 없으면 null
     nickname: str | None
+    """차단할 때가 아니라 지금 닉네임. 없으면 null"""
     created_at: datetime
 
 
@@ -190,5 +190,5 @@ class BlockListResponse(CamelModel):
 
 
 class ImageUploadResponse(CamelModel):
-    # 글쓰기 요청의 imageKey로 보낸다
     image_key: str
+    """글쓰기 요청의 imageKey로 보낸다"""

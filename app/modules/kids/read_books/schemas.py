@@ -105,8 +105,8 @@ class CreateReadBookRequest(CamelModel):
 class ListReadBooksQuery(CamelModel):
     limit: int = Field(LIST_DEFAULT_LIMIT, ge=1, le=LIST_MAX_LIMIT)
     cursor: str | None = None
-    # 이 책을 읽었는지 확인할 때(책 상세 화면)
     isbn13: Annotated[str, StringConstraints(pattern=_ISBN13)] | None = None
+    """이 책을 읽었는지 확인할 때(책 상세 화면)"""
 
 
 class ReadBookItem(CamelModel):
@@ -119,8 +119,8 @@ class ReadBookItem(CamelModel):
     is_challenge: bool
     challenge_title: str | None
     challenge_review: str | None
-    # 챌린지는 null
     book: KidsBook | None
+    """챌린지는 null"""
 
 
 class ReadBookListResponse(CamelModel):
@@ -139,7 +139,7 @@ class ReadBookSummary(CamelModel):
     total_count: int
     this_month_count: int
     last_month_count: int
-    # 책 기록의 표준 카테고리별 권수, 많은 순(챌린지 제외)
     category_counts: list[CategoryCount]
-    # 최근 90일 동안 기록이 있는 한국 날짜, 최신순
+    """책 기록의 표준 카테고리별 권수, 많은 순(챌린지 제외)"""
     read_dates: list[date]
+    """최근 90일 동안 기록이 있는 한국 날짜, 최신순"""

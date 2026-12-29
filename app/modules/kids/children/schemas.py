@@ -72,8 +72,8 @@ class ChildResponse(CamelModel):
     birthdate: date | None
     gender: str | None
     preferred_topics: list[str] | None
-    # 저장된 값(부모가 고른 값)이 있으면 그 값, 없으면 생년월일로 계산한 값
     age_group: AgeGroup | None
+    """저장된 값(부모가 고른 값)이 있으면 그 값, 없으면 생년월일로 계산한 값"""
 
 
 class CreateChildRequest(CamelModel):
@@ -83,8 +83,8 @@ class CreateChildRequest(CamelModel):
     birthdate: Birthdate = None
     gender: Gender | None = None
     preferred_topics: Topics = None
-    # 부모가 고른 값만 저장한다. 보내지 않으면 저장하지 않고 응답 때마다 생년월일로 계산한다
     age_group: AgeGroup | None = None
+    """부모가 고른 값만 저장한다. 보내지 않으면 저장하지 않고 응답 때마다 생년월일로 계산한다"""
     guardian_consent_version: ConsentVersion
 
 

@@ -69,6 +69,7 @@ class CheckWordResponse(CamelModel):
     selected: int = Field(description="서버가 고정한 첫 답(다시 보내도 바뀌지 않는다)")
     is_correct: bool
     correct_answer: int
+    """섞인 보기 기준 번호"""
     explanation: str
 
 
@@ -134,14 +135,18 @@ class Assessment(CamelModel):
     norm_wpm: int
     reading_time_seconds: int
     raw_wpm: float
+    """읽기 속도(어절/분)"""
     effective_wpm: float
+    """학년별 최대 속도로 자른 읽기 속도"""
     fluency_reason: Literal["ok", "toddler", "too_fast"]
+    """읽기 속도 점수를 낸 결과. toddler: 유아라 내지 않음, too_fast: 너무 빨라 내지 않음"""
     score_vocabulary: int
     score_factual: int
     score_inferential: int
     score_critical: int
     score_fluency: int | None = Field(description="유아이거나 너무 빠르면 null")
     total_bli_score: int
+    """어휘·사실·추론·비판 네 영역 점수의 평균(0~100). 읽기 속도는 넣지 않는다"""
     bli_tier: str = Field(examples=["새싹 독서가 Lv.2"])
     weakest_area: str = Field(description="영역 코드. 차이가 없으면 balanced")
     weakest_area_label: str

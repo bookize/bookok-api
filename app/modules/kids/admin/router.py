@@ -81,6 +81,7 @@ def _not_found() -> JSONResponse:
 
 @router.get("/stats", response_model=AdminStatsResponse, responses=_COMMON, summary="관리자 통계")
 async def stats(query: Annotated[StatsQuery, Query()], user: CurrentUser) -> AdminStatsResponse:
+    """우리 DB의 전체 건수와 기간 안에 생긴 건수. 방문·사용 시간은 없다."""
     return await service.stats(user.id, query.period)
 
 
@@ -93,6 +94,7 @@ async def stats(query: Annotated[StatsQuery, Query()], user: CurrentUser) -> Adm
 async def literacy_items(
     query: Annotated[LiteracyItemsQuery, Query()], user: CurrentUser
 ) -> LiteracyItemsResponse:
+    """검수된 문항마다 응답 수·정답률·모르겠어요 비율·변별도와 재검수 필요 여부를 준다."""
     return await service.literacy_items(user.id, query.grade_level)
 
 
@@ -100,6 +102,7 @@ async def literacy_items(
 async def list_users(
     query: Annotated[ListUsersQuery, Query()], user: CurrentUser
 ) -> AdminUserListResponse:
+    """가입 최신순. 성인 앱·웹 회원과 탈퇴 유예 중인 회원도 들어 있다."""
     return await service.list_users(user.id, query)
 
 
@@ -119,6 +122,7 @@ async def list_users(
 async def update_user(
     user_id: UUID, req: UpdateUserRequest, user: CurrentUser
 ) -> AdminUser | JSONResponse:
+    """다른 회원만 해제할 수 있다. 내 권한을 해제하면 400 `cannot_change_self`."""
     try:
         return await service.update_user(user.id, user_id, req)
     except NotFound:
@@ -157,6 +161,7 @@ async def update_report(
 async def list_posts(
     query: Annotated[ListPostsQuery, Query()], user: CurrentUser
 ) -> AdminPostListResponse:
+    """최신순. 숨기거나 지운 글도 들어 있다."""
     return await service.list_posts(user.id, query)
 
 
@@ -164,6 +169,7 @@ async def list_posts(
     "/posts", status_code=201, response_model=AdminPost, responses=_COMMON, summary="공지 쓰기"
 )
 async def create_notice(req: CreateNoticeRequest, user: CurrentUser) -> AdminPost:
+    """작성자는 '북콕 운영팀'으로 보이고 커뮤니티 목록 맨 위에 온다."""
     return await service.create_notice(user.id, req)
 
 
@@ -190,6 +196,7 @@ async def get_post(post_id: PostId, user: CurrentUser) -> AdminPost | JSONRespon
 async def update_post(
     post_id: PostId, req: UpdatePostRequest, user: CurrentUser
 ) -> AdminPost | JSONResponse:
+    """보낸 필드만 바꾼다. 숨김은 회원이 지운 것과 같은 표시라 복구하면 다시 보인다."""
     try:
         return await service.update_post(user.id, post_id, req)
     except NotFound:
@@ -223,6 +230,7 @@ async def get_post_image(post_id: PostId, user: CurrentUser) -> Response:
 async def list_comments(
     query: Annotated[ListCommentsQuery, Query()], user: CurrentUser
 ) -> AdminCommentListResponse:
+    """최신순. 숨기거나 지운 댓글도 들어 있다."""
     return await service.list_comments(user.id, query)
 
 
@@ -235,6 +243,7 @@ async def list_comments(
 async def update_comment(
     comment_id: CommentId, req: UpdateCommentRequest, user: CurrentUser
 ) -> AdminComment | JSONResponse:
+    """숨김은 회원이 지운 것과 같은 표시라 복구하면 다시 보인다."""
     try:
         return await service.update_comment(user.id, comment_id, req)
     except NotFound:
@@ -245,6 +254,7 @@ async def update_comment(
     "/popups", response_model=AdminPopupListResponse, responses=_COMMON, summary="팝업 목록"
 )
 async def list_popups(user: CurrentUser) -> AdminPopupListResponse:
+    """최신순. 꺼졌거나 만료된 팝업도 들어 있다."""
     return await service.list_popups(user.id)
 
 
@@ -256,6 +266,7 @@ async def list_popups(user: CurrentUser) -> AdminPopupListResponse:
     summary="팝업 만들기",
 )
 async def create_popup(req: CreatePopupRequest, user: CurrentUser) -> AdminPopup:
+    """주소는 https만 받는다. 앱에는 사용 중이고 만료되지 않은 것 중 가장 최근 하나만 보인다."""
     return await service.create_popup(user.id, req)
 
 
@@ -268,6 +279,7 @@ async def create_popup(req: CreatePopupRequest, user: CurrentUser) -> AdminPopup
 async def update_popup(
     popup_id: UUID, req: UpdatePopupRequest, user: CurrentUser
 ) -> AdminPopup | JSONResponse:
+    """보낸 필드만 바꾼다. 켜고 끄기는 `isActive`."""
     try:
         return await service.update_popup(user.id, popup_id, req)
     except NotFound:

@@ -2,6 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "bookok-api",
+    "description": "북콕 공용 백엔드. 웹, 키즈 앱, 성인 앱이 함께 쓴다. 이 문서가 API 계약의 기준이다.\n\n## 공통 규칙\n\n- JSON 필드는 camelCase다. 오류 코드 같은 값은 snake_case다.\n- 정식 경로는 `/api/v1/*`다. 옛 `/api/*` 별칭은 이 문서에 없고 응답에 `Deprecation: true`\n  헤더가 붙는다.\n- 로그인이 필요한 경로는 `Authorization: Bearer <Firebase ID 토큰>`을 받는다\n  (전환기에는 키즈 앱의 Supabase 토큰도). 회원은 첫 요청 때 만들어진다.\n- `/api/v1/kids/*`는 App Check 헤더 `X-Firebase-AppCheck`도 받는다. 서버가 강제(enforce)로\n  설정됐을 때만 없거나 잘못된 토큰을 거절한다.\n- 목록의 `nextCursor`가 null이면 마지막 페이지다.\n\n## 오류\n\n본문은 `{\"error\": \"<코드>\"}`다. 경로마다 다른 코드는 그 경로의 응답 설명에 있다.\n\n| HTTP | `error` | 뜻 |\n| --- | --- | --- |\n| 400 | `invalid_input` | 입력 검증 실패. `field`에 문제 필드 이름(모르면 null) |\n| 401 | `unauthorized` | 로그인 토큰이 없거나 잘못됨(`WWW-Authenticate: Bearer`) |\n| 401 | `app_check_required` | App Check 토큰이 없거나 잘못됨(강제일 때만) |\n| 403 | `app_not_allowed` | 이 경로를 부를 수 없는 앱(강제일 때만) |\n| 403 | `account_deleted` | 탈퇴 유예 중. `POST /api/v1/me/restore`만 부를 수 있다 |\n| 404 | `not_found` | 없거나 내 것이 아님. 둘을 구분해 알리지 않는다 |\n| 429 | `rate_limited` | 요청 제한 초과 |\n| 503 | `upstream_unavailable` | 외부 API·DB 장애, 또는 아직 켜지 않은 기능 |\n\n일부 장애는 오류 대신 200으로 돌려주고 필드로 알린다(추천의 `concernApplied`, 소장 도서관의\n`status: \"unavailable\"`).\n\n## 요청 제한\n\n429 본문에 `reason`이 있으면 그 값으로 안내 문구를 고른다. 다시 부를 수 있는 때를 아는 제한은\n`Retry-After` 헤더(초)도 준다. 하루 한도는 한국 시간 자정에 초기화한다.\n\n| `reason` | 뜻 | 안내 예 |\n| --- | --- | --- |\n| `minute` | 짧은 시간(1분~1시간) 한도 초과 | 잠시 후 다시 시도해 주세요 |\n| `daily` | 하루 한도 초과 | 오늘 추천을 모두 사용했어요. 내일 다시 이용해 주세요 |\n| `global` | 추천 서비스 전체 하루 한도 초과 | 오늘은 추천이 마감됐어요. 내일 다시 이용해 주세요 |\n\n비로그인 추천은 IP와 익명 세션으로 제한한다. 웹은 브라우저마다 무작위 ID(`[A-Za-z0-9_-]` 8~64자)를\n만들어 `X-Session-Id` 헤더로 보낸다. 제한에만 쓰고 저장하지 않으며, 없으면 IP로만 제한한다.\n",
     "version": "0.1.0"
   },
   "paths": {
@@ -238,7 +239,8 @@
     },
     "/api/v1/recommendations/{request_id}/feedback": {
       "post": {
-        "summary": "Post V1 Feedback",
+        "summary": "추천 피드백",
+        "description": "추천받은 책 한 권에 대한 평가를 저장한다. 책마다 한 번이고 수정·취소는 없다.\n\n`already_read`는 추천 품질이 아니라 중복 추천을 보여 주는 값이라 긍정률과 따로 집계한다.\n본문은 `application/json`만 받는다. 피드백·클릭·프로필을 합쳐 IP 하나당 1분에 60회까지다.",
         "operationId": "post_v1_feedback_api_v1_recommendations__request_id__feedback_post",
         "parameters": [
           {
@@ -311,7 +313,8 @@
     },
     "/api/v1/recommendations/{request_id}/clicks": {
       "post": {
-        "summary": "Post V1 Click",
+        "summary": "추천 책 구매 링크 클릭 기록",
+        "description": "예스24 구매 링크를 누른 것을 기록한다. 같은 책을 여러 번 눌러도 매번 기록한다.\n\n웹은 `navigator.sendBeacon`으로 보내고 응답을 기다리지 않으며, 실패해도 이동을 막지 않는다.\n`sendBeacon`은 `text/plain`으로 보내므로 `text/plain` 본문도 JSON으로 읽는다. 호출 제한은\n피드백과 나눠 쓴다.",
         "operationId": "post_v1_click_api_v1_recommendations__request_id__clicks_post",
         "parameters": [
           {
@@ -600,7 +603,7 @@
           "auth"
         ],
         "summary": "웹 카카오 로그인",
-        "description": "카카오 인증 코드를 확인하고 Firebase 커스텀 토큰을 준다.\n\n웹은 `signInWithCustomToken`으로 로그인한 뒤 ID 토큰으로 다른 API를 부른다. 앱에서 카카오로\n가입한 회원은 같은 uid로 로그인된다. `state` 확인은 웹이 한다.",
+        "description": "카카오 인증 코드를 확인하고 Firebase 커스텀 토큰을 준다.\n\n1. 웹이 `state`와 `nonce`를 만들어 카카오 인가 요청을 연다(`client_id`는 REST API 키,\n   `scope=openid`)\n2. 돌아온 `state`가 같은지 **웹이** 확인하고 `code`를 이 API로 보낸다\n3. 받은 `customToken`을 `signInWithCustomToken`에 넣고, 이후 ID 토큰으로 다른 API를 부른다\n\n앱에서 카카오로 가입한 회원은 같은 uid로 로그인된다. 이메일은 받지도 저장하지도 않고, 다른\n방법으로 가입한 회원과 자동으로 합치지 않는다. 탈퇴 유예 회원에게도 토큰을 주며, 이후\n`GET /api/v1/me`가 403 `account_deleted`를 준다. IP 하나당 1분에 10회(실패 포함)까지다.",
         "operationId": "kakao_login_api_v1_auth_kakao_post",
         "requestBody": {
           "content": {
@@ -682,7 +685,7 @@
           "auth"
         ],
         "summary": "키즈 Android Apple 로그인 콜백",
-        "description": "Apple 로그인 화면이 폼으로 보낸 결과를 키즈 Android 앱으로 넘긴다.\n\n앱이 직접 부르지 않는다.",
+        "description": "Apple 로그인 화면이 폼으로 보낸 결과를 키즈 Android 앱으로 넘긴다.\n\n앱이 직접 부르지 않는다. 앱은 이 주소를 redirect URI로 넣어(`response_mode=form_post`) 로그인\n화면을 연다. 서버는 `state`·`code`·`id_token`·`error`만 303으로 `intent://apple-callback?…`에\n넘기고 검증하거나 저장하지 않는다. `state`는 앱이 확인한다. 탈퇴할 때는 새로 받은 `code`를\n`app=web`으로 보낸다. 본문이 16KiB를 넘거나 형식이 잘못되면 400(field `body`).",
         "operationId": "apple_callback_api_v1_auth_apple_callback_post",
         "responses": {
           "303": {
@@ -706,7 +709,8 @@
         "tags": [
           "account"
         ],
-        "summary": "Get Me",
+        "summary": "내 정보",
+        "description": "회원이 없으면 이 요청에서 만든다.",
         "operationId": "get_me_api_v1_me_get",
         "responses": {
           "200": {
@@ -750,8 +754,8 @@
         "tags": [
           "account"
         ],
-        "summary": "Delete Me",
-        "description": "탈퇴 요청. 7일 동안은 `POST /api/v1/me/restore`로 되돌릴 수 있다.",
+        "summary": "탈퇴 요청",
+        "description": "탈퇴 요청. 7일 동안은 `POST /api/v1/me/restore`로 되돌릴 수 있고, 그 뒤 데이터를 지운다.\n\n로그인한 지 5분이 지났으면 401 `reauth_required`이니 다시 로그인하고 부른다. Apple로 로그인한 적\n있는 회원은 본문에 `app`과 `appleAuthorizationCode`를 보내야 한다(없거나 잘못되면 400).",
         "operationId": "delete_me_api_v1_me_delete",
         "requestBody": {
           "content": {
@@ -832,7 +836,8 @@
         "tags": [
           "account"
         ],
-        "summary": "Update Me",
+        "summary": "닉네임 수정",
+        "description": "앞뒤 공백을 지운 뒤 1~20자.",
         "operationId": "update_me_api_v1_me_patch",
         "requestBody": {
           "content": {
@@ -898,7 +903,8 @@
         "tags": [
           "account"
         ],
-        "summary": "List Consents",
+        "summary": "약관 동의 이력",
+        "description": "오래된 것부터 전체 이력. 같은 약관에 다시 동의했으면 여러 건이다.",
         "operationId": "list_consents_api_v1_me_consents_get",
         "responses": {
           "200": {
@@ -946,7 +952,8 @@
         "tags": [
           "account"
         ],
-        "summary": "Add Consent",
+        "summary": "약관 동의",
+        "description": "동의할 때마다 이력을 한 건 쌓는다. 이미 동의한 약관이어도 새로 쌓인다.",
         "operationId": "add_consent_api_v1_me_consents_post",
         "requestBody": {
           "content": {
@@ -1012,8 +1019,8 @@
         "tags": [
           "account"
         ],
-        "summary": "Restore Me",
-        "description": "탈퇴 유예 중 복구. 탈퇴 유예 중에도 부를 수 있는 유일한 API다.",
+        "summary": "탈퇴 취소",
+        "description": "탈퇴 유예 중 복구. 탈퇴 유예 중에도 부를 수 있는 유일한 API다.\n\n탈퇴하지 않은 회원에게는 아무 일도 하지 않는다.",
         "operationId": "restore_me_api_v1_me_restore_post",
         "responses": {
           "200": {
@@ -1771,8 +1778,10 @@
                   "type": "null"
                 }
               ],
+              "description": "이 책을 읽었는지 확인할 때(책 상세 화면)",
               "title": "Isbn13"
-            }
+            },
+            "description": "이 책을 읽었는지 확인할 때(책 상세 화면)"
           },
           {
             "name": "X-Firebase-AppCheck",
@@ -2133,8 +2142,10 @@
                   "type": "null"
                 }
               ],
+              "description": "주면 진행 중(true)이나 끝낸(false) 목표만",
               "title": "Active"
-            }
+            },
+            "description": "주면 진행 중(true)이나 끝낸(false) 목표만"
           },
           {
             "name": "X-Firebase-AppCheck",
@@ -2454,6 +2465,7 @@
           "kids"
         ],
         "summary": "자녀 독서 목표 삭제",
+        "description": "목표만 지운다. 독서 기록은 그대로다.",
         "operationId": "delete_goal_api_v1_kids_reading_goals__goal_id__delete",
         "security": [
           {
@@ -2603,8 +2615,10 @@
                   "type": "null"
                 }
               ],
+              "description": "이 책을 찜했는지 확인할 때(책 상세 화면)",
               "title": "Isbn13"
-            }
+            },
+            "description": "이 책을 찜했는지 확인할 때(책 상세 화면)"
           },
           {
             "name": "X-Firebase-AppCheck",
@@ -4706,9 +4720,11 @@
                 "popular"
               ],
               "type": "string",
+              "description": "latest: 최신순, popular: 조회수순. 둘 다 공지가 먼저 온다",
               "default": "latest",
               "title": "Sort"
-            }
+            },
+            "description": "latest: 최신순, popular: 조회수순. 둘 다 공지가 먼저 온다"
           },
           {
             "name": "q",
@@ -4725,8 +4741,10 @@
                   "type": "null"
                 }
               ],
+              "description": "제목·본문에 들어 있는 글(대소문자 구분 없음)",
               "title": "Q"
-            }
+            },
+            "description": "제목·본문에 들어 있는 글(대소문자 구분 없음)"
           },
           {
             "name": "page",
@@ -5031,6 +5049,7 @@
           "kids"
         ],
         "summary": "내 글 지우기",
+        "description": "내 글만 지울 수 있다. 남의 글과 없는 글은 모두 404.",
         "operationId": "delete_post_api_v1_kids_posts__post_id__delete",
         "security": [
           {
@@ -5365,6 +5384,7 @@
           "kids"
         ],
         "summary": "좋아요 취소",
+        "description": "좋아요를 누르지 않았어도 성공이다.",
         "operationId": "unlike_post_api_v1_kids_posts__post_id__like_delete",
         "security": [
           {
@@ -5529,8 +5549,10 @@
                   "type": "null"
                 }
               ],
+              "description": "앞 쪽 응답의 nextCursor",
               "title": "Cursor"
-            }
+            },
+            "description": "앞 쪽 응답의 nextCursor"
           },
           {
             "name": "X-Firebase-AppCheck",
@@ -5619,6 +5641,7 @@
           "kids"
         ],
         "summary": "댓글·답글 쓰기",
+        "description": "답글은 같은 글의 원댓글에만 단다. 답글에 답글을 달면 400(field `parentId`).",
         "operationId": "create_comment_api_v1_kids_posts__post_id__comments_post",
         "security": [
           {
@@ -5747,6 +5770,7 @@
           "kids"
         ],
         "summary": "내 댓글 지우기",
+        "description": "내 댓글만 지울 수 있다. 답글이 남아 있는 원댓글은 목록에 `isDeleted` 자리로 남는다.",
         "operationId": "delete_comment_api_v1_kids_comments__comment_id__delete",
         "security": [
           {
@@ -6078,7 +6102,7 @@
           "kids"
         ],
         "summary": "작성자 차단",
-        "description": "글·댓글의 작성자를 차단하고 그 글·댓글을 자동 신고한다. 이미 차단했어도 성공이다.",
+        "description": "글·댓글의 작성자를 차단하고 그 글·댓글을 자동 신고한다. 이미 차단했어도 성공이다.\n\n내 글·댓글이면 400 `cannot_block_self`.",
         "operationId": "create_block_api_v1_kids_blocks_post",
         "security": [
           {
@@ -6186,6 +6210,7 @@
           "kids"
         ],
         "summary": "차단한 회원 목록",
+        "description": "차단 id와 지금 닉네임만 준다(회원 id 없음).",
         "operationId": "list_blocks_api_v1_kids_blocks_get",
         "security": [
           {
@@ -6272,6 +6297,7 @@
           "kids"
         ],
         "summary": "차단 해제",
+        "description": "목록에서 받은 차단 id로 해제한다. 자동으로 넣은 신고는 취소되지 않는다.",
         "operationId": "delete_block_api_v1_kids_blocks__block_id__delete",
         "security": [
           {
@@ -6574,6 +6600,7 @@
           "kids-admin"
         ],
         "summary": "관리자 통계",
+        "description": "우리 DB의 전체 건수와 기간 안에 생긴 건수. 방문·사용 시간은 없다.",
         "operationId": "stats_api_v1_kids_admin_stats_get",
         "security": [
           {
@@ -6593,9 +6620,11 @@
                 "all"
               ],
               "type": "string",
+              "description": "today: 오늘(한국 시간 0시부터), 7d·30d: 오늘을 포함한 7·30일, all: 전체",
               "default": "7d",
               "title": "Period"
-            }
+            },
+            "description": "today: 오늘(한국 시간 0시부터), 7d·30d: 오늘을 포함한 7·30일, all: 전체"
           },
           {
             "name": "X-Firebase-AppCheck",
@@ -6676,6 +6705,7 @@
           "kids-admin"
         ],
         "summary": "문해력 문항 분석",
+        "description": "검수된 문항마다 응답 수·정답률·모르겠어요 비율·변별도와 재검수 필요 여부를 준다.",
         "operationId": "literacy_items_api_v1_kids_admin_literacy_items_get",
         "security": [
           {
@@ -6698,8 +6728,10 @@
                   "type": "null"
                 }
               ],
+              "description": "0: 유아, 1~6: 초등 학년. 없으면 전체",
               "title": "Gradelevel"
-            }
+            },
+            "description": "0: 유아, 1~6: 초등 학년. 없으면 전체"
           },
           {
             "name": "X-Firebase-AppCheck",
@@ -6780,6 +6812,7 @@
           "kids-admin"
         ],
         "summary": "회원 목록",
+        "description": "가입 최신순. 성인 앱·웹 회원과 탈퇴 유예 중인 회원도 들어 있다.",
         "operationId": "list_users_api_v1_kids_admin_users_get",
         "security": [
           {
@@ -6802,8 +6835,10 @@
                   "type": "null"
                 }
               ],
+              "description": "닉네임에 들어 있는 회원(대소문자 구분 없음)",
               "title": "Q"
-            }
+            },
+            "description": "닉네임에 들어 있는 회원(대소문자 구분 없음)"
           },
           {
             "name": "isAdmin",
@@ -6912,6 +6947,7 @@
           "kids-admin"
         ],
         "summary": "관리자 지정·해제",
+        "description": "다른 회원만 해제할 수 있다. 내 권한을 해제하면 400 `cannot_change_self`.",
         "operationId": "update_user_api_v1_kids_admin_users__user_id__patch",
         "security": [
           {
@@ -7285,6 +7321,7 @@
           "kids-admin"
         ],
         "summary": "글 목록",
+        "description": "최신순. 숨기거나 지운 글도 들어 있다.",
         "operationId": "list_posts_api_v1_kids_admin_posts_get",
         "security": [
           {
@@ -7307,8 +7344,10 @@
                   "type": "null"
                 }
               ],
+              "description": "제목·본문에 들어 있는 글",
               "title": "Q"
-            }
+            },
+            "description": "제목·본문에 들어 있는 글"
           },
           {
             "name": "category",
@@ -7452,6 +7491,7 @@
           "kids-admin"
         ],
         "summary": "공지 쓰기",
+        "description": "작성자는 '북콕 운영팀'으로 보이고 커뮤니티 목록 맨 위에 온다.",
         "operationId": "create_notice_api_v1_kids_admin_posts_post",
         "security": [
           {
@@ -7655,6 +7695,7 @@
           "kids-admin"
         ],
         "summary": "공지 지정·글 숨김·복구",
+        "description": "보낸 필드만 바꾼다. 숨김은 회원이 지운 것과 같은 표시라 복구하면 다시 보인다.",
         "operationId": "update_post_api_v1_kids_admin_posts__post_id__patch",
         "security": [
           {
@@ -7879,6 +7920,7 @@
           "kids-admin"
         ],
         "summary": "댓글 목록",
+        "description": "최신순. 숨기거나 지운 댓글도 들어 있다.",
         "operationId": "list_comments_api_v1_kids_admin_comments_get",
         "security": [
           {
@@ -8010,6 +8052,7 @@
           "kids-admin"
         ],
         "summary": "댓글 숨김·복구",
+        "description": "숨김은 회원이 지운 것과 같은 표시라 복구하면 다시 보인다.",
         "operationId": "update_comment_api_v1_kids_admin_comments__comment_id__patch",
         "security": [
           {
@@ -8128,6 +8171,7 @@
           "kids-admin"
         ],
         "summary": "팝업 목록",
+        "description": "최신순. 꺼졌거나 만료된 팝업도 들어 있다.",
         "operationId": "list_popups_api_v1_kids_admin_popups_get",
         "security": [
           {
@@ -8212,6 +8256,7 @@
           "kids-admin"
         ],
         "summary": "팝업 만들기",
+        "description": "주소는 https만 받는다. 앱에는 사용 중이고 만료되지 않은 것 중 가장 최근 하나만 보인다.",
         "operationId": "create_popup_api_v1_kids_admin_popups_post",
         "security": [
           {
@@ -8308,6 +8353,7 @@
           "kids-admin"
         ],
         "summary": "팝업 고치기·켜고 끄기",
+        "description": "보낸 필드만 바꾼다. 켜고 끄기는 `isActive`.",
         "operationId": "update_popup_api_v1_kids_admin_popups__popup_id__patch",
         "security": [
           {
@@ -8827,6 +8873,7 @@
           "reading-records"
         ],
         "summary": "독서 기록 하나",
+        "description": "남의 기록과 없는 기록은 모두 404.",
         "operationId": "get_record_api_v1_reading_records__record_id__get",
         "security": [
           {
@@ -9020,6 +9067,7 @@
           "reading-records"
         ],
         "summary": "독서 기록 삭제",
+        "description": "되돌릴 수 없다. 직접 입력 도서는 지워지지 않는다.",
         "operationId": "delete_record_api_v1_reading_records__record_id__delete",
         "security": [
           {
@@ -9300,6 +9348,7 @@
           "reading-records"
         ],
         "summary": "직접 입력 도서 삭제",
+        "description": "기록이나 찜에 쓰인 도서는 지울 수 없다(409 `book_in_use`). 남의 도서, ISBN 도서, 없는 id는\n모두 404다.",
         "operationId": "delete_manual_book_api_v1_manual_books__book_id__delete",
         "security": [
           {
@@ -9381,7 +9430,7 @@
           "reading-goals"
         ],
         "summary": "내 연간 독서 목표",
-        "description": "연도 내림차순. 각 목표에 그 해 읽은 기록 건수(`readCount`)가 함께 온다.",
+        "description": "연도 내림차순. 각 목표에 그 해 읽은 기록 건수(`readCount`)가 함께 온다.\n\n진행률은 앱이 `readCount / targetCount`로 계산한다(목표를 넘으면 1보다 크다).",
         "operationId": "list_goals_api_v1_reading_goals_get",
         "security": [
           {
@@ -9540,6 +9589,7 @@
           "reading-goals"
         ],
         "summary": "연간 독서 목표 지우기",
+        "description": "목표만 지운다. 독서 기록은 그대로다. 목표가 없는 해면 404.",
         "operationId": "delete_goal_api_v1_reading_goals__year__delete",
         "security": [
           {
@@ -9614,7 +9664,7 @@
           "librarian"
         ],
         "summary": "AI 사서에게 말 걸기",
-        "description": "내 독서 기록 요약(개수·평점·분야)을 맥락으로 답한다. 책 이름은 말하지 않고 추천 화면으로\n안내한다. 대화는 저장하지 않으니 앱이 최근 대화를 `history`로 보낸다.",
+        "description": "내 독서 기록 요약(개수·평점·분야)을 맥락으로 답한다. 책 이름은 말하지 않고 추천 화면으로\n안내한다. 대화는 저장하지 않으니 앱이 최근 대화를 `history`로 보낸다.\n\n회원당 하루 30회까지다(형식이 틀린 요청도 센다). AI 장애에는 대체 답 없이 503이다.",
         "operationId": "send_message_api_v1_librarian_messages_post",
         "requestBody": {
           "content": {
@@ -9773,7 +9823,8 @@
           },
           "total": {
             "type": "integer",
-            "title": "Total"
+            "title": "Total",
+            "description": "조건에 맞는 전체 건수(쪽당 20개)"
           },
           "items": {
             "items": {
@@ -9932,7 +9983,8 @@
                 "type": "null"
               }
             ],
-            "title": "Imageurl"
+            "title": "Imageurl",
+            "description": "관리자 이미지 경로(`/api/v1/kids/admin/posts/{id}/image`). 없으면 null"
           },
           "viewCount": {
             "type": "integer",
@@ -9944,7 +9996,8 @@
           },
           "commentCount": {
             "type": "integer",
-            "title": "Commentcount"
+            "title": "Commentcount",
+            "description": "지운 댓글도 센다"
           },
           "reportCount": {
             "type": "integer",
@@ -9983,7 +10036,8 @@
           },
           "total": {
             "type": "integer",
-            "title": "Total"
+            "title": "Total",
+            "description": "조건에 맞는 전체 건수(쪽당 20개)"
           },
           "items": {
             "items": {
@@ -10114,7 +10168,8 @@
           },
           "total": {
             "type": "integer",
-            "title": "Total"
+            "title": "Total",
+            "description": "조건에 맞는 전체 건수(쪽당 20개)"
           },
           "items": {
             "items": {
@@ -10155,13 +10210,16 @@
                 "type": "null"
               }
             ],
-            "title": "Since"
+            "title": "Since",
+            "description": "기간 시작 시각(UTC). period=all이면 null"
           },
           "members": {
-            "$ref": "#/components/schemas/Metric"
+            "$ref": "#/components/schemas/Metric",
+            "description": "탈퇴 유예 중인 회원은 빼고 센다. 성인 앱·웹 회원도 들어 있다"
           },
           "kidsMembers": {
-            "$ref": "#/components/schemas/Metric"
+            "$ref": "#/components/schemas/Metric",
+            "description": "자녀를 한 명 이상 등록한 회원. inPeriod는 기간 안에 가입한 회원 중에서 센다"
           },
           "children": {
             "$ref": "#/components/schemas/Metric"
@@ -10183,7 +10241,8 @@
           },
           "pendingReports": {
             "type": "integer",
-            "title": "Pendingreports"
+            "title": "Pendingreports",
+            "description": "처리 대기 중인 신고·문의(기간과 무관)"
           }
         },
         "type": "object",
@@ -10223,7 +10282,8 @@
           },
           "authProvider": {
             "type": "string",
-            "title": "Authprovider"
+            "title": "Authprovider",
+            "description": "google, apple, kakao 등 가입 경로"
           },
           "isAdmin": {
             "type": "boolean",
@@ -10252,7 +10312,8 @@
                 "type": "null"
               }
             ],
-            "title": "Deletedat"
+            "title": "Deletedat",
+            "description": "탈퇴 유예 중이면 요청 시각"
           }
         },
         "type": "object",
@@ -10276,7 +10337,8 @@
           },
           "total": {
             "type": "integer",
-            "title": "Total"
+            "title": "Total",
+            "description": "조건에 맞는 전체 건수(쪽당 20개)"
           },
           "items": {
             "items": {
@@ -10345,11 +10407,13 @@
           },
           "rawWpm": {
             "type": "number",
-            "title": "Rawwpm"
+            "title": "Rawwpm",
+            "description": "읽기 속도(어절/분)"
           },
           "effectiveWpm": {
             "type": "number",
-            "title": "Effectivewpm"
+            "title": "Effectivewpm",
+            "description": "학년별 최대 속도로 자른 읽기 속도"
           },
           "fluencyReason": {
             "type": "string",
@@ -10358,7 +10422,8 @@
               "toddler",
               "too_fast"
             ],
-            "title": "Fluencyreason"
+            "title": "Fluencyreason",
+            "description": "읽기 속도 점수를 낸 결과. toddler: 유아라 내지 않음, too_fast: 너무 빨라 내지 않음"
           },
           "scoreVocabulary": {
             "type": "integer",
@@ -10390,7 +10455,8 @@
           },
           "totalBliScore": {
             "type": "integer",
-            "title": "Totalbliscore"
+            "title": "Totalbliscore",
+            "description": "어휘·사실·추론·비판 네 영역 점수의 평균(0~100). 읽기 속도는 넣지 않는다"
           },
           "bliTier": {
             "type": "string",
@@ -10531,7 +10597,8 @@
                 "type": "null"
               }
             ],
-            "title": "Nickname"
+            "title": "Nickname",
+            "description": "차단할 때가 아니라 지금 닉네임. 없으면 null"
           },
           "createdAt": {
             "type": "string",
@@ -11041,7 +11108,8 @@
           },
           "correctAnswer": {
             "type": "integer",
-            "title": "Correctanswer"
+            "title": "Correctanswer",
+            "description": "섞인 보기 기준 번호"
           },
           "explanation": {
             "type": "string",
@@ -11138,7 +11206,8 @@
                 "type": "null"
               }
             ],
-            "title": "Agegroup"
+            "title": "Agegroup",
+            "description": "저장된 값(부모가 고른 값)이 있으면 그 값, 없으면 생년월일로 계산한 값"
           }
         },
         "type": "object",
@@ -11172,7 +11241,8 @@
           },
           "isDeleted": {
             "type": "boolean",
-            "title": "Isdeleted"
+            "title": "Isdeleted",
+            "description": "지운 댓글은 답글이 남아 있을 때만 자리로 보인다(content·authorNickname null)"
           },
           "content": {
             "anyOf": [
@@ -11260,13 +11330,15 @@
               "kids_terms",
               "kids_community"
             ],
-            "title": "Consenttype"
+            "title": "Consenttype",
+            "description": "concern_ai: 고민의 AI 처리, kids_terms: 키즈 약관, kids_community: 키즈 커뮤니티 이용 규약\n(키즈 글·댓글 쓰기에 필요)"
           },
           "version": {
             "type": "string",
             "maxLength": 50,
             "minLength": 1,
-            "title": "Version"
+            "title": "Version",
+            "description": "동의한 약관의 버전"
           },
           "app": {
             "type": "string",
@@ -11275,7 +11347,8 @@
               "adult",
               "web"
             ],
-            "title": "App"
+            "title": "App",
+            "description": "동의를 받은 앱"
           }
         },
         "type": "object",
@@ -11440,7 +11513,8 @@
                 "type": "null"
               }
             ],
-            "title": "Agegroup"
+            "title": "Agegroup",
+            "description": "부모가 고른 값만 저장한다. 보내지 않으면 저장하지 않고 응답 때마다 생년월일로 계산한다"
           },
           "guardianConsentVersion": {
             "type": "string",
@@ -11475,7 +11549,8 @@
                 "type": "null"
               }
             ],
-            "title": "Parentid"
+            "title": "Parentid",
+            "description": "답글이면 같은 글의 댓글 id(답글의 답글은 받지 않는다)"
           }
         },
         "type": "object",
@@ -11649,7 +11724,8 @@
                 "type": "null"
               }
             ],
-            "title": "Imageurl"
+            "title": "Imageurl",
+            "description": "앱이 직접 여는 https 이미지 주소"
           },
           "linkUrl": {
             "anyOf": [
@@ -11662,7 +11738,8 @@
                 "type": "null"
               }
             ],
-            "title": "Linkurl"
+            "title": "Linkurl",
+            "description": "누르면 열 https 주소"
           },
           "isActive": {
             "type": "boolean",
@@ -11679,7 +11756,8 @@
                 "type": "null"
               }
             ],
-            "title": "Expiresat"
+            "title": "Expiresat",
+            "description": "이 시각이 지나면 앱에 보이지 않는다. 없으면 끌 때까지"
           }
         },
         "type": "object",
@@ -11987,7 +12065,8 @@
             "type": "string",
             "maxLength": 1000,
             "minLength": 1,
-            "title": "Content"
+            "title": "Content",
+            "description": "신고 사유 또는 문의 내용"
           }
         },
         "type": "object",
@@ -12056,7 +12135,8 @@
                 "type": "null"
               }
             ],
-            "title": "App"
+            "title": "App",
+            "description": "code를 받은 앱. 키즈 Android는 웹 방식으로 로그인하므로 web"
           },
           "appleAuthorizationCode": {
             "anyOf": [
@@ -12081,12 +12161,14 @@
           "deletedAt": {
             "type": "string",
             "format": "date-time",
-            "title": "Deletedat"
+            "title": "Deletedat",
+            "description": "탈퇴 요청 시각"
           },
           "purgeAfter": {
             "type": "string",
             "format": "date-time",
-            "title": "Purgeafter"
+            "title": "Purgeafter",
+            "description": "이 시각 뒤 회원 데이터를 지운다. 그전에는 복구할 수 있다"
           }
         },
         "type": "object",
@@ -12196,7 +12278,8 @@
         "properties": {
           "imageKey": {
             "type": "string",
-            "title": "Imagekey"
+            "title": "Imagekey",
+            "description": "글쓰기 요청의 imageKey로 보낸다"
           }
         },
         "type": "object",
@@ -13261,7 +13344,8 @@
           },
           "accuracyRate": {
             "type": "number",
-            "title": "Accuracyrate"
+            "title": "Accuracyrate",
+            "description": "백분율(소수 첫째 자리). 응답이 없으면 0"
           },
           "unsureRate": {
             "type": "number",
@@ -13280,11 +13364,13 @@
                 "type": "null"
               }
             ],
-            "title": "Discriminationindex"
+            "title": "Discriminationindex",
+            "description": "상위(총점 70 이상)·하위 집단 정답률 차이(-1~1). 한쪽 집단 응답이 없으면 null"
           },
           "needsReview": {
             "type": "boolean",
-            "title": "Needsreview"
+            "title": "Needsreview",
+            "description": "응답 5건 이상이고 정답률 <25%·>95%, 모르겠어요 ≥30%, 변별도 음수 중 하나면 true"
           },
           "reviewReasons": {
             "items": {
@@ -13459,7 +13545,8 @@
           },
           "authProvider": {
             "type": "string",
-            "title": "Authprovider"
+            "title": "Authprovider",
+            "description": "가입할 때 쓴 로그인 제공자(google, apple, kakao 등)"
           },
           "createdAt": {
             "type": "string",
@@ -13484,7 +13571,8 @@
           },
           "inPeriod": {
             "type": "integer",
-            "title": "Inperiod"
+            "title": "Inperiod",
+            "description": "기간(period) 안에 생긴 건수. period=all이면 total과 같다"
           }
         },
         "type": "object",
@@ -13647,7 +13735,8 @@
                 "type": "null"
               }
             ],
-            "title": "Linkurl"
+            "title": "Linkurl",
+            "description": "누르면 열 주소. 없으면 null"
           },
           "expiresAt": {
             "anyOf": [
@@ -13695,7 +13784,8 @@
           },
           "preview": {
             "type": "string",
-            "title": "Preview"
+            "title": "Preview",
+            "description": "본문 앞 100자"
           },
           "authorNickname": {
             "type": "string",
@@ -13715,7 +13805,8 @@
           },
           "viewCount": {
             "type": "integer",
-            "title": "Viewcount"
+            "title": "Viewcount",
+            "description": "조회한 회원 수(회원당 한 번)"
           },
           "likeCount": {
             "type": "integer",
@@ -13723,7 +13814,8 @@
           },
           "commentCount": {
             "type": "integer",
-            "title": "Commentcount"
+            "title": "Commentcount",
+            "description": "지우지 않은 댓글 수"
           },
           "createdAt": {
             "type": "string",
@@ -13743,7 +13835,8 @@
                 "type": "null"
               }
             ],
-            "title": "Imageurl"
+            "title": "Imageurl",
+            "description": "이미지 경로(`/api/v1/kids/posts/{id}/image`, 로그인·App Check 헤더로 받는다). 없으면 null"
           },
           "likedByMe": {
             "type": "boolean",
@@ -13813,7 +13906,8 @@
           },
           "preview": {
             "type": "string",
-            "title": "Preview"
+            "title": "Preview",
+            "description": "본문 앞 100자"
           },
           "authorNickname": {
             "type": "string",
@@ -13833,7 +13927,8 @@
           },
           "viewCount": {
             "type": "integer",
-            "title": "Viewcount"
+            "title": "Viewcount",
+            "description": "조회한 회원 수(회원당 한 번)"
           },
           "likeCount": {
             "type": "integer",
@@ -13841,7 +13936,8 @@
           },
           "commentCount": {
             "type": "integer",
-            "title": "Commentcount"
+            "title": "Commentcount",
+            "description": "지우지 않은 댓글 수"
           },
           "createdAt": {
             "type": "string",
@@ -14119,7 +14215,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "챌린지는 null"
           }
         },
         "type": "object",
@@ -14184,7 +14281,8 @@
               "$ref": "#/components/schemas/CategoryCount"
             },
             "type": "array",
-            "title": "Categorycounts"
+            "title": "Categorycounts",
+            "description": "책 기록의 표준 카테고리별 권수, 많은 순(챌린지 제외)"
           },
           "readDates": {
             "items": {
@@ -14192,7 +14290,8 @@
               "format": "date"
             },
             "type": "array",
-            "title": "Readdates"
+            "title": "Readdates",
+            "description": "최근 90일 동안 기록이 있는 한국 날짜, 최신순"
           }
         },
         "type": "object",
@@ -14339,12 +14438,14 @@
           "isbn": {
             "type": "string",
             "pattern": "^\\d{13}$",
-            "title": "Isbn"
+            "title": "Isbn",
+            "description": "누른 링크의 책. 그 추천에 있던 ISBN-13"
           },
           "target": {
             "type": "string",
             "const": "buy",
-            "title": "Target"
+            "title": "Target",
+            "description": "buy: 예스24 구매 링크"
           }
         },
         "type": "object",
@@ -14359,7 +14460,8 @@
           "isbn": {
             "type": "string",
             "pattern": "^\\d{13}$",
-            "title": "Isbn"
+            "title": "Isbn",
+            "description": "그 추천에 있던 책의 ISBN-13"
           },
           "vote": {
             "type": "string",
@@ -14368,7 +14470,8 @@
               "already_read",
               "dislike"
             ],
-            "title": "Vote"
+            "title": "Vote",
+            "description": "like: 좋아요, already_read: 이미 읽었어요, dislike: 별로예요"
           }
         },
         "type": "object",
@@ -14695,7 +14798,8 @@
           },
           "status": {
             "type": "string",
-            "title": "Status"
+            "title": "Status",
+            "description": "처리 상태: pending(접수), resolved(처리), rejected(반려)"
           },
           "replyContent": {
             "anyOf": [
@@ -14770,15 +14874,18 @@
                 "type": "null"
               }
             ],
-            "title": "Commentid"
+            "title": "Commentid",
+            "description": "댓글 신고면 댓글 id"
           },
           "postTitle": {
             "type": "string",
-            "title": "Posttitle"
+            "title": "Posttitle",
+            "description": "글 제목(댓글 신고면 그 댓글이 달린 글)"
           },
           "content": {
             "type": "string",
-            "title": "Content"
+            "title": "Content",
+            "description": "신고한 글 본문 또는 댓글 내용"
           },
           "authorId": {
             "type": "string",
@@ -14845,7 +14952,8 @@
                 "type": "null"
               }
             ],
-            "title": "Nickname"
+            "title": "Nickname",
+            "description": "작성자 닉네임. 없으면 null(앱이 \"사용자\"로 보여 준다)"
           },
           "createdAt": {
             "type": "string",
@@ -14890,7 +14998,8 @@
               "$ref": "#/components/schemas/RatingCount"
             },
             "type": "array",
-            "title": "Ratingcounts"
+            "title": "Ratingcounts",
+            "description": "5점부터 1점까지 5개"
           },
           "items": {
             "items": {
@@ -15372,7 +15481,8 @@
         "properties": {
           "isDeleted": {
             "type": "boolean",
-            "title": "Isdeleted"
+            "title": "Isdeleted",
+            "description": "true면 숨김, false면 복구"
           }
         },
         "type": "object",
@@ -15643,7 +15753,8 @@
                 "type": "null"
               }
             ],
-            "title": "Isdeleted"
+            "title": "Isdeleted",
+            "description": "true면 숨김, false면 복구"
           }
         },
         "type": "object",
@@ -15857,7 +15968,8 @@
           },
           "readCount": {
             "type": "integer",
-            "title": "Readcount"
+            "title": "Readcount",
+            "description": "그 기간(한국 날짜, 시작·끝 포함)에 이 자녀가 기록한 수(챌린지 포함). 진행률은 앱이\n`readCount / targetBooks`로 계산한다"
           },
           "createdAt": {
             "anyOf": [

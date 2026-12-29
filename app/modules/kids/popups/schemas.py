@@ -11,8 +11,8 @@ class PopupItem(CamelModel):
     title: str
     content: str | None
     image_url: str | None
-    # 누르면 열 주소. 없으면 null
     link_url: str | None
+    """누르면 열 주소. 없으면 null"""
     expires_at: datetime | None
     created_at: datetime
 

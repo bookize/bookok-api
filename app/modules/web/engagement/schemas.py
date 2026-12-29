@@ -22,12 +22,16 @@ EMAIL_PATTERN = r"^[^\s@]+@[^\s@]+\.[^\s@]+$"
 
 class RecommendationFeedbackBody(CamelModel):
     isbn: Isbn13
+    """그 추천에 있던 책의 ISBN-13"""
     vote: Vote
+    """like: 좋아요, already_read: 이미 읽었어요, dislike: 별로예요"""
 
 
 class RecommendationClickBody(CamelModel):
     isbn: Isbn13
+    """누른 링크의 책. 그 추천에 있던 ISBN-13"""
     target: ClickTarget
+    """buy: 예스24 구매 링크"""
 
 
 class FeedbackRequest(CamelModel):

@@ -41,8 +41,8 @@ class ReviewItem(CamelModel):
     id: UUID
     rating: int | None
     review_text: str | None
-    # 작성자 닉네임. 없으면 null(앱이 "사용자"로 보여 준다)
     nickname: str | None
+    """작성자 닉네임. 없으면 null(앱이 "사용자"로 보여 준다)"""
     created_at: datetime
     is_mine: bool
 
@@ -57,7 +57,7 @@ class ReviewListResponse(CamelModel):
 
     average_rating: float | None
     total_count: int
-    # 5점부터 1점까지 5개
     rating_counts: list[RatingCount]
+    """5점부터 1점까지 5개"""
     items: list[ReviewItem]
     next_cursor: str | None

@@ -161,6 +161,7 @@ async def create_record(req: CreateRecordRequest, user: CurrentUser) -> RecordIt
     responses={**_AUTH, **_INPUT, **_RECORD_NOT_FOUND, **_UPSTREAM},
 )
 async def get_record(record_id: UUID, user: CurrentUser) -> RecordItem | JSONResponse:
+    """남의 기록과 없는 기록은 모두 404."""
     try:
         row = await service.get_record(user.id, record_id)
     except RecordNotFound:
@@ -206,6 +207,7 @@ async def update_record(
     responses={**_AUTH, **_INPUT, **_RECORD_NOT_FOUND},
 )
 async def delete_record(record_id: UUID, user: CurrentUser) -> Response:
+    """되돌릴 수 없다. 직접 입력 도서는 지워지지 않는다."""
     try:
         await service.delete_record(user.id, record_id)
     except RecordNotFound:
@@ -304,6 +306,8 @@ async def update_manual_book(
     },
 )
 async def delete_manual_book(book_id: UUID, user: CurrentUser) -> Response:
+    """기록이나 찜에 쓰인 도서는 지울 수 없다(409 `book_in_use`). 남의 도서, ISBN 도서, 없는 id는
+    모두 404다."""
     try:
         await service.delete_manual_book(user.id, book_id)
     except ManualBookNotFound:
