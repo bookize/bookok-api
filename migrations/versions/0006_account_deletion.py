@@ -5,7 +5,8 @@
 - `api_purge`(NOLOGIN): 삭제 작업(jobs/delete_accounts.py)만 건다. 회원 행 삭제와 목록 관리만
   할 수 있다. 연관 데이터의 연쇄 삭제는 외래 키가 테이블 주인 권한으로 하므로 따로 주지 않는다
 - `api_core`는 목록을 읽기만 한다(남은 계정의 토큰으로 회원을 새로 만들지 않게)
-- 앱 로그인 사용자를 `api_purge` 멤버로 넣는 것은 운영 절차로 한다(docs/09-shared-backend.md 8장)
+- 앱 로그인 사용자를 `api_purge` 멤버로 넣는 것은 운영 절차로 한다
+  (docs/operations.md 'DB 역할 전환')
 
 Revision ID: 0006
 Revises: 0005

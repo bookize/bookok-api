@@ -1,6 +1,6 @@
 """Firebase App Check: 요청이 어느 앱(키즈, 성인, 웹)에서 왔는지 서버가 검증한다.
 
-docs/09-shared-backend.md 4장. 토큰은 `X-Firebase-AppCheck` 헤더로 오고 RS256이다.
+docs/design.md '앱 구분'. 토큰은 `X-Firebase-AppCheck` 헤더로 오고 RS256이다.
 - iss: https://firebaseappcheck.googleapis.com/<프로젝트 번호>
 - aud: ["projects/<프로젝트 번호>", ...]
 - sub: Firebase 앱 ID → 설정 `APP_CHECK_APP_IDS`로 앱 종류에 대응

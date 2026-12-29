@@ -108,7 +108,7 @@ async def transaction(
     """세션 하나를 한 트랜잭션으로 연다. 블록이 끝나면 커밋, 예외가 나면 롤백한다.
 
     `DB_ROLE_SWITCH`가 켜져 있으면(Postgres만) 트랜잭션 시작 때 DB 역할과 RLS용 회원 id를 건다
-    (docs/09-shared-backend.md 3장). 둘 다 `LOCAL`이라 트랜잭션이 끝나면 풀린다.
+    (docs/design.md '본인 데이터'). 둘 다 `LOCAL`이라 트랜잭션이 끝나면 풀린다.
     - role: 성인·공통 기능은 api_core, 키즈 기능(/api/kids/*)만 api_kids,
       키즈 관리자 API(/api/v1/kids/admin/*)만 api_kids_admin,
       탈퇴 삭제 작업(jobs/delete_accounts.py)만 api_purge

@@ -1,4 +1,4 @@
-"""계정 공통 API(/api/v1/me). 세 클라이언트가 같은 API를 부른다(docs/09-shared-backend.md 3장)."""
+"""계정 공통 API(/api/v1/me). 세 클라이언트가 같은 API를 부른다(docs/design.md '본인 데이터')."""
 
 from typing import Any
 

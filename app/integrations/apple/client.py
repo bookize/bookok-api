@@ -1,4 +1,4 @@
-"""Sign in with Apple 토큰 해지(탈퇴, docs/09-shared-backend.md 6장).
+"""Sign in with Apple 토큰 해지(탈퇴, docs/design.md '탈퇴와 삭제').
 
 앱이 탈퇴 직전에 새로 받은 authorization code를 리프레시 토큰으로 바꾸고 바로 해지한다.
 리프레시 토큰은 저장하지 않는다. code·토큰·client secret은 로그에 남기지 않는다.

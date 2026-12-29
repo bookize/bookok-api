@@ -21,7 +21,7 @@ selectors:
 
 rules:
   - id: public-never-references-kids
-    description: Foreign keys may point from kids -> public, never from public -> kids (docs/08-shared-db.md).
+    description: Foreign keys may point from kids -> public, never from public -> kids (docs/design.md '도서·키즈 데이터').
     enforcement: required
     never:
       select: {from: public-tables, to: kids-tables, via: foreign-keys}
@@ -31,7 +31,7 @@ rules:
     description: >-
       Every kids table that api_kids can reach must have PostgreSQL Row Level Security enabled in migrations,
       except content and anonymous-statistics tables that migration 0009 leaves without RLS on purpose
-      (docs/08-shared-db.md 3장). A table with no api_kids grant (0010 community, closed until #50) passes until
+      (docs/design.md '본인 데이터'). A table with no api_kids grant (0010 community, closed until #50) passes until
       its grants are added.
     enforcement: required
     must:

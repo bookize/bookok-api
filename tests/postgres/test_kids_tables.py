@@ -1,6 +1,7 @@
 """나머지 키즈 테이블(마이그레이션 0009·0010)의 권한과 본인 데이터 RLS를 실제 Postgres로 확인한다.
 
-docs/08-shared-db.md 3장. `api_core`는 새 `kids` 테이블을 못 읽고, `api_kids`는 본인 행만 보고 쓴다.
+docs/design.md '본인 데이터'.
+`api_core`는 새 `kids` 테이블을 못 읽고, `api_kids`는 본인 행만 보고 쓴다.
 외래 키 검사는 RLS를 거치지 않으므로 다른 회원의 자녀·직접 입력 도서를 참조하는 쓰기는 정책의
 `WITH CHECK`가 막는다. 테스트 데이터는 가짜 uuid만 쓴다.
 """

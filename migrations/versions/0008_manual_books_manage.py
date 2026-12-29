@@ -1,4 +1,4 @@
-"""직접 입력 도서 수정·삭제 권한과 RLS 정책 (#72, docs/08-shared-db.md 2장)
+"""직접 입력 도서 수정·삭제 권한과 RLS 정책 (#72)
 
 `api_core`가 직접 입력 도서(`created_by`가 있는 행)를 고치고 지울 수 있게 한다. 더하기만 한다.
 - 수정은 `title`·`authors`·`category_code` 세 컬럼만 허용한다(컬럼 권한). `isbn13`·`created_by`는

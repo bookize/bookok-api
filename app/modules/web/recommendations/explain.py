@@ -15,7 +15,7 @@ MIN_REASON_CHARS = 15
 MAX_REASON_CHARS = 300
 REASON_MAX_TOKENS = 1500  # 3권 x 300자 + JSON. 잘리면 전부 template이 된다
 # llm_rerank fit 스케일(0->0.0, 1->0.3, 2->0.7, 3->1.0) 기준 fit>=2만 LLM 이유 생성.
-# 실데이터 실험(docs/08-quality-experiments.md) R2·R3 기준 보정값.
+# 실데이터 실험(docs/design.md '품질 실험') R2·R3 기준 보정값.
 MIN_RELEVANCE_SCORE = 0.65
 
 log = logging.getLogger(__name__)

@@ -2,7 +2,7 @@
 저장 규칙, 오류 응답, 익명성, 요청 제한.
 
 실제 DB 대신 메모리 SQLite(aiosqlite)를 쓴다. recommendations 기능을 import하지 않으려고
-추천 요청·책 행은 SQL로 직접 넣는다(컬럼은 docs/02-design.md).
+추천 요청·책 행은 SQL로 직접 넣는다.
 """
 
 import asyncio

@@ -1,4 +1,4 @@
-"""정보나루 Open API 클라이언트 (BE-1). 호출 규칙은 docs/05-roles.md.
+"""정보나루 Open API 클라이언트 (BE-1). 호출 규칙은 docs/design.md '정보나루'.
 
 응답은 {"response": {...}}로 감싸 오고, 오류도 HTTP 200에
 {"response": {"errCode": "...", "error": "..."}}로 온다(실제 샘플은 fixtures/).
@@ -13,7 +13,7 @@ from app.core.config import settings
 from app.core.errors import UpstreamUnavailable
 
 # 매뉴얼에는 http://로 적혀 있지만 HTTPS도 된다(authKey를 평문으로 보내지 않기 위해).
-# loanItemSrch 실응답이 3초를 자주 넘어(최대 ~13초, docs/05-roles.md) 8초로 여유를 둔다.
+# loanItemSrch 실응답이 3초를 자주 넘어(최대 ~13초, docs/design.md '정보나루') 8초로 여유를 둔다.
 # 소장 도서관 조회(libSrchByBook·bookExist)는 사용자가 책을 펼칠 때만 부른다.
 BASE_URL = "https://data4library.kr/api"
 TIMEOUT_SECONDS = 8.0

@@ -3,7 +3,7 @@
 Cloud SQL `kids.children`은 cloudsql_repository.py다. 여기에는 새 기능을 더하지 않는다(#50 결정).
 
 Supabase 테이블은 Alembic이 만들지 않으므로 Base.metadata가 아닌 별도 MetaData로 선언한다.
-RLS에만 기대지 않고 모든 쿼리에 부모 조건(`parent_id`)을 넣는다(docs/09-shared-backend.md 3장).
+RLS에만 기대지 않고 모든 쿼리에 부모 조건(`parent_id`)을 넣는다(docs/design.md '본인 데이터').
 """
 
 from typing import Any

@@ -1,4 +1,4 @@
-"""소장 조회 계약 (담당 TBD). 호출 규칙은 docs/05-roles.md.
+"""소장 조회 계약 (담당 TBD). 호출 규칙은 docs/design.md '정보나루'.
 
 내부 타입(Library, Holding)은 snake_case, API 스키마만 CamelModel.
 """
@@ -27,7 +27,7 @@ class Holding(BaseModel):
     loan_available: bool | None = None  # bookExist, 확인 실패면 None
 
 
-# ---- API 스키마 (docs/03-api-spec.md '소장 도서관') ----
+# ---- API 스키마 ----
 
 
 class LibraryItem(CamelModel):

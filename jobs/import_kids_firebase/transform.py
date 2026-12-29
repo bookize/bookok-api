@@ -4,11 +4,12 @@ DB와 네트워크를 모르는 함수만 둔다. 원본 회원을 받아 `accou
 오류 메시지에는 건수만 넣고 회원 값·id는 넣지 않는다.
 
 - uid는 Supabase `auth.users.id` 문자열 그대로다(#47 결정 2). 서버의 `find_or_create_user`가
-  UUID 형식 uid를 `users.id`로 이어 준다(docs/09-shared-backend.md 2장)
+  UUID 형식 uid를 `users.id`로 이어 준다(docs/design.md '인증')
 - 이메일 회원은 bcrypt 해시째 가져와 기존 비밀번호로 로그인된다
 - 소셜 회원은 공급자 고유 ID(`rawId` = Supabase `identities.provider_id`)를 연결한다.
   카카오는 Identity Platform OIDC 제공자 `oidc.kakao`
-- 탈퇴 회원(`08-shared-db.md` 2장 기준)과 공용 API에서 이미 탈퇴한 회원은 가져오지 않는다
+- 탈퇴 회원(`profiles`의 `is_active`·`unlinked_at`)과 공용 API에서 이미 탈퇴한 회원은
+  가져오지 않는다
 """
 
 import base64

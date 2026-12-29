@@ -1,7 +1,7 @@
 """성인 독서 기록(/api/v1/reading-records)과 직접 입력 도서(/api/v1/manual-books).
 
-로그인이 필요하다(CurrentUser). 성인 경로라 App Check는 요구하지 않는다(docs/09-shared-backend.md
-4장). 회원 id와 기록 내용은 로그에 남기지 않는다.
+로그인이 필요하다(CurrentUser). 성인 경로라 App Check는 요구하지 않는다
+(docs/design.md '앱 구분'). 회원 id와 기록 내용은 로그에 남기지 않는다.
 """
 
 from typing import Annotated, Any

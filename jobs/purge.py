@@ -1,4 +1,4 @@
-"""90일 보관 후 삭제 작업 (docs/02-design.md > 개인정보).
+"""90일 보관 후 삭제 작업 (docs/design.md '탈퇴와 삭제').
 
 고민 원문과 LLM이 만든 추천 이유는 추천 요청 후 90일이 지나면 지운다.
 - `recommendation_request.concern` → null

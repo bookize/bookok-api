@@ -1,4 +1,4 @@
-"""전환기(#52 전) 키즈 데이터가 있는 Supabase Postgres 연결(docs/09-shared-backend.md 5장).
+"""전환기(#52 전) 키즈 데이터가 있는 Supabase Postgres 연결(docs/operations.md '전환기 Supabase').
 
 운영 중인 키즈 앱에 영향을 주지 않는 것이 우선이다.
 - Supabase의 스키마·RLS·역할·설정은 바꾸지 않는다. 지금 앱과 같은 `authenticated` 역할과 JWT 설정을

@@ -3,7 +3,7 @@
 - `KIDS_CLOUDSQL_ENABLED`(기본 꺼짐)가 꺼져 있으면 연결하지 않고 503(`UpstreamUnavailable`)이다.
   켜기 전 운영 서버 동작은 그대로다. 자녀 조회·수정만 그때까지 Supabase를 읽는다(supabase.py)
 - 트랜잭션은 `api_kids` 역할과 회원 id(RLS)를 건다(`DB_ROLE_SWITCH`가 켜져 있을 때,
-  docs/09-shared-backend.md 3장). RLS에만 기대지 않고 모든 쿼리에 회원 조건을 넣는다
+  docs/design.md '본인 데이터'). RLS에만 기대지 않고 모든 쿼리에 회원 조건을 넣는다
 - 회원 id와 자녀 정보는 로그에 남기지 않는다
 """
 

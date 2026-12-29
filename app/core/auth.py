@@ -1,4 +1,4 @@
-"""로그인 토큰 검증과 현재 회원 의존성(docs/09-shared-backend.md 2장).
+"""로그인 토큰 검증과 현재 회원 의존성(docs/design.md '인증').
 
 토큰은 두 종류다. 서명을 검증하기 전에는 `iss`로 검증기만 고르고 다른 값은 믿지 않는다.
 - Firebase ID 토큰: RS256, Google 공개 키(JWKS)로 검증. aud는 Firebase 프로젝트 ID
