@@ -80,8 +80,8 @@ class UpdateGoalRequest(CamelModel):
 
 
 class ListGoalsQuery(CamelModel):
-    # 주면 진행 중(true)이나 끝낸(false) 목표만
     active: bool | None = None
+    """주면 진행 중(true)이나 끝낸(false) 목표만"""
 
 
 class GoalItem(CamelModel):
@@ -93,6 +93,8 @@ class GoalItem(CamelModel):
     end_date: date
     is_active: bool
     read_count: int
+    """그 기간(한국 날짜, 시작·끝 포함)에 이 자녀가 기록한 수(챌린지 포함). 진행률은 앱이
+    `readCount / targetBooks`로 계산한다"""
     created_at: datetime | None
 
 

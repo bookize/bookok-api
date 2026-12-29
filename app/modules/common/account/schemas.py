@@ -21,6 +21,7 @@ class MeResponse(CamelModel):
     id: UUID
     nickname: str | None
     auth_provider: str
+    """가입할 때 쓴 로그인 제공자(google, apple, kakao 등)"""
     created_at: datetime
 
 
@@ -30,8 +31,12 @@ class UpdateMeRequest(CamelModel):
 
 class ConsentRequest(CamelModel):
     consent_type: ConsentType
+    """concern_ai: 고민의 AI 처리, kids_terms: 키즈 약관, kids_community: 키즈 커뮤니티 이용 규약
+    (키즈 글·댓글 쓰기에 필요)"""
     version: Annotated[str, Field(min_length=1, max_length=50)]
+    """동의한 약관의 버전"""
     app: AppName
+    """동의를 받은 앱"""
 
 
 class ConsentResponse(CamelModel):
@@ -50,6 +55,7 @@ class DeleteMeRequest(CamelModel):
     """
 
     app: AppName | None = None
+    """code를 받은 앱. 키즈 Android는 웹 방식으로 로그인하므로 web"""
     apple_authorization_code: (
         Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4096)]
         | None
@@ -57,5 +63,7 @@ class DeleteMeRequest(CamelModel):
 
 
 class DeletionResponse(CamelModel):
-    deleted_at: datetime  # 탈퇴 요청 시각
-    purge_after: datetime  # 이 시각 뒤 삭제 작업이 회원 데이터를 지운다. 그전에는 복구할 수 있다
+    deleted_at: datetime
+    """탈퇴 요청 시각"""
+    purge_after: datetime
+    """이 시각 뒤 회원 데이터를 지운다. 그전에는 복구할 수 있다"""

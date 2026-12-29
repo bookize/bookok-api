@@ -1,4 +1,4 @@
-"""통합 회원(`users`)과 로그인 토큰으로 회원 찾기·만들기(docs/09-shared-backend.md 2장).
+"""통합 회원(`users`)과 로그인 토큰으로 회원 찾기·만들기(docs/design.md '인증').
 
 모든 기능이 쓰므로 core에 둔다(기능끼리 import하지 않는다). 회원 id는 로그에 남기지 않는다.
 """
@@ -29,6 +29,7 @@ class User(Base):
     """회원 1명. 이관 회원은 id가 Supabase auth.users.id와 같다(#47 결정 2).
 
     이메일·이름·전화번호 같은 개인정보 컬럼은 두지 않는다(이메일은 Firebase에만 있다).
+    RLS를 걸지 않는다. 회원을 찾는 시점에는 아직 회원 id를 모르기 때문이다.
     """
 
     __tablename__ = "users"
@@ -51,7 +52,7 @@ class User(Base):
 
 
 class AccountDeletionTask(Base):
-    """회원 행을 지운 뒤 남은 외부 계정 삭제(docs/09-shared-backend.md 6장).
+    """회원 행을 지운 뒤 남은 외부 계정 삭제(docs/design.md '탈퇴와 삭제').
 
     삭제 작업이 회원 행 삭제와 같은 트랜잭션에서 넣는다. 외부 삭제에 실패하면 다음 실행에서 다시
     시도한다. 성공하면 바로 지우지 않고 `completed_at`만 기록했다가 `DELETION_TASK_KEEP`이 지나면

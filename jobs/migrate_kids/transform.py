@@ -1,4 +1,4 @@
-"""키즈 Supabase → bookok-api 이관의 순수 변환 규칙(#52, docs/08-shared-db.md 2장).
+"""키즈 Supabase → bookok-api 이관의 순수 변환 규칙(#52).
 
 DB를 모르는 함수만 둔다. 원본 행을 받아 대상 행(dict)과 대응표를 만든다.
 오류 메시지에는 건수만 넣고 회원 값·id는 넣지 않는다.

@@ -30,7 +30,7 @@ rules:
         prose.code(item.label) + ' does not start with /api/v1/ as required for v1 endpoints'
 
   - id: kids-routes-require-app-check
-    description: Every /api/v1/kids/* endpoint must enforce Firebase App Check (docs/09-shared-backend.md).
+    description: Every /api/v1/kids/* endpoint must enforce Firebase App Check (docs/design.md '앱 구분').
     enforcement: required
     must:
       select: kids-routes

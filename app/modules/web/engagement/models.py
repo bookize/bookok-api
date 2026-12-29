@@ -1,4 +1,4 @@
-"""피드백·클릭·프로필 테이블. 컬럼은 docs/02-design.md > 데이터 모델.
+"""피드백·클릭·프로필 테이블.
 
 추천 책 행(recommendation_item)은 recommendations 기능의 테이블이다. 기능끼리 import하지
 않으므로 여기서는 테이블 이름 문자열로만 FK를 건다(Alembic·테스트에서는 두 기능의 모델이

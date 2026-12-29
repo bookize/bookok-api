@@ -97,6 +97,7 @@ async def update_goal(
     summary="자녀 독서 목표 삭제",
 )
 async def delete_goal(goal_id: UUID, user: CurrentUser) -> Response:
+    """목표만 지운다. 독서 기록은 그대로다."""
     try:
         await service.delete_goal(user.id, goal_id)
     except service.GoalNotFound:

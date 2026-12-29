@@ -16,8 +16,8 @@ ISBN13 = Annotated[str, StringConstraints(pattern=r"^\d{13}$")]
 class ListScrapsQuery(CamelModel):
     limit: int = Field(LIST_DEFAULT_LIMIT, ge=1, le=LIST_MAX_LIMIT)
     cursor: str | None = None
-    # 이 책을 찜했는지 확인할 때(책 상세 화면)
     isbn13: ISBN13 | None = None
+    """이 책을 찜했는지 확인할 때(책 상세 화면)"""
 
 
 class ScrapItem(CamelModel):

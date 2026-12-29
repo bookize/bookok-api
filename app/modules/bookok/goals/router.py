@@ -57,7 +57,10 @@ async def list_goals(
         Query(ge=YEAR_MIN, le=YEAR_MAX, description=f"한 해만 볼 때. {_YEAR_DESCRIPTION}"),
     ] = None,
 ) -> GoalListResponse:
-    """연도 내림차순. 각 목표에 그 해 읽은 기록 건수(`readCount`)가 함께 온다."""
+    """연도 내림차순. 각 목표에 그 해 읽은 기록 건수(`readCount`)가 함께 온다.
+
+    진행률은 앱이 `readCount / targetCount`로 계산한다(목표를 넘으면 1보다 크다).
+    """
     return GoalListResponse(items=await service.list_goals(user.id, year))
 
 
@@ -99,6 +102,7 @@ async def set_goal(year: YearPath, req: SetGoalRequest, user: CurrentUser) -> Go
     },
 )
 async def delete_goal(year: YearPath, user: CurrentUser) -> Response:
+    """목표만 지운다. 독서 기록은 그대로다. 목표가 없는 해면 404."""
     try:
         await service.delete_goal(user.id, year)
     except GoalNotFound:

@@ -1,4 +1,4 @@
-"""계정 공통 API(/api/v1/me). 세 클라이언트가 같은 API를 부른다(docs/09-shared-backend.md 3장)."""
+"""계정 공통 API(/api/v1/me). 세 클라이언트가 같은 API를 부른다(docs/design.md '본인 데이터')."""
 
 from typing import Any
 
@@ -32,29 +32,44 @@ _INPUT: dict[int | str, dict[str, Any]] = {
 }
 
 
-@v1_router.get("", response_model=MeResponse, responses=_AUTH)
+@v1_router.get("", response_model=MeResponse, responses=_AUTH, summary="내 정보")
 @legacy_router.get("", response_model=MeResponse)
 async def get_me(user: CurrentUser) -> MeResponse:
+    """회원이 없으면 이 요청에서 만든다."""
     return await service.get_me(user.id)
 
 
-@v1_router.patch("", response_model=MeResponse, responses={**_AUTH, **_INPUT})
+@v1_router.patch(
+    "", response_model=MeResponse, responses={**_AUTH, **_INPUT}, summary="닉네임 수정"
+)
 @legacy_router.patch("", response_model=MeResponse)
 async def update_me(req: UpdateMeRequest, user: CurrentUser) -> MeResponse:
+    """앞뒤 공백을 지운 뒤 1~20자."""
     return await service.update_nickname(user.id, req.nickname)
 
 
-@v1_router.get("/consents", response_model=list[ConsentResponse], responses=_AUTH)
+@v1_router.get(
+    "/consents",
+    response_model=list[ConsentResponse],
+    responses=_AUTH,
+    summary="약관 동의 이력",
+)
 @legacy_router.get("/consents", response_model=list[ConsentResponse])
 async def list_consents(user: CurrentUser) -> list[ConsentResponse]:
+    """오래된 것부터 전체 이력. 같은 약관에 다시 동의했으면 여러 건이다."""
     return await service.list_consents(user.id)
 
 
 @v1_router.post(
-    "/consents", status_code=201, response_model=ConsentResponse, responses={**_AUTH, **_INPUT}
+    "/consents",
+    status_code=201,
+    response_model=ConsentResponse,
+    responses={**_AUTH, **_INPUT},
+    summary="약관 동의",
 )
 @legacy_router.post("/consents", status_code=201, response_model=ConsentResponse)
 async def add_consent(req: ConsentRequest, user: CurrentUser) -> ConsentResponse:
+    """동의할 때마다 이력을 한 건 쌓는다. 이미 동의한 약관이어도 새로 쌓인다."""
     return await service.add_consent(user.id, req)
 
 
@@ -75,10 +90,15 @@ async def add_consent(req: ConsentRequest, user: CurrentUser) -> ConsentResponse
         },
         503: {"model": ErrorResponse, "description": "Apple 토큰 해지 실패(탈퇴하지 않음)"},
     },
+    summary="탈퇴 요청",
 )
 @legacy_router.delete("", response_model=DeletionResponse)
 async def delete_me(user: CurrentUser, req: DeleteMeRequest | None = None) -> DeletionResponse:
-    """탈퇴 요청. 7일 동안은 `POST /api/v1/me/restore`로 되돌릴 수 있다."""
+    """탈퇴 요청. 7일 동안은 `POST /api/v1/me/restore`로 되돌릴 수 있고, 그 뒤 데이터를 지운다.
+
+    로그인한 지 5분이 지났으면 401 `reauth_required`이니 다시 로그인하고 부른다. Apple로 로그인한 적
+    있는 회원은 본문에 `app`과 `appleAuthorizationCode`를 보내야 한다(없거나 잘못되면 400).
+    """
     return await service.request_deletion(user, req or DeleteMeRequest())
 
 
@@ -86,8 +106,12 @@ async def delete_me(user: CurrentUser, req: DeleteMeRequest | None = None) -> De
     "/restore",
     response_model=MeResponse,
     responses={401: {"model": ErrorResponse, "description": "로그인 토큰이 없거나 잘못됨"}},
+    summary="탈퇴 취소",
 )
 @legacy_router.post("/restore", response_model=MeResponse)
 async def restore_me(user: CurrentUserIncludingDeleted) -> MeResponse:
-    """탈퇴 유예 중 복구. 탈퇴 유예 중에도 부를 수 있는 유일한 API다."""
+    """탈퇴 유예 중 복구. 탈퇴 유예 중에도 부를 수 있는 유일한 API다.
+
+    탈퇴하지 않은 회원에게는 아무 일도 하지 않는다.
+    """
     return await service.restore(user.id)

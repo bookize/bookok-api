@@ -89,7 +89,7 @@ async def add_consent(user_id: UUID, req: ConsentRequest) -> ConsentResponse:
 async def request_deletion(
     user: AuthUser, req: DeleteMeRequest, now: datetime | None = None
 ) -> DeletionResponse:
-    """탈퇴를 요청한다(docs/09-shared-backend.md 6장). 회원 데이터는 유예 뒤 삭제 작업이 지운다.
+    """탈퇴를 요청한다(docs/design.md '탈퇴와 삭제'). 회원 데이터는 유예 뒤 삭제 작업이 지운다.
 
     순서: Firebase 토큰 확인 → 재인증 확인 → (Apple 회원) 토큰 해지 → `deleted_at` 기록.
     Apple 해지가 실패하면 탈퇴를 기록하지 않는다(해지 없이 탈퇴되는 일을 막는다).

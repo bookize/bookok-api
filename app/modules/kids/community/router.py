@@ -123,6 +123,7 @@ async def get_post(post_id: PostId, user: CurrentUser) -> PostDetail | JSONRespo
     summary="내 글 지우기",
 )
 async def delete_post(post_id: PostId, user: CurrentUser) -> Response:
+    """내 글만 지울 수 있다. 남의 글과 없는 글은 모두 404."""
     try:
         await service.delete_post(user.id, post_id)
     except NotFound:
@@ -178,6 +179,7 @@ async def like_post(post_id: PostId, user: CurrentUser) -> LikeResponse | JSONRe
     summary="좋아요 취소",
 )
 async def unlike_post(post_id: PostId, user: CurrentUser) -> LikeResponse | JSONResponse:
+    """좋아요를 누르지 않았어도 성공이다."""
     try:
         return await service.set_like(user.id, post_id, on=False)
     except NotFound:
@@ -216,6 +218,7 @@ async def list_comments(
 async def create_comment(
     post_id: PostId, req: CreateCommentRequest, user: CurrentUser
 ) -> CommentItem | JSONResponse:
+    """답글은 같은 글의 원댓글에만 단다. 답글에 답글을 달면 400(field `parentId`)."""
     try:
         return await service.create_comment(user.id, post_id, req)
     except NotFound:
@@ -233,6 +236,7 @@ async def create_comment(
     summary="내 댓글 지우기",
 )
 async def delete_comment(comment_id: CommentId, user: CurrentUser) -> Response:
+    """내 댓글만 지울 수 있다. 답글이 남아 있는 원댓글은 목록에 `isDeleted` 자리로 남는다."""
     try:
         await service.delete_comment(user.id, comment_id)
     except NotFound:
@@ -288,7 +292,10 @@ async def list_reports(
     summary="작성자 차단",
 )
 async def create_block(req: CreateBlockRequest, user: CurrentUser) -> Response:
-    """글·댓글의 작성자를 차단하고 그 글·댓글을 자동 신고한다. 이미 차단했어도 성공이다."""
+    """글·댓글의 작성자를 차단하고 그 글·댓글을 자동 신고한다. 이미 차단했어도 성공이다.
+
+    내 글·댓글이면 400 `cannot_block_self`.
+    """
     try:
         await service.create_block(user.id, req)
     except NotFound:
@@ -302,6 +309,7 @@ async def create_block(req: CreateBlockRequest, user: CurrentUser) -> Response:
     "/blocks", response_model=BlockListResponse, responses=_COMMON, summary="차단한 회원 목록"
 )
 async def list_blocks(user: CurrentUser) -> BlockListResponse:
+    """차단 id와 지금 닉네임만 준다(회원 id 없음)."""
     return await service.list_blocks(user.id)
 
 
@@ -314,6 +322,7 @@ async def list_blocks(user: CurrentUser) -> BlockListResponse:
 async def delete_block(
     block_id: Annotated[int, Path(ge=1, description="차단 id")], user: CurrentUser
 ) -> Response:
+    """목록에서 받은 차단 id로 해제한다. 자동으로 넣은 신고는 취소되지 않는다."""
     try:
         await service.delete_block(user.id, block_id)
     except NotFound:

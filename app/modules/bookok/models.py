@@ -1,4 +1,4 @@
-"""성인 독서 기록과 연간 목표(docs/08-shared-db.md 1·2장, 이슈 #56).
+"""성인 독서 기록과 연간 목표(docs/design.md '도서·키즈 데이터', 이슈 #56).
 
 기록(`records`), 통계(`stats`), AI 사서(`librarian`) 기능이 함께 읽으므로 `bookok/models.py`에 둔다.
 키즈의 독서 기록(`kids.read_books`)과는 합치지 않는다(쟁점 A-1). 성인 기능은 이 테이블만 쓴다.

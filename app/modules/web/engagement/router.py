@@ -102,12 +102,24 @@ async def _handle_click(request_id: UUID, isbn: str, target: ClickTarget) -> Res
     status_code=204,
     response_model=None,
     responses=_FEEDBACK_RESPONSES,
+    summary="추천 피드백",
 )
 async def post_v1_feedback(request_id: UUID, req: RecommendationFeedbackBody) -> Response:
+    """추천받은 책 한 권에 대한 평가를 저장한다. 책마다 한 번이고 수정·취소는 없다.
+
+    `already_read`는 추천 품질이 아니라 중복 추천을 보여 주는 값이라 긍정률과 따로 집계한다.
+    본문은 `application/json`만 받는다. 피드백·클릭·프로필을 합쳐 IP 하나당 1분에 60회까지다.
+    """
     return await _handle_feedback(request_id, req.isbn, req.vote)
 
 
 async def post_v1_click(request_id: UUID, req: RecommendationClickBody) -> Response:
+    """예스24 구매 링크를 누른 것을 기록한다. 같은 책을 여러 번 눌러도 매번 기록한다.
+
+    웹은 `navigator.sendBeacon`으로 보내고 응답을 기다리지 않으며, 실패해도 이동을 막지 않는다.
+    `sendBeacon`은 `text/plain`으로 보내므로 `text/plain` 본문도 JSON으로 읽는다. 호출 제한은
+    피드백과 나눠 쓴다.
+    """
     return await _handle_click(request_id, req.isbn, req.target)
 
 
@@ -119,6 +131,7 @@ v1_router.add_api_route(
     status_code=204,
     response_model=None,
     responses=_RESPONSES,
+    summary="추천 책 구매 링크 클릭 기록",
     route_class_override=TextPlainJsonRoute,
 )
 

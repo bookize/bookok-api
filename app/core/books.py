@@ -1,4 +1,4 @@
-"""공통 도서 테이블: 표준 카테고리, 최소 도서 마스터, 찜(docs/08-shared-db.md 1·2장).
+"""공통 도서 테이블: 표준 카테고리, 최소 도서 마스터, 찜(docs/design.md '도서·키즈 데이터').
 
 성인 앱(#56)과 키즈(#50) 기능이 함께 쓰므로 core에 둔다.
 예스24 제목·소개·목차·표지와 임베딩은 약관상 저장하지 않는다. ISBN 도서는 ISBN과 카테고리만,
@@ -66,7 +66,7 @@ class Book(Base):
 
 
 class BookScrap(Base):
-    """회원의 찜 1건. 위치(public/kids)는 08-shared-db.md 쟁점 A-3."""
+    """회원의 찜 1건. 자녀가 아니라 회원의 데이터라 public에 둔다."""
 
     __tablename__ = "book_scraps"
 

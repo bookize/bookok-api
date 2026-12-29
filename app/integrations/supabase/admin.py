@@ -1,4 +1,4 @@
-"""전환기(#52 전) Supabase Auth 계정 삭제(탈퇴 삭제 작업, docs/09-shared-backend.md 6장).
+"""전환기(#52 전) Supabase Auth 계정 삭제(탈퇴 삭제 작업, docs/design.md '탈퇴와 삭제').
 
 Firebase로 탈퇴한 이관 회원의 Supabase 계정을 Auth Admin API로 지운다. 키즈 앱의 기존
 `delete-account`가 마지막에 부르는 것과 같은 API다. `SUPABASE_SERVICE_ROLE_KEY`가 없으면 부르지

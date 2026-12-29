@@ -327,7 +327,7 @@ def test_existing_isbn_book_and_existing_user_are_reused_not_duplicated(dbs):
 
 
 def test_existing_transition_user_row_is_merged_with_migrated_profile(dbs):
-    """docs/09 2장: 전환기 행은 이관 값으로 갱신한다(firebase_uid·관리자 권한은 유지)."""
+    """전환기 행은 이관 값으로 갱신한다(firebase_uid·관리자 권한은 유지)."""
 
     async def body(source, target):
         await target.execute(
@@ -356,7 +356,7 @@ def test_existing_transition_user_row_is_merged_with_migrated_profile(dbs):
 
 
 def test_transition_row_of_member_gone_from_supabase_is_deleted(dbs):
-    """docs/09 2장: Supabase auth.users에 없는 회원의 전환기 행(firebase_uid 없음)은 지운다."""
+    """Supabase auth.users에 없는 회원의 전환기 행(firebase_uid 없음)은 지운다."""
     gone, firebase_member = uuid4(), uuid4()
 
     async def body(source, target):

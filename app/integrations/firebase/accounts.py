@@ -1,4 +1,4 @@
-"""Firebase Authentication 계정 관리(docs/09-shared-backend.md 2장·6장).
+"""Firebase Authentication 계정 관리(docs/design.md '인증'·'탈퇴와 삭제').
 
 - 삭제: 탈퇴 삭제 작업
 - 로그인 제공자에 연결된 계정 찾기·만들기: 웹 카카오 로그인(#119)

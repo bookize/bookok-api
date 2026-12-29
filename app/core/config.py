@@ -21,16 +21,16 @@ class Settings(BaseSettings):
     trusted_proxy_hops: int = 0
     # 브라우저가 직접 호출하는 웹 출처. 예: ["https://bookok.kr"]
     cors_origins: list[str] = []
-    # 로그인 토큰 검증(docs/09-shared-backend.md 2장). 비우면 그 토큰은 401로 거절한다
+    # 로그인 토큰 검증(docs/design.md '인증'). 비우면 그 토큰은 401로 거절한다
     firebase_project_id: str | None = None
     # 전환기(#53 전) 키즈 앱의 Supabase 토큰. URL은 https://<프로젝트>.supabase.co
     supabase_url: str | None = None
     supabase_jwt_secret: str | None = None  # HS256 서명 키(Secret Manager)
-    # 트랜잭션마다 DB 역할(api_core·api_kids)과 app.user_id를 건다(docs/09-shared-backend.md 3장).
+    # 트랜잭션마다 DB 역할(api_core·api_kids)과 app.user_id를 건다(docs/design.md '본인 데이터').
     # 운영 DB에 역할과 권한 없는 로그인 사용자를 준비한 뒤에만 켠다.
     # 그전에 켜면 모든 쿼리가 실패한다
     db_role_switch: bool = False
-    # 앱 구분(App Check, docs/09-shared-backend.md 4장). 프로젝트 번호는 iss·aud 검증용
+    # 앱 구분(App Check, docs/design.md '앱 구분'). 프로젝트 번호는 iss·aud 검증용
     firebase_project_number: str | None = None
     # Firebase 앱 ID → 앱 종류. 예: {"1:899...:ios:abc": "kids", "1:899...:web:def": "web"}
     app_check_app_ids: dict[str, Literal["kids", "adult", "web"]] = {}
@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     # 대신 Cloud SQL을 읽는다. 꺼져 있으면 Cloud SQL 기반 키즈 API(자녀 추가·삭제, 독서 기록·목표,
     # 찜, 서평)는 503이다. #52 운영 이관과 키즈 앱 2.0.0 출시 때 켠다
     kids_cloudsql_enabled: bool = False
-    # 키즈 커뮤니티 이미지 버킷(공개 접근 차단, docs/07-operations.md).
+    # 키즈 커뮤니티 이미지 버킷(공개 접근 차단, docs/operations.md).
     # 비어 있으면 이미지 올리기·보기는 503.
     # 서비스 계정에 이 버킷의 objectCreator·objectViewer가 필요하다
     kids_community_bucket: str | None = None
@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     # 탈퇴 삭제 작업이 이관 회원의 Supabase 계정을 지울 때만 쓴다(Secret Manager, #52까지).
     # 비어 있으면 Supabase 계정 삭제는 하지 않고 재시도 목록에 남긴다
     supabase_service_role_key: str | None = None
-    # 탈퇴할 때 Sign in with Apple 토큰 해지(docs/09-shared-backend.md 6장).
+    # 탈퇴할 때 Sign in with Apple 토큰 해지(docs/design.md '탈퇴와 삭제').
     # 키(.p8)는 Secret Manager. 비어 있으면 Apple 회원의 탈퇴는 503(해지 없이 탈퇴하지 않는다)
     apple_team_id: str | None = None
     apple_key_id: str | None = None

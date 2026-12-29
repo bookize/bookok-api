@@ -39,5 +39,7 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
 )
 async def send_message(req: SendMessageRequest, user: CurrentUser) -> LibrarianReply:
     """내 독서 기록 요약(개수·평점·분야)을 맥락으로 답한다. 책 이름은 말하지 않고 추천 화면으로
-    안내한다. 대화는 저장하지 않으니 앱이 최근 대화를 `history`로 보낸다."""
+    안내한다. 대화는 저장하지 않으니 앱이 최근 대화를 `history`로 보낸다.
+
+    회원당 하루 30회까지다(형식이 틀린 요청도 센다). AI 장애에는 대체 답 없이 503이다."""
     return LibrarianReply(content=await service.reply(user.id, req))

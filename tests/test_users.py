@@ -1,4 +1,4 @@
-"""토큰으로 회원 찾기·만들기(app/core/users.py, docs/09-shared-backend.md 2장)."""
+"""토큰으로 회원 찾기·만들기(app/core/users.py, docs/design.md '인증')."""
 
 import asyncio
 from uuid import UUID, uuid4

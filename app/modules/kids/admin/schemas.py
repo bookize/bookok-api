@@ -32,8 +32,8 @@ Page = Annotated[int, Field(ge=1, le=MAX_PAGE)]
 
 class PageInfo(CamelModel):
     page: int
-    # 조건에 맞는 전체 건수(쪽당 20개)
     total: int
+    """조건에 맞는 전체 건수(쪽당 20개)"""
 
 
 # 통계
@@ -41,38 +41,38 @@ class PageInfo(CamelModel):
 
 class Metric(CamelModel):
     total: int
-    # 기간(period) 안에 생긴 건수. period=all이면 total과 같다
     in_period: int
+    """기간(period) 안에 생긴 건수. period=all이면 total과 같다"""
 
 
 class StatsQuery(CamelModel):
-    # today: 오늘(한국 시간 0시부터), 7d·30d: 오늘을 포함한 7·30일, all: 전체
     period: StatsPeriod = "7d"
+    """today: 오늘(한국 시간 0시부터), 7d·30d: 오늘을 포함한 7·30일, all: 전체"""
 
 
 class AdminStatsResponse(CamelModel):
     """우리 DB의 건수 집계. 옛 통계의 방문·사용 시간은 없다(버린 사용 기록 표를 읽던 숫자)."""
 
     period: StatsPeriod
-    # 기간 시작 시각(UTC). period=all이면 null
     since: datetime | None
-    # 탈퇴 유예 중인 회원은 빼고 센다. 성인 앱·웹 회원도 들어 있다
+    """기간 시작 시각(UTC). period=all이면 null"""
     members: Metric
-    # 자녀를 한 명 이상 등록한 회원. inPeriod는 기간 안에 가입한 회원 중에서 센다
+    """탈퇴 유예 중인 회원은 빼고 센다. 성인 앱·웹 회원도 들어 있다"""
     kids_members: Metric
+    """자녀를 한 명 이상 등록한 회원. inPeriod는 기간 안에 가입한 회원 중에서 센다"""
     children: Metric
     read_books: Metric
     literacy_assessments: Metric
     posts: Metric
     comments: Metric
     reports: Metric
-    # 처리 대기 중인 신고·문의(기간과 무관)
     pending_reports: int
+    """처리 대기 중인 신고·문의(기간과 무관)"""
 
 
 class LiteracyItemsQuery(CamelModel):
-    # 0: 유아, 1~6: 초등 학년. 없으면 전체
     grade_level: int | None = Field(None, ge=0, le=6)
+    """0: 유아, 1~6: 초등 학년. 없으면 전체"""
 
 
 class LiteracyItem(CamelModel):
@@ -83,14 +83,14 @@ class LiteracyItem(CamelModel):
     question_type: str
     question: str
     attempt_count: int
-    # 백분율(소수 첫째 자리). 응답이 없으면 0
     accuracy_rate: float
+    """백분율(소수 첫째 자리). 응답이 없으면 0"""
     unsure_rate: float
     avg_time_sec: float
-    # 상위(총점 70 이상)·하위 집단 정답률 차이(-1~1). 한쪽 집단 응답이 없으면 null
     discrimination_index: float | None
-    # 응답 5건 이상이고 정답률 <25%·>95%, 모르겠어요 ≥30%, 변별도 음수 중 하나면 true
+    """상위(총점 70 이상)·하위 집단 정답률 차이(-1~1). 한쪽 집단 응답이 없으면 null"""
     needs_review: bool
+    """응답 5건 이상이고 정답률 <25%·>95%, 모르겠어요 ≥30%, 변별도 음수 중 하나면 true"""
     review_reasons: list[str]
 
 
@@ -114,8 +114,8 @@ class LiteracyItemsResponse(CamelModel):
 
 
 class ListUsersQuery(CamelModel):
-    # 닉네임에 들어 있는 회원(대소문자 구분 없음)
     q: Search | None = None
+    """닉네임에 들어 있는 회원(대소문자 구분 없음)"""
     is_admin: bool | None = None
     page: Page = 1
 
@@ -123,14 +123,14 @@ class ListUsersQuery(CamelModel):
 class AdminUser(CamelModel):
     id: UUID
     nickname: str | None
-    # google, apple, kakao 등 가입 경로
     auth_provider: str
+    """google, apple, kakao 등 가입 경로"""
     is_admin: bool
     child_count: int
     post_count: int
     created_at: datetime
-    # 탈퇴 유예 중이면 요청 시각
     deleted_at: datetime | None
+    """탈퇴 유예 중이면 요청 시각"""
 
 
 class AdminUserListResponse(PageInfo):
@@ -156,12 +156,12 @@ class ReportTarget(CamelModel):
     """신고한 글·댓글의 지금 상태. 대상이 사라졌으면(탈퇴로 지워짐 등) 신고의 `target`이 null."""
 
     post_id: int
-    # 댓글 신고면 댓글 id
     comment_id: int | None
-    # 글 제목(댓글 신고면 그 댓글이 달린 글)
+    """댓글 신고면 댓글 id"""
     post_title: str
-    # 신고한 글 본문 또는 댓글 내용
+    """글 제목(댓글 신고면 그 댓글이 달린 글)"""
     content: str
+    """신고한 글 본문 또는 댓글 내용"""
     author_id: UUID
     author_nickname: str
     is_deleted: bool
@@ -205,8 +205,8 @@ class UpdateReportRequest(CamelModel):
 
 
 class ListPostsQuery(CamelModel):
-    # 제목·본문에 들어 있는 글
     q: Search | None = None
+    """제목·본문에 들어 있는 글"""
     category: Category | None = None
     is_notice: bool | None = None
     is_deleted: bool | None = None
@@ -222,12 +222,12 @@ class AdminPost(CamelModel):
     author_nickname: str
     is_notice: bool
     is_deleted: bool
-    # 관리자 이미지 경로(`/api/v1/kids/admin/posts/{id}/image`). 없으면 null
     image_url: str | None
+    """관리자 이미지 경로(`/api/v1/kids/admin/posts/{id}/image`). 없으면 null"""
     view_count: int
     like_count: int
-    # 지운 댓글도 센다
     comment_count: int
+    """지운 댓글도 센다"""
     report_count: int
     created_at: datetime
 
@@ -248,8 +248,8 @@ class CreateNoticeRequest(CamelModel):
 
 class UpdatePostRequest(CamelModel):
     is_notice: bool | None = None
-    # true면 숨김, false면 복구
     is_deleted: bool | None = None
+    """true면 숨김, false면 복구"""
 
     @model_validator(mode="after")
     def _something(self) -> Self:
@@ -284,8 +284,8 @@ class AdminCommentListResponse(PageInfo):
 
 
 class UpdateCommentRequest(CamelModel):
-    # true면 숨김, false면 복구
     is_deleted: bool
+    """true면 숨김, false면 복구"""
 
 
 # 팝업
@@ -321,13 +321,13 @@ def _check_popup(image_url: AnyHttpUrl | None, link_url: AnyHttpUrl | None, expi
 class CreatePopupRequest(CamelModel):
     title: Title
     content: PopupContent | None = None
-    # 앱이 직접 여는 https 이미지 주소
     image_url: AnyHttpUrl | None = None
-    # 누르면 열 https 주소
+    """앱이 직접 여는 https 이미지 주소"""
     link_url: AnyHttpUrl | None = None
+    """누르면 열 https 주소"""
     is_active: bool = True
-    # 이 시각이 지나면 앱에 보이지 않는다. 없으면 끌 때까지
     expires_at: datetime | None = None
+    """이 시각이 지나면 앱에 보이지 않는다. 없으면 끌 때까지"""
 
     @model_validator(mode="after")
     def _check(self) -> Self:

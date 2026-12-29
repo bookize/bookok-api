@@ -119,7 +119,7 @@ def test_invalid_isbn_checksum_is_400(calls):
 
 
 def test_placeholder_isbn_is_accepted(calls):
-    """9780000000002는 도서관이 쓰는 자리표시 ISBN이지만 체크섬은 맞다(docs/05-roles.md)."""
+    """9780000000002는 도서관이 쓰는 자리표시 ISBN이지만 체크섬은 맞다."""
     assert get(isbn="9780000000002", params={"region": "11010"}).status_code == 200
 
 

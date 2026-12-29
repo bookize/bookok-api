@@ -1,6 +1,6 @@
 """추천 기능의 계약. 내부 타입은 snake_case, API 스키마만 CamelModel.
 
-필드나 시그니처를 바꾸려면 BE 3명이 합의한다(docs/05-roles.md).
+필드나 시그니처를 바꾸려면 BE 3명이 합의한다(CLAUDE.md '계약').
 """
 
 from typing import Annotated, Literal
@@ -52,7 +52,7 @@ class RunMeta(BaseModel):
     degraded: list[str] = Field(default_factory=list)
 
 
-# ---- API 스키마 (docs/03-api-spec.md) ----
+# ---- API 스키마 ----
 
 
 class RecommendRequest(CamelModel):

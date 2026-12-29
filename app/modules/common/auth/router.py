@@ -64,8 +64,14 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
 async def kakao_login(req: KakaoLoginRequest, response: Response) -> KakaoLoginResponse:
     """카카오 인증 코드를 확인하고 Firebase 커스텀 토큰을 준다.
 
-    웹은 `signInWithCustomToken`으로 로그인한 뒤 ID 토큰으로 다른 API를 부른다. 앱에서 카카오로
-    가입한 회원은 같은 uid로 로그인된다. `state` 확인은 웹이 한다.
+    1. 웹이 `state`와 `nonce`를 만들어 카카오 인가 요청을 연다(`client_id`는 REST API 키,
+       `scope=openid`)
+    2. 돌아온 `state`가 같은지 **웹이** 확인하고 `code`를 이 API로 보낸다
+    3. 받은 `customToken`을 `signInWithCustomToken`에 넣고, 이후 ID 토큰으로 다른 API를 부른다
+
+    앱에서 카카오로 가입한 회원은 같은 uid로 로그인된다. 이메일은 받지도 저장하지도 않고, 다른
+    방법으로 가입한 회원과 자동으로 합치지 않는다. 탈퇴 유예 회원에게도 토큰을 주며, 이후
+    `GET /api/v1/me`가 403 `account_deleted`를 준다. IP 하나당 1분에 10회(실패 포함)까지다.
     """
     response.headers["Cache-Control"] = "no-store"  # 토큰을 캐시에 남기지 않는다
     return await service.kakao_login(req)
@@ -81,7 +87,10 @@ async def kakao_login(req: KakaoLoginRequest, response: Response) -> KakaoLoginR
 async def apple_callback(request: Request) -> Response:
     """Apple 로그인 화면이 폼으로 보낸 결과를 키즈 Android 앱으로 넘긴다.
 
-    앱이 직접 부르지 않는다.
+    앱이 직접 부르지 않는다. 앱은 이 주소를 redirect URI로 넣어(`response_mode=form_post`) 로그인
+    화면을 연다. 서버는 `state`·`code`·`id_token`·`error`만 303으로 `intent://apple-callback?…`에
+    넘기고 검증하거나 저장하지 않는다. `state`는 앱이 확인한다. 탈퇴할 때는 새로 받은 `code`를
+    `app=web`으로 보낸다. 본문이 16KiB를 넘거나 형식이 잘못되면 400(field `body`).
     """
     body = bytearray()
     async for chunk in request.stream():

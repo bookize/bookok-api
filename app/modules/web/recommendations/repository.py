@@ -1,4 +1,4 @@
-"""추천 결과 저장 (BE-2). 테이블은 docs/02-design.md > 데이터 모델."""
+"""추천 결과 저장 (BE-2)."""
 
 from uuid import UUID
 

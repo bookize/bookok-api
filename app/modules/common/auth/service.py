@@ -1,4 +1,4 @@
-"""웹 카카오 로그인(#119, docs/09-shared-backend.md 2장).
+"""웹 카카오 로그인(#119, docs/design.md '인증').
 
 앱은 카카오 SDK의 ID 토큰을 Firebase `oidc.kakao`에 바로 넘기지만, `oidc.kakao`에는 클라이언트 ID를
 하나(네이티브 앱 키)만 넣을 수 있어 웹은 서버가 카카오를 확인하고 커스텀 토큰을 발급한다.

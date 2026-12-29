@@ -99,6 +99,17 @@ def test_openapi_json_is_up_to_date():
     assert "503" not in lib
 
 
+def test_every_operation_is_described():
+    """openapi.json이 유일한 API 명세라 모든 경로에 요약과 설명이 있어야 한다."""
+    missing = [
+        f"{method.upper()} {path}"
+        for path, operations in app.openapi()["paths"].items()
+        for method, operation in operations.items()
+        if not operation.get("description") or operation["summary"].isascii()
+    ]
+    assert missing == []
+
+
 def test_health_is_up_and_not_in_the_api_schema():
     from fastapi.testclient import TestClient
 

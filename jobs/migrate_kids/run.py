@@ -1,4 +1,4 @@
-"""키즈 Supabase 백업(을 복원한 DB) → bookok-api 스키마 이관(#52, docs/08-shared-db.md 2장).
+"""키즈 Supabase 백업(을 복원한 DB) → bookok-api 스키마 이관(#52).
 
     uv run python -m jobs.migrate_kids --source postgresql://.../복원DB [--apply]
 
@@ -201,7 +201,7 @@ async def _read_users(source: AsyncConnection) -> list[SourceUser]:
     return users
 
 
-# 전환기에 공용 API가 만든 행(docs/09 2장)은 이관 값으로 갱신한다. firebase_uid는 이미 있으면 두고,
+# 전환기에 공용 API가 만든 행은 이관 값으로 갱신한다. firebase_uid는 이미 있으면 두고,
 # 관리자 권한은 잃지 않으며, 가입 시각은 더 이른 쪽(원래 키즈 가입)을 쓴다.
 USERS_UPSERT = """
 WITH ins AS (
@@ -236,7 +236,7 @@ async def _migrate_users(source: AsyncConnection, target: AsyncConnection, repor
     report.notes["users_withdrawn"] = len(plan.withdrawn_ids) - plan.deletion_requested
     report.notes["users_deletion_requested"] = plan.deletion_requested
 
-    # 이관 대상이 아닌 회원(docs/09 2장)의 전환기 행을 지운다: 탈퇴 상태이거나, auth.users에 없는데
+    # 이관 대상이 아닌 회원의 전환기 행을 지운다: 탈퇴 상태이거나, auth.users에 없는데
     # firebase_uid가 없는 행(Supabase 토큰으로만 만들어짐. Firebase 회원은 firebase_uid가 있다)
     report.notes["users_withdrawn_deleted"] = await _scalar(
         target,

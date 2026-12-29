@@ -1,4 +1,4 @@
-"""Firebase 커스텀 토큰 발급(웹 카카오 로그인, docs/09-shared-backend.md 2장).
+"""Firebase 커스텀 토큰 발급(웹 카카오 로그인, docs/design.md '인증').
 
 키 파일을 쓰지 않고 IAM Credentials `signJwt`로 서명한다. 서비스 계정이 자기 자신에게
 `roles/iam.serviceAccountTokenCreator`를 가져야 한다. 서비스 계정 이메일은 메타데이터 서버에서

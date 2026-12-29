@@ -1,6 +1,6 @@
 """DB 역할과 RLS(마이그레이션 0005·0007·0008, app/core/db.py)를 실제 Postgres로 확인한다.
 
-docs/09-shared-backend.md 3장의 세 겹 중 DB 쪽 두 겹이다.
+docs/design.md '본인 데이터'의 세 겹 중 DB 쪽 두 겹이다.
 - 역할: 성인·공통(api_core)은 kids 스키마를 못 읽는다. 역할을 안 걸면 아무것도 못 한다
 - RLS: app.user_id의 행만 보이고 쓸 수 있다. 다른 회원의 직접 입력 도서는 참조할 수 없다
 """

@@ -1,4 +1,4 @@
-"""예스24 Open API 클라이언트 (BE-2). 호출 규칙은 docs/05-roles.md.
+"""예스24 Open API 클라이언트 (BE-2). 약관은 docs/design.md '외부 데이터와 약관'.
 
 책 한 권 조회(`get_item`)를 경계로 둔다. 이 모듈은 책을 Book으로 바꾸지 않는다(Book은 modules의
 타입이라 import 금지). 웹 추천 후보는 `catalog.search`(itemList, detail=Y)를 쓴다.

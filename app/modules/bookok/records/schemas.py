@@ -165,7 +165,7 @@ class CreateRecordRequest(CamelModel):
 class CreateManualBookRequest(CamelModel):
     """직접 입력 도서 등록 본문. 검색에 없는 책(ISBN 없는 책)을 회원이 직접 만든다.
 
-    만든 회원만 볼 수 있고 탈퇴하면 함께 지워진다(docs/08-shared-db.md 2장). 쪽수·표지는 받지
+    만든 회원만 볼 수 있고 탈퇴하면 함께 지워진다. 쪽수·표지는 받지
     않는다(보내도 무시한다). 같은 제목·저자로 다시 등록해도 막지 않고 새 도서가 생긴다(#56 결정).
     """
 
