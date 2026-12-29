@@ -56,3 +56,10 @@ def test_doc_references_in_code_exist() -> None:
             if not target.exists() or (section and section not in _headings(target)):
                 broken.append(f"{path.relative_to(ROOT)}: docs/{doc} {section}".rstrip())
     assert broken == []
+
+
+def test_docs_stay_within_200_lines() -> None:
+    """Claude Code의 수정은 `.claude/hooks/limit_doc_lines.py`가 먼저 막는다."""
+    docs = [ROOT / "CLAUDE.md", *(ROOT / "docs").glob("*.md")]
+    lines = {d.name: len(d.read_text(encoding="utf-8").splitlines()) for d in docs}
+    assert {name: n for name, n in lines.items() if n > 200} == {}

@@ -151,5 +151,6 @@ def test_template_has_required_sections() -> None:
 def test_settings_run_hook_and_hide_attribution() -> None:
     settings = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))
     assert settings["attribution"] == {"commit": "", "pr": "", "sessionUrl": False}
-    [entry] = settings["hooks"]["PreToolUse"]
-    assert "require_intent_issue.py" in str(entry)
+    hooks = str(settings["hooks"]["PreToolUse"])
+    assert "require_intent_issue.py" in hooks
+    assert "limit_doc_lines.py" in hooks
