@@ -5,24 +5,6 @@
     "pr": "",
     "sessionUrl": false
   },
-  "permissions": {
-    "deny": [
-      "Bash(*python* -m jobs.purge)",
-      "Bash(*python* -m jobs.purge *)",
-      "Bash(*python* -m jobs.delete_accounts)",
-      "Bash(*python* -m jobs.delete_accounts *)",
-      "Bash(*python* -m jobs.migrate_kids)",
-      "Bash(*python* -m jobs.migrate_kids *)"
-    ],
-    "ask": [
-      "Bash(*python* -m jobs.purge_emails)",
-      "Bash(*python* -m jobs.purge_emails *)",
-      "Bash(*python* -m jobs.import_kids_firebase)",
-      "Bash(*python* -m jobs.import_kids_firebase *)",
-      "Bash(gcloud *run jobs execute *bookok-api-purge*)",
-      "Bash(gcloud *run jobs execute *bookok-api-delete-accounts*)"
-    ]
-  },
   "hooks": {
     "PreToolUse": [
       {

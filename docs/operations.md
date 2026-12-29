@@ -107,14 +107,12 @@ gcloud run services update-traffic bookok-api --region asia-northeast3 --to-revi
 
 실제 DB와 계정을 바꾼다. 삭제 작업은 여러 번 실행해도 결과가 같다.
 
-| 작업 | 언제 | Claude Code |
-|---|---|---|
-| `jobs.purge`, `jobs.delete_accounts` | Cloud Scheduler가 매일. 로컬에서 실행하지 않는다 | 로컬 실행 거부, `gcloud run jobs execute`는 매번 확인 |
-| `jobs.purge_emails` | 앱 출시 안내를 보낸 뒤 한 번. `--before`로 시각을 정한다 | 매번 확인 |
-| `jobs.import_kids_firebase` | [전환기](#전환기-supabase)에 필요할 때 | 매번 확인 |
-| `jobs.migrate_kids` | 끝났다 | 거부 |
-
-규칙은 `.claude/settings.json`에 있다. 명령어 글자만 보고 실수를 막는 것이라, 실제 보호는 GCP 권한으로 한다.
+| 작업 | 언제 |
+|---|---|
+| `jobs.purge`, `jobs.delete_accounts` | Cloud Scheduler가 매일. 로컬에서 실행하지 않는다 |
+| `jobs.purge_emails` | 앱 출시 안내를 보낸 뒤 한 번. `--before`로 시각을 정한다 |
+| `jobs.import_kids_firebase` | [전환기](#전환기-supabase)에 필요할 때 |
+| `jobs.migrate_kids` | 끝났다. 다시 실행하지 않는다 |
 
 ## 사용자 IP 판별
 

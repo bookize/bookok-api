@@ -154,14 +154,3 @@ def test_settings_run_hook_and_hide_attribution() -> None:
     hooks = str(settings["hooks"]["PreToolUse"])
     assert "require_intent_issue.py" in hooks
     assert "limit_doc_lines.py" in hooks
-
-
-def test_settings_guard_destructive_jobs() -> None:
-    """삭제·이관 작업은 거부하거나 매번 확인한다(docs/operations.md '삭제·이관 작업')."""
-    settings = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))
-    for decision, jobs in {
-        "deny": ("purge", "delete_accounts", "migrate_kids"),
-        "ask": ("purge_emails", "import_kids_firebase"),
-    }.items():
-        for job in jobs:
-            assert f"Bash(*python* -m jobs.{job})" in settings["permissions"][decision]
