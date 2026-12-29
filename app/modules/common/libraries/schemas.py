@@ -1,4 +1,4 @@
-"""소장 조회 계약 (담당 TBD). 호출 규칙은 docs/design.md '정보나루'.
+"""소장 조회 계약 (담당 TBD). 호출 규칙은 app/integrations/data4library/client.py.
 
 내부 타입(Library, Holding)은 snake_case, API 스키마만 CamelModel.
 """

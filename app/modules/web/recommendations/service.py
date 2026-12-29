@@ -75,6 +75,7 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
             for p in picks
             if p.score is not None and p.score >= explain.MIN_RELEVANCE_SCORE
         }
+        # 관련도 미달이나 검색순 대체로 생긴 템플릿은 장애가 아니라서 넣지 않는다
         if any(r.type == "template" and r.isbn13 in llm_eligible for r in reasons):
             degraded.append("llm")
 

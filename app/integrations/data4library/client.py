@@ -1,7 +1,14 @@
-"""정보나루 Open API 클라이언트 (BE-1). 호출 규칙은 docs/design.md '정보나루'.
+"""정보나루 Open API 클라이언트 (BE-1). 약관은 docs/design.md '외부 데이터와 약관'.
 
 응답은 {"response": {...}}로 감싸 오고, 오류도 HTTP 200에
 {"response": {"errCode": "...", "error": "..."}}로 온다(실제 샘플은 fixtures/).
+
+- 숫자가 문자열로 오고, 결과가 없으면 `docs` 키 자체가 없다
+- `libSrchByBook`은 `isbn13`이 아니라 `isbn` 파라미터를 쓴다. 대출 여부가 없어
+  `bookExist`를 따로 부른다
+- `9780000000002`는 ISBN 없는 자료에 도서관이 붙이는 자리표시 번호다. 체크섬은 맞다
+- 대출 여부는 전날 기준, 소장 정보는 월 단위로 갱신된다
+- 인기 대출은 빌린 회원의 연령이 기준이라 성인 연령에도 아동 도서가 많다
 """
 
 import logging
@@ -13,7 +20,7 @@ from app.core.config import settings
 from app.core.errors import UpstreamUnavailable
 
 # 매뉴얼에는 http://로 적혀 있지만 HTTPS도 된다(authKey를 평문으로 보내지 않기 위해).
-# loanItemSrch 실응답이 3초를 자주 넘어(최대 ~13초, docs/design.md '정보나루') 8초로 여유를 둔다.
+# loanItemSrch 실응답이 3초를 자주 넘어(최대 ~13초) 8초로 여유를 둔다.
 # 소장 도서관 조회(libSrchByBook·bookExist)는 사용자가 책을 펼칠 때만 부른다.
 BASE_URL = "https://data4library.kr/api"
 TIMEOUT_SECONDS = 8.0

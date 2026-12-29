@@ -29,6 +29,7 @@ class User(Base):
     """회원 1명. 이관 회원은 id가 Supabase auth.users.id와 같다(#47 결정 2).
 
     이메일·이름·전화번호 같은 개인정보 컬럼은 두지 않는다(이메일은 Firebase에만 있다).
+    RLS를 걸지 않는다. 회원을 찾는 시점에는 아직 회원 id를 모르기 때문이다.
     """
 
     __tablename__ = "users"
