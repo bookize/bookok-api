@@ -33,7 +33,7 @@ class BookSummaryItem(CamelModel):
     )
     page_count: int | None = Field(default=None, description="쪽수. 없으면 null", examples=[376])
     buy_url: str = Field(
-        description="예스24 상품 상세 링크(제휴 링크 아님). 가공하지 않고 그대로 연다"
+        description="예스24 상품 상세 링크(예스24 애드온 제휴 고지 대상). 가공하지 않고 그대로 연다"
     )
 
 
