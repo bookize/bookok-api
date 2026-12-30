@@ -22,6 +22,7 @@ from app.modules.web import db as web_db
 from app.modules.web.db import WebBase
 from app.modules.web.engagement import router as engagement_router
 from app.modules.web.engagement.models import RecommendationProfile
+from app.modules.web.recommendations.models import RecommendationItem, RecommendationRequest
 from jobs import purge_emails
 
 REQUEST_ID = uuid4()
@@ -170,6 +171,99 @@ def test_profile_columns_are_fixed():
         "email",
         "created_at",
     }
+
+
+# ---- 초등(8)을 고른 추천은 고민 원문을 남기지 않는다 (#130) ----
+
+CONCERN = "테스트 고민 원문"
+LLM_REASON = "테스트 LLM 이유"
+TEMPLATE_REASON = "테스트 정해진 문장"
+
+
+def _fill(maker, request_id: UUID) -> None:
+    """추천 한 건에 고민 원문과 책 2권(LLM 이유, 정해진 문장)을 채운다."""
+
+    async def go():
+        async with maker() as session, session.begin():
+            await session.execute(
+                update(RecommendationRequest)
+                .where(RecommendationRequest.request_id == request_id)
+                .values(concern=CONCERN)
+            )
+            for rank, (reason, reason_type) in enumerate(
+                [(LLM_REASON, "llm"), (TEMPLATE_REASON, "template")], start=1
+            ):
+                session.add(
+                    RecommendationItem(
+                        request_id=request_id,
+                        rank=rank,
+                        isbn=f"979000000000{rank}",
+                        reason=reason,
+                        reason_type=reason_type,
+                    )
+                )
+
+    asyncio.run(go())
+
+
+def _stored_texts(maker, request_id: UUID) -> tuple[str | None, list[str | None]]:
+    """저장된 (고민 원문, 순위순 추천 이유)."""
+
+    async def go():
+        async with maker() as session:
+            concern = await session.scalar(
+                select(RecommendationRequest.concern).where(
+                    RecommendationRequest.request_id == request_id
+                )
+            )
+            reasons = await session.scalars(
+                select(RecommendationItem.reason)
+                .where(RecommendationItem.request_id == request_id)
+                .order_by(RecommendationItem.rank)
+            )
+            return concern, list(reasons)
+
+    return asyncio.run(go())
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_child_profile_deletes_concern_and_llm_reasons(client, sessionmaker, legacy):
+    _fill(sessionmaker, REQUEST_ID)
+    res = post(client, {"gender": "female", "ageGroup": "8"}, legacy=legacy)
+    assert res.status_code == 204
+    # 정해진 문장은 고민에서 나온 글이 아니라 90일 삭제(jobs/purge.py)처럼 남긴다
+    assert _stored_texts(sessionmaker, REQUEST_ID) == (None, [None, TEMPLATE_REASON])
+
+
+def test_child_profile_is_stored_without_email(client, sessionmaker):
+    res = post(client, {"gender": "female", "ageGroup": "8", "email": EMAIL})
+    assert res.status_code == 204
+    [p] = profiles(sessionmaker)
+    assert (p.gender, p.age_group, p.email) == ("female", "8", None)
+
+
+def test_child_profile_keeps_other_recommendations(client, sessionmaker):
+    other = uuid4()
+    seed(sessionmaker, other)
+    _fill(sessionmaker, REQUEST_ID)
+    _fill(sessionmaker, other)
+    assert post(client, {"gender": "female", "ageGroup": "8"}).status_code == 204
+    assert _stored_texts(sessionmaker, other) == (CONCERN, [LLM_REASON, TEMPLATE_REASON])
+
+
+@pytest.mark.parametrize("age_group", ["14", "20", "30", "40", "50", "60"])
+def test_other_ages_keep_concern_and_reasons(client, sessionmaker, age_group):
+    _fill(sessionmaker, REQUEST_ID)
+    assert post(client, {"gender": "female", "ageGroup": age_group}).status_code == 204
+    assert _stored_texts(sessionmaker, REQUEST_ID) == (CONCERN, [LLM_REASON, TEMPLATE_REASON])
+
+
+def test_rejected_child_profile_deletes_nothing(client, sessionmaker):
+    """프로필 저장과 삭제는 한 트랜잭션이다. 409면 삭제도 되돌린다."""
+    _fill(sessionmaker, REQUEST_ID)
+    assert post(client, {"gender": "female", "ageGroup": "30"}).status_code == 204
+    assert post(client, {"gender": "female", "ageGroup": "8"}).status_code == 409
+    assert _stored_texts(sessionmaker, REQUEST_ID) == (CONCERN, [LLM_REASON, TEMPLATE_REASON])
 
 
 # ---- 앱 출시 안내 후 이메일 일괄 삭제 ----
