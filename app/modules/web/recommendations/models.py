@@ -52,7 +52,7 @@ class RecommendationRequest(WebBase):
     age_group: Mapped[str | None] = mapped_column(Text)
     kdc: Mapped[list[str] | None] = mapped_column(TextArray)
     page_range: Mapped[str | None] = mapped_column(Text)
-    concern: Mapped[str | None] = mapped_column(Text)  # 90일 후 null(jobs/purge.py)
+    concern: Mapped[str | None] = mapped_column(Text)  # 90일 후 null(jobs/purge.py), 초등이면 바로
     selection: Mapped[str | None] = mapped_column(Text)  # 0권이면 null
     embedding_model: Mapped[str | None] = mapped_column(Text)
     llm_model: Mapped[str | None] = mapped_column(Text)
@@ -76,5 +76,5 @@ class RecommendationItem(WebBase):
     rank: Mapped[int] = mapped_column(Integer, primary_key=True)  # 1부터
     isbn: Mapped[str] = mapped_column(Text, nullable=False)
     score: Mapped[float | None] = mapped_column(Float)  # 적합도, 검색순 대체면 null
-    reason: Mapped[str | None] = mapped_column(Text)  # LLM 이유는 90일 후 null
+    reason: Mapped[str | None] = mapped_column(Text)  # LLM 이유는 concern과 함께 null
     reason_type: Mapped[str] = mapped_column(Text, nullable=False)
