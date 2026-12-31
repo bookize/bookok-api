@@ -7,6 +7,9 @@
   대화에서 짧은 검색어를 뽑는다(웹 추천과 같은 이유). 책을 찾아 달라는 말이 아니면 검색어가 없어서
   예스24를 부르지 않는다. 검색어 생성이 실패하면 책 없이 답한다
 - 후보: 표지가 있는 성인 도서다(어린이·유아·초등·청소년 분류와 학습서·수험서 등은 뺀다), 최대 10권
+- 카드는 사용자가 읽는 답변 글에 이름이 나온 후보 책으로 만든다(글에 나온 순서). 모델이
+  13자리 ISBN을 옮겨 적다 글과 다른 책을 태그에 적는 일이 있어(앱에서 확인: 글은 A·B·C, 태그는
+  A·C·D) 태그만 믿지 않는다. 글에서 후보 제목을 못 찾았을 때만 태그의 ISBN을 쓴다
 - 답이 토큰 한도에서 잘려 태그가 끝나지 않아도 태그 조각이 글에 남지 않게 지운다
 
 후보에 없는 ISBN이나 제목은 버린다(지어낸 책을 책 정보로 보내지 않는다). 예스24 데이터는 저장하지
@@ -52,6 +55,10 @@ _FENCE_LINE = re.compile(
 )  # 태그를 감쌌던 코드 블록 울타리 줄
 _ISBN = re.compile(r"\d{13}")
 _SPACES = re.compile(r"\s+")
+_PARENTHESES = re.compile(r"\(.*?\)")
+_NON_WORD = re.compile(r"[\W_]+")
+# 제목이 이보다 짧으면 일반 낱말과 구분되지 않아("모순") 태그도 그 책을 가리킬 때만 카드로 인정한다
+MIN_TITLE_CHARS_WITHOUT_TAG = 4
 
 _PLAN_SYSTEM = (
     "당신은 온라인 서점의 검색어 생성기입니다.\n"
@@ -203,13 +210,45 @@ def to_book(book: Yes24Book) -> LibrarianBook:
     )
 
 
-def split_reply(content: str, candidates: Sequence[Yes24Book]) -> tuple[str, list[LibrarianBook]]:
-    """(태그를 지운 답, 태그에서 고른 후보 책 최대 3권). 후보에 없는 ISBN은 버린다."""
-    by_isbn = {b.isbn13: b for b in candidates}
-    books: list[LibrarianBook] = []
+def _squash(text: str) -> str:
+    """제목 비교용: 소문자로 하고 괄호 안 글(큰글자책 등)과 공백·기호를 뺀다."""
+    return _NON_WORD.sub("", _PARENTHESES.sub("", text).lower())
+
+
+def _tagged_isbns(content: str) -> list[str]:
+    """태그에 적힌 ISBN(13자리)을 적힌 순서대로, 중복 없이."""
+    out: list[str] = []
     for match in _TAG.finditer(content):
         for isbn in _ISBN.findall(match.group(1)):
-            if isbn in by_isbn and all(b.isbn13 != isbn for b in books) and len(books) < MAX_BOOKS:
-                books.append(to_book(by_isbn[isbn]))
-    text = _OPEN_TAG.sub("", _TAG.sub("", content))
-    return _FENCE_LINE.sub("", text).strip(), books
+            if isbn not in out:
+                out.append(isbn)
+    return out
+
+
+def _named_in(text: str, candidates: Sequence[Yes24Book], tagged: Sequence[str]) -> list[Yes24Book]:
+    """답변 글에 제목이 나온 후보를 글에 나온 순서대로. 같은 제목이 여럿이면 태그에 있는 쪽 우선."""
+    squashed = _squash(text)
+    found: dict[str, tuple[int, Yes24Book]] = {}  # 정리한 제목 → (글에서의 위치, 책)
+    for book in candidates:
+        core = _squash(display_title(book.title))
+        position = squashed.find(core) if core else -1
+        if position < 0:
+            continue
+        if len(core) < MIN_TITLE_CHARS_WITHOUT_TAG and book.isbn13 not in tagged:
+            continue
+        if core not in found or (book.isbn13 in tagged and found[core][1].isbn13 not in tagged):
+            found[core] = (position, book)
+    return [book for _, book in sorted(found.values(), key=lambda item: item[0])]
+
+
+def split_reply(content: str, candidates: Sequence[Yes24Book]) -> tuple[str, list[LibrarianBook]]:
+    """(태그를 지운 답, 답에서 추천한 후보 책 최대 3권). 후보에 없는 책은 카드가 되지 않는다.
+
+    카드는 답변 글에 제목이 나온 후보를 글에 나온 순서로 만든다. 글에서 찾지 못했을 때만 태그의
+    ISBN(후보에 있는 것)을 쓴다.
+    """
+    by_isbn = {b.isbn13: b for b in candidates}
+    tagged = _tagged_isbns(content)
+    text = _FENCE_LINE.sub("", _OPEN_TAG.sub("", _TAG.sub("", content))).strip()
+    picked = _named_in(text, candidates, tagged) or [by_isbn[i] for i in tagged if i in by_isbn]
+    return text, [to_book(b) for b in picked[:MAX_BOOKS]]
