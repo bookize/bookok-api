@@ -244,6 +244,44 @@ def test_a_tag_entry_that_matches_no_candidate_still_reserves_its_slot(bad_entry
     assert [x.isbn13 for x in books] == [a.isbn13, b.isbn13, c.isbn13]
 
 
+def _hyphenated(isbn: str) -> str:
+    return f"{isbn[:3]}-{isbn[3:5]}-{isbn[5:8]}-{isbn[8:12]}-{isbn[12]}"
+
+
+@pytest.mark.parametrize(
+    "style",
+    [
+        "ISBN {a}, ISBN {b}",
+        '"{a}", "{b}"',
+        "{a}; {b}",
+        "{a} {b}",
+        "{a}(첫째 추천책), {b}(둘째 추천책)",
+        "{ha}, {hb}",
+    ],
+)
+def test_a_decorated_but_valid_tag_does_not_open_slots_for_a_negated_title(style) -> None:
+    """리뷰 지적: 항목을 원문 그대로 비교하면 `ISBN 979…` 같은 장식이 붙은 정상 태그가
+    '확인 못 한 칸'이 되어 부정하는 문장의 제목이 다시 카드가 됐다."""
+    a, b, old = (
+        book(n, title=t) for n, t in [(1, "첫째 추천책"), (2, "둘째 추천책"), (3, "예전 추천책")]
+    )
+    tag = style.format(a=a.isbn13, b=b.isbn13, ha=_hyphenated(a.isbn13), hb=_hyphenated(b.isbn13))
+    content = (
+        "첫째 추천책과 둘째 추천책을 권해요. 앞서 권한 예전 추천책 말고요.\n"
+        f"[RECOMMENDED_BOOKS: {tag}]"
+    )
+    _, books = grounding.split_reply(content, [a, b, old])
+    assert [x.isbn13 for x in books] == [a.isbn13, b.isbn13]
+
+
+def test_a_hyphenated_isbn_in_the_tag_still_picks_the_book_when_the_text_names_none() -> None:
+    a = book(1, title="첫째 추천책")
+    _, books = grounding.split_reply(
+        f"이 책을 권해요.\n[RECOMMENDED_BOOKS: {_hyphenated(a.isbn13)}]", [a]
+    )
+    assert [x.isbn13 for x in books] == [a.isbn13]
+
+
 def test_an_unidentified_tag_entry_lets_a_title_only_the_text_names_fill_its_slot() -> None:
     """정한 것: 태그에 확인되지 않는 항목이 있으면 그 칸을 글에만 있는 책이 채운다.
 
