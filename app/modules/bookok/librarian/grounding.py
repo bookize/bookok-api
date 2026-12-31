@@ -233,47 +233,57 @@ def _tagged_isbns(content: str) -> list[str]:
     return out
 
 
-def _mentions(squashed: str, core: str) -> list[tuple[int, int]]:
-    """정리한 글에서 정리한 제목이 나온 구간(시작, 끝)을 모두."""
-    spans: list[tuple[int, int]] = []
-    start = 0
-    while core and (at := squashed.find(core, start)) >= 0:
-        spans.append((at, at + len(core)))
-        start = at + 1
+Mention = tuple[int, int, int]  # (줄 번호, 시작, 끝) — 정리한 줄 안의 구간
+
+
+def _mentions(lines: Sequence[str], core: str) -> list[Mention]:
+    """정리한 글의 줄마다 정리한 제목이 나온 구간을 모두. 제목은 한 줄 안에 있다고 본다."""
+    spans: list[Mention] = []
+    for number, line in enumerate(lines):
+        start = 0
+        while core and (at := line.find(core, start)) >= 0:
+            spans.append((number, at, at + len(core)))
+            start = at + 1
     return spans
 
 
 def _named_in(text: str, candidates: Sequence[Yes24Book], tagged: Sequence[str]) -> list[Yes24Book]:
     """답변 글에 제목이 나온 후보를 글에 나온 순서대로.
 
+    - 제목은 줄마다 맞춘다. 글 전체의 공백·줄바꿈을 지우고 맞추면 번호 목록에서 다음 줄의 번호가 앞
+      제목 끝에 붙어("1X2Y") 후속권 "X 2"로 읽힌다
     - 더 긴 후보 제목의 언급 안에 들어 있는 언급은 세지 않는다(글에 "X 2"만 있으면 "X"는 아니다)
     - 같은 제목의 후보가 여럿이면 태그에 있는 쪽을 쓴다
     - 4자 미만 제목은 태그가 가리킬 때만 인정한다
     """
-    squashed = _squash(text)
-    titles: dict[str, tuple[Yes24Book, list[tuple[int, int]]]] = {}  # 정리한 제목 → (책, 언급 구간)
+    lines = [_squash(line) for line in text.splitlines()]
+    titles: dict[str, tuple[Yes24Book, list[Mention]]] = {}  # 정리한 제목 → (책, 언급 구간)
     for book in candidates:
         core = _squash(display_title(book.title))
-        spans = _mentions(squashed, core)
+        spans = _mentions(lines, core)
         if not spans:
             continue
         if len(core) < MIN_TITLE_CHARS_WITHOUT_TAG and book.isbn13 not in tagged:
             continue
         if core not in titles or (book.isbn13 in tagged and titles[core][0].isbn13 not in tagged):
             titles[core] = (book, spans)
-    everything = [(core, start, end) for core, (_, spans) in titles.items() for start, end in spans]
-    found: list[tuple[int, Yes24Book]] = []
+    everything = [(core, *span) for core, (_, spans) in titles.items() for span in spans]
+    found: list[tuple[tuple[int, int], Yes24Book]] = []
     for core, (book, spans) in titles.items():
         kept = [
-            (start, end)
-            for start, end in spans
+            (number, start, end)
+            for number, start, end in spans
             if not any(
-                other != core and len(other) > len(core) and o_start <= start and end <= o_end
-                for other, o_start, o_end in everything
+                other != core
+                and len(other) > len(core)
+                and o_number == number
+                and o_start <= start
+                and end <= o_end
+                for other, o_number, o_start, o_end in everything
             )
         ]
         if kept:
-            found.append((kept[0][0], book))
+            found.append(((kept[0][0], kept[0][1]), book))
     return [book for _, book in sorted(found, key=lambda item: item[0])]
 
 
