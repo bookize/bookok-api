@@ -64,6 +64,7 @@ _FENCE_LINE = re.compile(
 )  # 태그를 감쌌던 코드 블록 울타리 줄
 _ISBN = re.compile(r"(?<!\d)\d{13}(?!\d)")  # 앞뒤에 다른 숫자가 붙지 않은 13자리
 _ENTRY_SEPARATOR = re.compile(r"[,;\n]")
+_DECORATION = re.compile(r"\([^)]*\)")  # 항목 뒤에 괄호로 단 제목 등
 _SPACES = re.compile(r"\s+")
 _PARENTHESES = re.compile(r"\(.*?\)")
 _NON_WORD = re.compile(r"[\W_]+")
@@ -227,14 +228,15 @@ def _squash(text: str) -> str:
 def _tag_entries(content: str) -> list[str]:
     """태그에 적힌 항목을 적힌 순서대로, 중복 없이.
 
-    항목은 쉼표·세미콜론·줄바꿈으로 나누고, 항목 안에서 하이픈을 지운 뒤 13자리 ISBN을 찾는다.
+    괄호로 단 글(`979…(첫째, 추천책)`)은 쉼표가 있어도 항목을 쪼개지 않도록 먼저 뺀다. 항목은
+    쉼표·세미콜론·줄바꿈으로 나누고, 항목 안에서 하이픈을 지운 뒤 13자리 ISBN을 찾는다.
     - 찾으면 그 ISBN이 항목이다. `ISBN `·따옴표·괄호 제목 같은 장식이 붙어도 정상으로 읽는다.
       한 항목에 ISBN이 여럿(공백 구분)이면 각각이다
     - 못 찾으면(12자리 오타, ISBN 대신 적은 제목) 항목 원문이 항목이다. 이것도 한 칸으로 센다
     """
     out: list[str] = []
     for match in _TAG.finditer(content):
-        for raw in _ENTRY_SEPARATOR.split(match.group(1)):
+        for raw in _ENTRY_SEPARATOR.split(_DECORATION.sub("", match.group(1))):
             entry = raw.strip()
             if not entry:
                 continue
