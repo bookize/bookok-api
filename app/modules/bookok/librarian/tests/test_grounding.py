@@ -274,6 +274,32 @@ def test_a_decorated_but_valid_tag_does_not_open_slots_for_a_negated_title(style
     assert [x.isbn13 for x in books] == [a.isbn13, b.isbn13]
 
 
+@pytest.mark.parametrize(
+    "style",
+    [
+        "첫째 추천책({a}), 둘째 추천책({b})",
+        "({a}), ({b})",
+        "첫째 추천책(ISBN {a}), 둘째 추천책(ISBN {b})",
+    ],
+)
+def test_an_isbn_written_inside_parentheses_is_still_read(style) -> None:
+    """리뷰 지적: 괄호를 통째로 지우면 `제목(ISBN)` 순서로 쓴 태그의 ISBN이 사라져 거절한 책이
+    카드가 되거나 카드가 0장이 됐다."""
+    a, b, old = (
+        book(n, title=t) for n, t in [(1, "첫째 추천책"), (2, "둘째 추천책"), (3, "예전 추천책")]
+    )
+    tag = style.format(a=a.isbn13, b=b.isbn13)
+    refused = f"예전 추천책 말고 첫째 추천책과 둘째 추천책을 권해요.\n[RECOMMENDED_BOOKS: {tag}]"
+    _, books = grounding.split_reply(refused, [a, b, old])
+    assert [x.isbn13 for x in books] == [
+        a.isbn13,
+        b.isbn13,
+    ]  # 거절한 책이 글 앞쪽에 있어도 카드가 아니다
+    untitled = f"이 책들을 권해요.\n[RECOMMENDED_BOOKS: {tag}]"
+    _, books = grounding.split_reply(untitled, [a, b, old])
+    assert [x.isbn13 for x in books] == [a.isbn13, b.isbn13]  # 글에 제목이 없으면 태그가 카드다
+
+
 def test_a_comma_inside_a_title_decoration_does_not_open_a_slot() -> None:
     """리뷰 지적: `979…(첫째, 추천책)`의 괄호 안 쉼표가 항목을 쪼개 `추천책)` 조각이 칸이 됐다."""
     a, b, old = (
