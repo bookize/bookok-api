@@ -146,6 +146,28 @@ def test_both_titles_are_cards_when_the_answer_names_each_of_them() -> None:
     assert [x.isbn13 for x in books] == [first.isbn13, second.isbn13]
 
 
+def test_the_next_list_number_does_not_turn_a_title_into_its_sequel() -> None:
+    """리뷰 지적: 번호 목록에서 다음 줄의 번호가 앞 제목에 붙어('1X2Y') 후속권 'X 2'가 매칭됐다."""
+    first = book(1, title="미움받을 용기")
+    sequel = book(2, title="미움받을 용기 2")
+    other = book(3, title="데미안 이야기")
+    content = "1. 미움받을 용기\n2. 데미안 이야기"
+    _, plain = grounding.split_reply(content, [first, sequel, other])
+    assert [x.isbn13 for x in plain] == [first.isbn13, other.isbn13]
+    tagged = f"{content}\n[RECOMMENDED_BOOKS: {first.isbn13}, {other.isbn13}]"
+    _, with_tag = grounding.split_reply(tagged, [first, sequel, other])
+    assert [x.isbn13 for x in with_tag] == [first.isbn13, other.isbn13]
+
+
+def test_a_sequel_named_in_a_sentence_is_still_matched_per_line() -> None:
+    first = book(1, title="미움받을 용기")
+    sequel = book(2, title="미움받을 용기 2")
+    _, books = grounding.split_reply(
+        "1. 미움받을 용기 2를 권해요.\n2. 설명이에요.", [first, sequel]
+    )
+    assert [x.isbn13 for x in books] == [sequel.isbn13]
+
+
 def test_a_title_in_a_negating_sentence_is_not_a_card_when_the_tag_covers_the_picks() -> None:
     """리뷰 지적: '앞서 권한 X 말고'처럼 부정하는 문장의 제목이 카드가 되어 진짜 추천을 밀어냈다."""
     a, b, c, old = (
