@@ -130,6 +130,77 @@ def test_two_candidates_with_the_same_title_give_one_card_the_tagged_one() -> No
     assert [x.isbn13 for x in books] == [reprint.isbn13]
 
 
+def test_a_title_inside_a_longer_titles_mention_is_not_a_second_card() -> None:
+    """리뷰 지적: 후보에 'X'와 'X 2'가 함께 있을 때 글에 'X 2'만 써도 'X'까지 카드가 됐다."""
+    first = book(1, title="해리포터와 마법사의 돌")
+    second = book(2, title="해리포터와 마법사의 돌 2")
+    _, books = grounding.split_reply("해리포터와 마법사의 돌 2를 권해요.", [first, second])
+    assert [x.isbn13 for x in books] == [second.isbn13]
+
+
+def test_both_titles_are_cards_when_the_answer_names_each_of_them() -> None:
+    first = book(1, title="해리포터와 마법사의 돌")
+    second = book(2, title="해리포터와 마법사의 돌 2")
+    text = "해리포터와 마법사의 돌을 먼저, 이어서 해리포터와 마법사의 돌 2를 권해요."
+    _, books = grounding.split_reply(text, [first, second])
+    assert [x.isbn13 for x in books] == [first.isbn13, second.isbn13]
+
+
+def test_a_title_in_a_negating_sentence_is_not_a_card_when_the_tag_covers_the_picks() -> None:
+    """리뷰 지적: '앞서 권한 X 말고'처럼 부정하는 문장의 제목이 카드가 되어 진짜 추천을 밀어냈다."""
+    a, b, c, old = (
+        book(n, title=t)
+        for n, t in [
+            (1, "첫째 추천책"),
+            (2, "둘째 추천책"),
+            (3, "셋째 추천책"),
+            (4, "앞서 권한 책"),
+        ]
+    )
+    content = (
+        "앞서 권한 책 말고 이 책들을 권해요.\n1. 첫째 추천책\n2. 둘째 추천책\n3. 셋째 추천책\n"
+        f"[RECOMMENDED_BOOKS: {a.isbn13}, {b.isbn13}, {c.isbn13}]"
+    )
+    _, books = grounding.split_reply(content, [old, a, b, c])
+    assert [x.isbn13 for x in books] == [a.isbn13, b.isbn13, c.isbn13]
+
+
+def test_a_phrase_like_title_in_a_sympathy_sentence_does_not_push_out_real_picks() -> None:
+    phrase = book(9, title="그럼에도 불구하고")
+    a, b, c = (
+        book(n, title=t) for n, t in [(1, "첫째 추천책"), (2, "둘째 추천책"), (3, "셋째 추천책")]
+    )
+    content = (
+        "힘드시겠지만 그럼에도 불구하고 읽어 볼 책이에요.\n"
+        "1. 첫째 추천책\n2. 둘째 추천책\n3. 셋째 추천책\n"
+        f"[RECOMMENDED_BOOKS: {a.isbn13}, {b.isbn13}, {c.isbn13}]"
+    )
+    _, books = grounding.split_reply(content, [phrase, a, b, c])
+    assert [x.isbn13 for x in books] == [a.isbn13, b.isbn13, c.isbn13]
+
+
+def test_a_book_only_the_answer_names_fills_only_a_slot_the_tag_could_not_confirm() -> None:
+    """글만 가리키는 책은 태그가 확인하지 못한 칸(ISBN 오타) 수만큼만, 먼저 나온 순서로 인정한다."""
+    a, b, c, d, extra = (
+        book(n, title=t)
+        for n, t in [
+            (1, "첫째 추천책"),
+            (2, "둘째 추천책"),
+            (3, "셋째 추천책"),
+            (4, "넷째 추천책"),
+            (5, "끼어든 제목책"),
+        ]
+    )
+    # 글: A·B·C를 권하고 끼어든 제목을 따로 언급. 태그: A·C·D(B의 ISBN을 D로 잘못 적음)
+    # → 태그가 확인한 A·C 외에 확인 못 한 칸이 1개라 먼저 나온 B가 채우고 끼어든 제목은 빠진다
+    content = (
+        "1. 첫째 추천책\n2. 둘째 추천책\n3. 셋째 추천책\n(끼어든 제목책 이야기도 있어요)\n"
+        f"[RECOMMENDED_BOOKS: {a.isbn13}, {c.isbn13}, {d.isbn13}]"
+    )
+    _, books = grounding.split_reply(content, [a, b, c, d, extra])
+    assert [x.isbn13 for x in books] == [a.isbn13, b.isbn13, c.isbn13]
+
+
 def test_a_title_the_answer_only_makes_up_never_becomes_a_card() -> None:
     a = book(1, title="후보 책")
     text, books = grounding.split_reply("지어낸 제목의 책을 권해요.", [a])
