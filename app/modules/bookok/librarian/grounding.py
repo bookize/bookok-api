@@ -233,6 +233,17 @@ def _tagged_isbns(content: str) -> list[str]:
     return out
 
 
+def _tag_entries(content: str) -> list[str]:
+    """태그에 적힌 항목을 적힌 순서대로, 중복 없이. ISBN 형식이나 후보가 아니어도 한 칸으로 센다."""
+    out: list[str] = []
+    for match in _TAG.finditer(content):
+        for entry in match.group(1).split(","):
+            entry = entry.strip()
+            if entry and entry not in out:
+                out.append(entry)
+    return out
+
+
 Mention = tuple[int, int, int]  # (줄 번호, 시작, 끝) — 정리한 줄 안의 구간
 
 
@@ -287,22 +298,23 @@ def _named_in(text: str, candidates: Sequence[Yes24Book], tagged: Sequence[str])
     return [book for _, book in sorted(found, key=lambda item: item[0])]
 
 
-def _choose(named: list[Yes24Book], tagged: list[Yes24Book]) -> list[Yes24Book]:
-    """카드로 낼 책. `named`는 글에 이름이 나온 책(글 순서), `tagged`는 태그의 책(적은 순서)이다.
+def _choose(named: list[Yes24Book], tagged: list[Yes24Book], entries: list[str]) -> list[Yes24Book]:
+    """카드로 낼 책. `named`는 글에 이름이 나온 책(글 순서), `tagged`는 태그에 적힌 후보 책
+    (적은 순서), `entries`는 태그에 적힌 항목 전부(후보가 아니거나 ISBN 형식이 아니어도 포함)다.
 
-    - 태그가 없으면 글에 나온 책, 글에 나온 책이 없으면 태그의 책이다
+    - 태그가 없으면 글에 나온 책, 글에 나온 책이 없으면 태그의 후보 책이다
     - 둘 다 있으면 글과 태그가 함께 가리키는 책이 확실한 카드다. 글에만 있는 책은 태그가 확인하지
-      못한 칸(태그에는 있는데 글에 없는 책의 수, 곧 ISBN을 잘못 적은 칸)만큼만 먼저 나온 순서로
-      더한다.
-      ISBN 오타로 어긋난 진짜 추천은 살리고, 부정·공감 문장에 나온 제목은 카드가 되지 않게 한다
+      못한 칸(글에 나온 책과 맞지 않는 태그 항목의 수)만큼만 먼저 나온 순서로 더한다. 모델이 ISBN을
+      잘못 옮겨 존재하지 않는 번호가 된 칸도 센다. 그래서 오타로 어긋난 진짜 추천은 살리고,
+      부정·공감 문장에 나온 제목은 칸이 남아 있을 때만 카드가 된다
     """
     if not named:
         return tagged
-    if not tagged:
+    if not entries:
         return named
     tag_ids = {b.isbn13 for b in tagged}
     named_ids = {b.isbn13 for b in named}
-    open_slots = sum(1 for b in tagged if b.isbn13 not in named_ids)
+    open_slots = sum(1 for entry in entries if entry not in named_ids)
     extras = [b for b in named if b.isbn13 not in tag_ids][:open_slots]
     keep = {b.isbn13 for b in named if b.isbn13 in tag_ids} | {b.isbn13 for b in extras}
     return [b for b in named if b.isbn13 in keep]
@@ -319,4 +331,5 @@ def split_reply(content: str, candidates: Sequence[Yes24Book]) -> tuple[str, lis
     text = _FENCE_LINE.sub("", _OPEN_TAG.sub("", _TAG.sub("", content))).strip()
     named = _named_in(text, candidates, tag_isbns)
     tagged = [by_isbn[i] for i in tag_isbns if i in by_isbn]
-    return text, [to_book(b) for b in _choose(named, tagged)[:MAX_BOOKS]]
+    chosen = _choose(named, tagged, _tag_entries(content))
+    return text, [to_book(b) for b in chosen[:MAX_BOOKS]]
