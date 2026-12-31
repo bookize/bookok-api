@@ -45,4 +45,7 @@ async def reply(user_id: UUID, req: SendMessageRequest) -> LibrarianReply:
         timeout_seconds=REPLY_TIMEOUT_SECONDS,
     )
     content, books = grounding.split_reply(text, candidates)
+    if not content:
+        # 태그만 보냈거나 빈 답이다. 빈 말풍선 아래 카드만 보내지 않고 AI 장애처럼 알린다
+        raise UpstreamUnavailable("llm", "empty_reply")
     return LibrarianReply(content=content, books=books)
