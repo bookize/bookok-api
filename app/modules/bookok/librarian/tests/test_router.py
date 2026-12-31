@@ -1,9 +1,11 @@
 """AI 사서 API(/api/v1/librarian/messages, #70): 인증, 입력 검증, 회원별 맥락, 하루 한도, 장애.
 
-메모리 SQLite와 테스트 키를 쓴다. LLM은 `chat_text` 대역이라 실제 호출이 없다. 독서 기록은 기록
-API로 만든다(다른 기능을 import하지 않는다). 한도 카운터가 섞이지 않게 테스트마다 새 회원을 쓴다.
+메모리 SQLite와 테스트 키를 쓴다. LLM(`chat_text`·검색어 생성 `chat_json`)과 예스24 검색은 대역이라
+실제 호출이 없다. 독서 기록은 기록 API로 만든다(다른 기능을 import하지 않는다). 한도 카운터가 섞이지
+않게 테스트마다 새 회원을 쓴다.
 """
 
+import json
 import logging
 from itertools import count
 from types import SimpleNamespace
@@ -15,6 +17,8 @@ from fastapi.testclient import TestClient
 from app.core.dates import today_kst
 from app.core.errors import UpstreamUnavailable
 from app.integrations.llm import client as llm_client
+from app.integrations.yes24 import catalog
+from app.integrations.yes24.catalog import SearchPage, Yes24Book
 from app.main import app
 from tests.auth_tokens import firebase_token
 
@@ -29,10 +33,39 @@ def member() -> dict[str, str]:
     return {"Authorization": f"Bearer {firebase_token(f'librarianUid{next(_uids):04d}')}"}
 
 
+def yes24_book(n: int, **fields: Any) -> Yes24Book:
+    base: dict[str, Any] = {
+        "isbn13": f"97911000{n:05d}",
+        "title": f"후보 책{n}",
+        "author": "홍길동 지음",
+        "publisher": "출판사",
+        "cover": "https://img/c.jpg",
+        "link": f"https://www.yes24.com/{n}",
+        "source_category": "국내도서>에세이>한국에세이",
+        "star_score": 9.0,
+    }
+    return Yes24Book(**{**base, **fields})
+
+
 @pytest.fixture
 def llm(monkeypatch):
-    """chat_text 대역. 받은 대화와 옵션을 기록하고 `answer`를 돌려준다. `down`이면 장애를 낸다."""
-    state = SimpleNamespace(calls=[], answer="안녕하세요, 사서예요.", down=False)
+    """LLM·예스24 대역. 받은 입력을 기록한다.
+
+    - `chat_text`: 답. `answer`를 돌려주고 `down`이면 장애를 낸다
+    - `chat_json`: 검색어 생성. `queries`를 돌려주고(기본은 빈 목록) `plan_down`이면 장애
+    - 예스24 검색: `found[검색어]`를 돌려주고 `search_down`이면 장애
+    """
+    state = SimpleNamespace(
+        calls=[],
+        answer="안녕하세요, 사서예요.",
+        down=False,
+        plans=[],
+        queries=[],
+        plan_down=False,
+        searches=[],
+        found={},
+        search_down=False,
+    )
 
     async def chat_text(messages: Any, **options: Any) -> str:
         state.calls.append(SimpleNamespace(messages=list(messages), options=options))
@@ -40,7 +73,22 @@ def llm(monkeypatch):
             raise UpstreamUnavailable("llm", "test")
         return state.answer
 
+    async def chat_json(system_prompt: str, user_prompt: str, **options: Any) -> dict[str, Any]:
+        state.plans.append(json.loads(user_prompt))
+        if state.plan_down:
+            raise UpstreamUnavailable("llm", "test")
+        return {"queries": list(state.queries)}
+
+    async def search(q: str, page: int, page_size: int = 20) -> SearchPage:
+        state.searches.append(q)
+        if state.search_down:
+            raise UpstreamUnavailable("yes24", "test")
+        items = state.found.get(q, [])
+        return SearchPage(total_count=len(items), page=page, page_size=page_size, items=items)
+
     monkeypatch.setattr(llm_client, "chat_text", chat_text)
+    monkeypatch.setattr(llm_client, "chat_json", chat_json)
+    monkeypatch.setattr(catalog, "search", search)
     return state
 
 
@@ -77,7 +125,7 @@ def test_reply_is_returned_as_content(memory_db, llm) -> None:
     resp = say(member(), "안녕")
     assert (resp.status_code, resp.json()) == (
         200,
-        {"content": "오늘은 어떤 책 이야기를 나눠 볼까요?"},
+        {"content": "오늘은 어떤 책 이야기를 나눠 볼까요?", "books": []},
     )
 
 
@@ -90,7 +138,7 @@ def test_llm_gets_rules_history_and_the_new_message_in_order(memory_db, llm) -> 
     assert [m["content"] for m in messages[1:]] == ["첫 말", "첫 답", "이번 말"]
     assert "지어내지 마세요" in messages[0]["content"]
     options = llm.calls[-1].options
-    assert (options["max_tokens"], options["timeout_seconds"]) == (500, 20.0)  # 비용·시간 상한
+    assert (options["max_tokens"], options["timeout_seconds"]) == (700, 20.0)  # 비용·시간 상한
 
 
 def test_context_is_my_reading_summary_without_titles_or_reviews(memory_db, llm) -> None:
@@ -183,6 +231,7 @@ def test_the_31st_message_of_the_day_is_refused_without_calling_the_llm(memory_d
     assert (resp.status_code, resp.json()) == (429, {"error": "rate_limited", "reason": "daily"})
     assert int(resp.headers["Retry-After"]) >= 1
     assert len(llm.calls) == 30
+    assert len(llm.plans) == 30  # 거절된 31번째는 검색어 생성·예스24도 부르지 않는다
     assert say(member()).status_code == 200  # 다른 회원은 영향이 없다
 
 
@@ -206,3 +255,99 @@ def test_reply_does_not_save_the_conversation(memory_db, llm) -> None:
     assert say(h, "비밀 이야기").status_code == 200
     assert say(h, "다음 말").status_code == 200
     assert "비밀 이야기" not in str(llm.calls[-1].messages)
+
+
+# --- 책 카드(#129): 책을 찾아 달라는 말이면 예스24 후보 안에서 최대 3권 ---
+
+
+def test_book_request_returns_cards_from_the_candidate_list_only(memory_db, llm) -> None:
+    llm.queries = ["번아웃"]
+    llm.found["번아웃"] = [yes24_book(1), yes24_book(2)]
+    llm.answer = (
+        "지친 마음에 어울려요.\n[RECOMMENDED_BOOKS: 9791100000002, 9791100099999, 9791100000001]"
+    )
+    resp = say(member(), "번아웃에 위로가 되는 책 추천해줘")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["content"] == "지친 마음에 어울려요."  # 태그는 지운다
+    # 후보에 없는 ISBN(9791100099999)은 버리고, LLM이 고른 순서대로 카드가 된다
+    assert [b["isbn13"] for b in body["books"]] == ["9791100000002", "9791100000001"]
+    assert body["books"][0] == {
+        "isbn13": "9791100000002",
+        "title": "후보 책2",
+        "author": "홍길동",
+        "publisher": "출판사",
+        "coverUrl": "https://img/c.jpg",
+        "displayRating": 4.5,
+        "ratingSource": "yes24",
+        "buyUrl": "https://www.yes24.com/2",
+    }
+    assert llm.searches == ["번아웃"]
+    # LLM은 후보 목록을 본다(후보가 규칙과 독서 기록 요약 사이에 들어간다)
+    assert "[9791100000001] 후보 책1 / 홍길동 / 출판사" in system_text(llm)
+
+
+def test_search_queries_come_from_the_conversation_and_my_reading_summary(memory_db, llm) -> None:
+    h = member()
+    read(h, "SCIENCE", 4.5)
+    history = [{"role": "user", "content": "첫 말"}, {"role": "assistant", "content": "첫 답"}]
+    assert say(h, "비슷한 책 알려줘", history=history).status_code == 200
+
+    plan = llm.plans[-1]
+    assert plan["message"] == "비슷한 책 알려줘"
+    assert [m["content"] for m in plan["history"]] == ["첫 말", "첫 답"]
+    assert "과학 1건" in plan["reading_summary"]  # 독서 기록 요약(분야 이름)만, 제목·후기는 없다
+
+
+def test_message_that_is_not_a_book_request_skips_yes24(memory_db, llm) -> None:
+    llm.queries = []  # 검색어 생성이 "책을 찾아 달라는 말이 아니다"로 판단
+    resp = say(member(), "안녕하세요")
+    assert (resp.status_code, resp.json()["books"]) == (200, [])
+    assert llm.searches == []
+    assert "찾은 책이 없습니다" in system_text(llm)
+
+
+def test_invented_isbns_never_become_cards(memory_db, llm) -> None:
+    llm.queries = ["번아웃"]
+    llm.found["번아웃"] = [yes24_book(1)]
+    llm.answer = "이 책을 권해요.\n[RECOMMENDED_BOOKS: 9791100099999]"
+    body = say(member(), "책 추천해줘").json()
+    assert (body["content"], body["books"]) == ("이 책을 권해요.", [])
+
+
+def test_when_yes24_is_down_the_librarian_still_answers_without_books(memory_db, llm) -> None:
+    llm.queries = ["번아웃"]
+    llm.search_down = True
+    llm.answer = "지금은 책을 찾지 못했어요. 어떤 분위기를 좋아하세요?"
+    resp = say(member(), "책 추천해줘")
+    assert (resp.status_code, resp.json()["books"]) == (200, [])
+    assert resp.json()["content"].startswith("지금은 책을 찾지 못했어요")
+    assert "찾은 책이 없습니다" in system_text(llm)
+
+
+def test_when_the_query_step_fails_the_librarian_still_answers_without_books(
+    memory_db, llm
+) -> None:
+    llm.plan_down = True
+    resp = say(member(), "책 추천해줘")
+    assert (resp.status_code, resp.json()["books"]) == (200, [])
+    assert llm.searches == []
+
+
+def test_llm_outage_with_candidates_is_still_503_not_a_made_up_answer(memory_db, llm) -> None:
+    llm.queries = ["번아웃"]
+    llm.found["번아웃"] = [yes24_book(1)]
+    llm.down = True
+    resp = say(member(), "책 추천해줘")
+    assert (resp.status_code, resp.json()) == (503, {"error": "upstream_unavailable"})
+
+
+def test_searches_and_books_are_not_logged(memory_db, llm, caplog) -> None:
+    secret = "아주 은밀한 고민 이야기"
+    llm.queries = ["은밀검색어"]
+    llm.found["은밀검색어"] = [yes24_book(1, title="은밀한 제목")]
+    llm.answer = "답\n[RECOMMENDED_BOOKS: 9791100000001]"
+    with caplog.at_level(logging.DEBUG):
+        assert say(member(), secret).status_code == 200
+    assert not [w for w in (secret, "은밀검색어", "은밀한 제목") if w in caplog.text]
