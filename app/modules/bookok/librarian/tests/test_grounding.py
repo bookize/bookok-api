@@ -74,6 +74,68 @@ def test_split_reply_keeps_only_candidates_and_strips_the_tag() -> None:
     ]  # 후보 밖 ISBN·제목은 버리고 중복은 한 번
 
 
+def test_cards_follow_the_books_the_answer_names_not_a_mismatched_tag() -> None:
+    """앱에서 실제로 난 어긋남: 글은 A·B·C를 말했는데 태그가 A·C·D였다. 카드는 글을 따른다."""
+    a, b, c, d = (
+        book(n, title=t)
+        for n, t in [
+            (1, "첫 재테크"),
+            (2, "하루 DeFi 입문"),
+            (3, "부의 3단계"),
+            (4, "자본시장 이해"),
+        ]
+    )
+    content = (
+        "1. 첫 재테크 - 쉬워요.\n2. 하루 DeFi 입문 - 접근성이 좋아요.\n3. 부의 3단계 - 유익해요.\n"
+        f"[RECOMMENDED_BOOKS: {a.isbn13}, {c.isbn13}, {d.isbn13}]"
+    )
+    _, books = grounding.split_reply(content, [a, b, c, d])
+    assert [x.isbn13 for x in books] == [a.isbn13, b.isbn13, c.isbn13]
+
+
+def test_cards_are_in_the_order_the_answer_names_them() -> None:
+    a, b = book(1, title="가나다라"), book(2, title="마바사아")
+    _, books = grounding.split_reply("먼저 마바사아, 그다음 가나다라를 권해요.", [a, b])
+    assert [x.isbn13 for x in books] == [b.isbn13, a.isbn13]
+
+
+def test_title_match_ignores_spaces_case_punctuation_parentheses_and_subtitle() -> None:
+    a = book(1, title="AI와 중장년 커리어 전환 (큰글자책) - 부제")
+    text, books = grounding.split_reply("ai와중장년 커리어전환이라는 책을 권해요.", [a])
+    assert text.startswith("ai와중장년")
+    assert [x.isbn13 for x in books] == [a.isbn13]
+
+
+def test_a_short_title_inside_other_words_is_not_a_card_unless_the_tag_agrees() -> None:
+    short = book(1, title="모순")
+    other = book(2, title="다른 책 제목입니다")
+    # "모순"이라는 낱말이 일반 문장에 들어갔을 뿐 책 이름이 아니다 → 카드가 아니다
+    _, books = grounding.split_reply(
+        "논리적 모순이 없는 책이에요: 다른 책 제목입니다", [short, other]
+    )
+    assert [x.isbn13 for x in books] == [other.isbn13]
+    # 태그가 같은 책을 가리키면 짧은 제목도 카드다
+    _, tagged = grounding.split_reply(
+        f"모순을 권해요.\n[RECOMMENDED_BOOKS: {short.isbn13}]", [short, other]
+    )
+    assert [x.isbn13 for x in tagged] == [short.isbn13]
+
+
+def test_two_candidates_with_the_same_title_give_one_card_the_tagged_one() -> None:
+    plain = book(1, title="부의 3단계")
+    reprint = book(2, title="부의 3단계 (개정판)")
+    _, books = grounding.split_reply(
+        f"부의 3단계를 권해요.\n[RECOMMENDED_BOOKS: {reprint.isbn13}]", [plain, reprint]
+    )
+    assert [x.isbn13 for x in books] == [reprint.isbn13]
+
+
+def test_a_title_the_answer_only_makes_up_never_becomes_a_card() -> None:
+    a = book(1, title="후보 책")
+    text, books = grounding.split_reply("지어낸 제목의 책을 권해요.", [a])
+    assert (text, books) == ("지어낸 제목의 책을 권해요.", [])
+
+
 def test_split_reply_gives_at_most_three_books() -> None:
     cands = [book(n) for n in range(1, 6)]
     tag = ", ".join(c.isbn13 for c in cands)
