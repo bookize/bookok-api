@@ -274,6 +274,29 @@ def test_a_decorated_but_valid_tag_does_not_open_slots_for_a_negated_title(style
     assert [x.isbn13 for x in books] == [a.isbn13, b.isbn13]
 
 
+def test_a_comma_inside_a_title_decoration_does_not_open_a_slot() -> None:
+    """리뷰 지적: `979…(첫째, 추천책)`의 괄호 안 쉼표가 항목을 쪼개 `추천책)` 조각이 칸이 됐다."""
+    a, b, old = (
+        book(n, title=t) for n, t in [(1, "첫째 추천책"), (2, "둘째 추천책"), (3, "예전 추천책")]
+    )
+    content = (
+        "첫째 추천책과 둘째 추천책을 권해요. 예전 추천책 말고요.\n"
+        f"[RECOMMENDED_BOOKS: {a.isbn13}(첫째, 추천책), {b.isbn13}(둘째 추천책)]"
+    )
+    _, books = grounding.split_reply(content, [a, b, old])
+    assert [x.isbn13 for x in books] == [a.isbn13, b.isbn13]
+
+
+def test_a_decorated_entry_that_matches_no_candidate_still_reserves_its_slot() -> None:
+    a, b = (book(n, title=t) for n, t in [(1, "첫째 추천책"), (2, "둘째 추천책")])
+    content = (
+        "첫째 추천책과 둘째 추천책을 권해요.\n"
+        f"[RECOMMENDED_BOOKS: {a.isbn13}(첫째 추천책), 9999999999999(둘째, 추천책)]"
+    )
+    _, books = grounding.split_reply(content, [a, b])
+    assert [x.isbn13 for x in books] == [a.isbn13, b.isbn13]
+
+
 def test_a_hyphenated_isbn_in_the_tag_still_picks_the_book_when_the_text_names_none() -> None:
     a = book(1, title="첫째 추천책")
     _, books = grounding.split_reply(
