@@ -347,6 +347,16 @@ def test_llm_outage_with_candidates_is_still_503_not_a_made_up_answer(memory_db,
     assert (resp.status_code, resp.json()) == (503, {"error": "upstream_unavailable"})
 
 
+@pytest.mark.parametrize("answer", ["[RECOMMENDED_BOOKS: 9791100000001]", "   ", "```\n```"])
+def test_a_reply_with_no_text_is_503_not_an_empty_answer_with_cards(memory_db, llm, answer) -> None:
+    """CodeRabbit 지적: 모델이 태그만 보내면 본문이 비어 있는데 200과 카드가 나갔다."""
+    llm.queries = ["번아웃"]
+    llm.found["번아웃"] = [yes24_book(1)]
+    llm.answer = answer
+    resp = say(member(), "책 추천해줘")
+    assert (resp.status_code, resp.json()) == (503, {"error": "upstream_unavailable"})
+
+
 def test_searches_and_books_are_not_logged(memory_db, llm, caplog) -> None:
     secret = "아주 은밀한 고민 이야기"
     llm.queries = ["은밀검색어"]
