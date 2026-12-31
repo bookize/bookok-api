@@ -223,6 +223,42 @@ def test_a_book_only_the_answer_names_fills_only_a_slot_the_tag_could_not_confir
     assert [x.isbn13 for x in books] == [a.isbn13, b.isbn13, c.isbn13]
 
 
+@pytest.mark.parametrize(
+    "bad_entry",
+    [
+        "9999999999999",  # 후보에 없는 13자리 ISBN(가장 흔한 오타 결과)
+        "979110000001",  # 한 자리가 빠진 12자리(ISBN 형식이 아니다)
+        "둘째 추천책",  # ISBN 대신 제목을 적음
+    ],
+)
+def test_a_tag_entry_that_matches_no_candidate_still_reserves_its_slot(bad_entry) -> None:
+    """리뷰 지적: 모델이 B의 ISBN을 잘못 옮겨 후보에 없는 번호가 되면 B가 카드에서 빠졌다."""
+    a, b, c = (
+        book(n, title=t) for n, t in [(1, "첫째 추천책"), (2, "둘째 추천책"), (3, "셋째 추천책")]
+    )
+    content = (
+        "1. 첫째 추천책\n2. 둘째 추천책\n3. 셋째 추천책\n"
+        f"[RECOMMENDED_BOOKS: {a.isbn13}, {bad_entry}, {c.isbn13}]"
+    )
+    _, books = grounding.split_reply(content, [a, b, c])
+    assert [x.isbn13 for x in books] == [a.isbn13, b.isbn13, c.isbn13]
+
+
+def test_an_unidentified_tag_entry_lets_a_title_only_the_text_names_fill_its_slot() -> None:
+    """정한 것: 태그에 확인되지 않는 항목이 있으면 그 칸을 글에만 있는 책이 채운다.
+
+    부정하는 문장에 나온 제목도 그 칸을 채울 수 있다. 글만으로는 "잘못 적은 ISBN의 책"과 "언급만 한
+    책"을 구분할 수 없고, 칸이 남은 만큼만 인정하므로 카드는 태그가 가리킨 개수를 넘지 않는다.
+    """
+    a, b = (book(n, title=t) for n, t in [(1, "첫째 추천책"), (2, "둘째 추천책")])
+    content = (
+        "첫째 추천책을 권해요. 앞서 본 둘째 추천책 말고요.\n"
+        f"[RECOMMENDED_BOOKS: {a.isbn13}, 9999999999999]"
+    )
+    _, books = grounding.split_reply(content, [a, b])
+    assert [x.isbn13 for x in books] == [a.isbn13, b.isbn13]
+
+
 def test_a_title_the_answer_only_makes_up_never_becomes_a_card() -> None:
     a = book(1, title="후보 책")
     text, books = grounding.split_reply("지어낸 제목의 책을 권해요.", [a])
