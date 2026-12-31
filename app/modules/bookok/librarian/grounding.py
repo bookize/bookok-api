@@ -224,30 +224,80 @@ def _tagged_isbns(content: str) -> list[str]:
     return out
 
 
+def _mentions(squashed: str, core: str) -> list[tuple[int, int]]:
+    """정리한 글에서 정리한 제목이 나온 구간(시작, 끝)을 모두."""
+    spans: list[tuple[int, int]] = []
+    start = 0
+    while core and (at := squashed.find(core, start)) >= 0:
+        spans.append((at, at + len(core)))
+        start = at + 1
+    return spans
+
+
 def _named_in(text: str, candidates: Sequence[Yes24Book], tagged: Sequence[str]) -> list[Yes24Book]:
-    """답변 글에 제목이 나온 후보를 글에 나온 순서대로. 같은 제목이 여럿이면 태그에 있는 쪽 우선."""
+    """답변 글에 제목이 나온 후보를 글에 나온 순서대로.
+
+    - 더 긴 후보 제목의 언급 안에 들어 있는 언급은 세지 않는다(글에 "X 2"만 있으면 "X"는 아니다)
+    - 같은 제목의 후보가 여럿이면 태그에 있는 쪽을 쓴다
+    - 4자 미만 제목은 태그가 가리킬 때만 인정한다
+    """
     squashed = _squash(text)
-    found: dict[str, tuple[int, Yes24Book]] = {}  # 정리한 제목 → (글에서의 위치, 책)
+    titles: dict[str, tuple[Yes24Book, list[tuple[int, int]]]] = {}  # 정리한 제목 → (책, 언급 구간)
     for book in candidates:
         core = _squash(display_title(book.title))
-        position = squashed.find(core) if core else -1
-        if position < 0:
+        spans = _mentions(squashed, core)
+        if not spans:
             continue
         if len(core) < MIN_TITLE_CHARS_WITHOUT_TAG and book.isbn13 not in tagged:
             continue
-        if core not in found or (book.isbn13 in tagged and found[core][1].isbn13 not in tagged):
-            found[core] = (position, book)
-    return [book for _, book in sorted(found.values(), key=lambda item: item[0])]
+        if core not in titles or (book.isbn13 in tagged and titles[core][0].isbn13 not in tagged):
+            titles[core] = (book, spans)
+    everything = [(core, start, end) for core, (_, spans) in titles.items() for start, end in spans]
+    found: list[tuple[int, Yes24Book]] = []
+    for core, (book, spans) in titles.items():
+        kept = [
+            (start, end)
+            for start, end in spans
+            if not any(
+                other != core and len(other) > len(core) and o_start <= start and end <= o_end
+                for other, o_start, o_end in everything
+            )
+        ]
+        if kept:
+            found.append((kept[0][0], book))
+    return [book for _, book in sorted(found, key=lambda item: item[0])]
+
+
+def _choose(named: list[Yes24Book], tagged: list[Yes24Book]) -> list[Yes24Book]:
+    """카드로 낼 책. `named`는 글에 이름이 나온 책(글 순서), `tagged`는 태그의 책(적은 순서)이다.
+
+    - 태그가 없으면 글에 나온 책, 글에 나온 책이 없으면 태그의 책이다
+    - 둘 다 있으면 글과 태그가 함께 가리키는 책이 확실한 카드다. 글에만 있는 책은 태그가 확인하지
+      못한 칸(태그에는 있는데 글에 없는 책의 수, 곧 ISBN을 잘못 적은 칸)만큼만 먼저 나온 순서로
+      더한다.
+      ISBN 오타로 어긋난 진짜 추천은 살리고, 부정·공감 문장에 나온 제목은 카드가 되지 않게 한다
+    """
+    if not named:
+        return tagged
+    if not tagged:
+        return named
+    tag_ids = {b.isbn13 for b in tagged}
+    named_ids = {b.isbn13 for b in named}
+    open_slots = sum(1 for b in tagged if b.isbn13 not in named_ids)
+    extras = [b for b in named if b.isbn13 not in tag_ids][:open_slots]
+    keep = {b.isbn13 for b in named if b.isbn13 in tag_ids} | {b.isbn13 for b in extras}
+    return [b for b in named if b.isbn13 in keep]
 
 
 def split_reply(content: str, candidates: Sequence[Yes24Book]) -> tuple[str, list[LibrarianBook]]:
     """(태그를 지운 답, 답에서 추천한 후보 책 최대 3권). 후보에 없는 책은 카드가 되지 않는다.
 
-    카드는 답변 글에 제목이 나온 후보를 글에 나온 순서로 만든다. 글에서 찾지 못했을 때만 태그의
-    ISBN(후보에 있는 것)을 쓴다.
+    카드는 답변 글에 제목이 나온 후보를 글에 나온 순서로 만들고, 태그의 ISBN은 글과 맞춰 보는 데
+    쓴다(`_choose`). 글에서 후보 제목을 못 찾았을 때는 태그의 ISBN(후보에 있는 것)을 쓴다.
     """
     by_isbn = {b.isbn13: b for b in candidates}
-    tagged = _tagged_isbns(content)
+    tag_isbns = _tagged_isbns(content)
     text = _FENCE_LINE.sub("", _OPEN_TAG.sub("", _TAG.sub("", content))).strip()
-    picked = _named_in(text, candidates, tagged) or [by_isbn[i] for i in tagged if i in by_isbn]
-    return text, [to_book(b) for b in picked[:MAX_BOOKS]]
+    named = _named_in(text, candidates, tag_isbns)
+    tagged = [by_isbn[i] for i in tag_isbns if i in by_isbn]
+    return text, [to_book(b) for b in _choose(named, tagged)[:MAX_BOOKS]]
