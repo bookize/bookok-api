@@ -234,6 +234,23 @@ def test_split_reply_removes_a_tag_cut_off_by_the_token_limit() -> None:
     assert (text, books) == ("추천해요.", [])  # 태그 조각이 화면에 남지 않는다
 
 
+@pytest.mark.parametrize(
+    "fragment",
+    [
+        "[RECOMMENDED_BOOKS",  # 콜론 앞에서 잘림
+        "[RECOMMENDED_BO",  # 키워드 중간에서 잘림
+        "[RECOM",
+        "[R",
+        "[",
+        "`[RECOMMENDED_B",  # 백틱으로 감싼 태그의 조각
+    ],
+)
+def test_split_reply_removes_a_tag_cut_off_inside_the_keyword(fragment) -> None:
+    """CodeRabbit 지적: 토큰 한도가 키워드 중간에서 끊겨도 조각이 화면에 남지 않아야 한다."""
+    text, books = grounding.split_reply(f"추천해요.\n{fragment}", [book(1)])
+    assert (text, books) == ("추천해요.", [])
+
+
 def test_split_reply_without_candidates_gives_no_books_but_still_strips_the_tag() -> None:
     text, books = grounding.split_reply("답\n[RECOMMENDED_BOOKS: 9791100000001]", [])
     assert (text, books) == ("답", [])
