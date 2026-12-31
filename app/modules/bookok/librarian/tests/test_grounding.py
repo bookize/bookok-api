@@ -257,28 +257,32 @@ def planner(monkeypatch):
 def test_plan_queries_sends_recent_history_truncated_and_cleans_the_answer(planner) -> None:
     planner.answer = {"queries": [" 번아웃 ", "번아웃", "위로 에세이"]}
     history = [chat("user", f"{i}" * 400) for i in range(6)]
-    got = asyncio.run(grounding.plan_queries(history, "책 추천해줘", "독서 기록 요약: 없음"))
+    got = asyncio.run(grounding.plan_queries(history, "책 추천해줘"))
 
     assert got == ["번아웃", "위로 에세이"]
     sent = planner.calls[-1].user
     assert [h["content"][0] for h in sent["history"]] == ["2", "3", "4", "5"]  # 최근 4줄
     assert all(len(h["content"]) == grounding.PLAN_HISTORY_CHARS for h in sent["history"])
-    assert (sent["message"], sent["reading_summary"]) == ("책 추천해줘", "독서 기록 요약: 없음")
+    assert sent["message"] == "책 추천해줘"
+    assert set(sent) == {
+        "history",
+        "message",
+    }  # 검색어는 대화 내용만으로 만든다(독서 기록을 보내지 않는다)
     assert planner.options["max_retries"] == 0  # 짧은 보조 호출이라 재시도하지 않는다
 
 
 def test_plan_queries_is_empty_when_the_message_is_not_a_book_request(planner) -> None:
     planner.answer = {"queries": []}
-    assert asyncio.run(grounding.plan_queries([], "안녕하세요", "")) == []
+    assert asyncio.run(grounding.plan_queries([], "안녕하세요")) == []
 
 
 @pytest.mark.parametrize("answer", [{}, {"queries": "번아웃"}, {"queries": [1, None]}])
 def test_plan_queries_ignores_a_malformed_answer(planner, answer) -> None:
     planner.answer = answer
-    assert asyncio.run(grounding.plan_queries([], "책 추천해줘", "")) == []
+    assert asyncio.run(grounding.plan_queries([], "책 추천해줘")) == []
 
 
 def test_plan_queries_passes_an_llm_outage_up(planner) -> None:
     planner.down = True
     with pytest.raises(UpstreamUnavailable):
-        asyncio.run(grounding.plan_queries([], "책 추천해줘", ""))
+        asyncio.run(grounding.plan_queries([], "책 추천해줘"))

@@ -23,10 +23,10 @@ REPLY_TEMPERATURE = 0.5
 REPLY_TIMEOUT_SECONDS = 20.0
 
 
-async def _find_candidates(req: SendMessageRequest, summary_text: str) -> list[Yes24Book]:
+async def _find_candidates(req: SendMessageRequest) -> list[Yes24Book]:
     """이번 말에 맞는 책 후보. 책을 찾는 단계가 안 되면 빈 목록이라 책 없이 답한다."""
     try:
-        queries = await grounding.plan_queries(req.history, req.message, summary_text)
+        queries = await grounding.plan_queries(req.history, req.message)
     except UpstreamUnavailable:
         return []
     return await grounding.find_candidates(queries)
@@ -35,7 +35,7 @@ async def _find_candidates(req: SendMessageRequest, summary_text: str) -> list[Y
 async def reply(user_id: UUID, req: SendMessageRequest) -> LibrarianReply:
     async with db.transaction("api_core", user_id) as session:
         summary = await repository.reading_summary(session, user_id, today_kst().year)
-    candidates = await _find_candidates(req, prompt.render_summary(summary))
+    candidates = await _find_candidates(req)
     text = await llm_client.chat_text(
         prompt.build_messages(
             summary, grounding.render_candidates(candidates), req.history, req.message

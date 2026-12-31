@@ -73,8 +73,6 @@ _PLAN_SYSTEM = (
     "- 사용자가 원하지 않는다고 한 것(예: '뻔한 자기계발서는 싫어요')은 검색어로 쓰지 않습니다\n"
     "- `history`는 이전 대화입니다. '다른 책은요?', '더 쉬운 걸로' 같은 말은 "
     "직전 주제를 이어 받습니다\n"
-    "- '내 취향', '비슷한 책'처럼 읽은 책을 기준으로 한 요청은 `reading_summary`의 많이 읽은 "
-    "분야에서 검색어를 뽑을 수 있습니다\n"
     "- 독자의 나이·성별을 짐작해 덧붙이지 않습니다"
 )
 
@@ -98,10 +96,12 @@ def clean_queries(raw: Sequence[Any]) -> list[str]:
     return out[:MAX_QUERIES]
 
 
-async def plan_queries(
-    history: Sequence[ChatMessage], message: str, reading_summary: str
-) -> list[str]:
+async def plan_queries(history: Sequence[ChatMessage], message: str) -> list[str]:
     """대화에서 예스24 검색어를 뽑는다. 책을 찾아 달라는 말이 아니면 빈 목록이다.
+
+    대화 내용만 본다. 추천은 고민만 받는 것이 이 서비스의 원칙이라(CLAUDE.md) 독서 기록의
+    분야·평점으로 검색어를 넓히지 않는다. 회원 정보를 사서의 책 고르기에 쓸지는 #129의
+    열린 질문이다.
 
     검색어 생성이 실패하면 UpstreamUnavailable을 그대로 낸다(부르는 쪽이 책 없이 답한다).
     """
@@ -111,7 +111,6 @@ async def plan_queries(
             for m in history[-PLAN_HISTORY_COUNT:]
         ],
         "message": message,
-        "reading_summary": reading_summary,
     }
     data = await llm_client.chat_json(
         _PLAN_SYSTEM,

@@ -288,7 +288,7 @@ def test_book_request_returns_cards_from_the_candidate_list_only(memory_db, llm)
     assert "[9791100000001] 후보 책1 / 홍길동 / 출판사" in system_text(llm)
 
 
-def test_search_queries_come_from_the_conversation_and_my_reading_summary(memory_db, llm) -> None:
+def test_search_queries_come_from_the_conversation_only(memory_db, llm) -> None:
     h = member()
     read(h, "SCIENCE", 4.5)
     history = [{"role": "user", "content": "첫 말"}, {"role": "assistant", "content": "첫 답"}]
@@ -297,7 +297,11 @@ def test_search_queries_come_from_the_conversation_and_my_reading_summary(memory
     plan = llm.plans[-1]
     assert plan["message"] == "비슷한 책 알려줘"
     assert [m["content"] for m in plan["history"]] == ["첫 말", "첫 답"]
-    assert "과학 1건" in plan["reading_summary"]  # 독서 기록 요약(분야 이름)만, 제목·후기는 없다
+    # 추천은 고민만 받는다: 독서 기록(분야·평점)으로 검색어를 넓히지 않는다.
+    # 사서의 답에는 요약이 맥락으로 들어간다
+    assert set(plan) == {"history", "message"}
+    assert "과학" not in json.dumps(plan, ensure_ascii=False)
+    assert "과학 1건" in system_text(llm)
 
 
 def test_message_that_is_not_a_book_request_skips_yes24(memory_db, llm) -> None:
