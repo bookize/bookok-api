@@ -49,7 +49,16 @@ EXCLUDED_CATEGORY_WORDS = ("학습서", "참고서", "수험서", "자격증", "
 
 # 모델이 태그를 `...`나 ```...```로 감싸 쓰기도 해서 감싼 백틱까지 함께 지운다
 _TAG = re.compile(r"`*\[RECOMMENDED_BOOKS:\s*([^\]]*)\]`*")
-_OPEN_TAG = re.compile(r"`*\[RECOMMENDED_BOOKS:[^\]]*$")  # 토큰 한도에서 잘려 닫히지 않은 태그
+_KEYWORD = "RECOMMENDED_BOOKS"
+# 토큰 한도에서 잘려 닫히지 않은 태그: `[RECOMMENDED_BOOKS: 97911…`뿐 아니라
+# 키워드 중간(`[RECOM`)이나 대괄호만(`[`) 남은 끝 조각도 지운다
+_OPEN_TAG = re.compile(
+    r"`*\[(?:"
+    + _KEYWORD
+    + r":[^\]]*|"
+    + "|".join(re.escape(_KEYWORD[:n]) for n in range(len(_KEYWORD), -1, -1))
+    + r")$"
+)
 _FENCE_LINE = re.compile(
     r"(?m)^[ \t]*`{1,3}[A-Za-z]*[ \t]*(?:\n|$)"
 )  # 태그를 감쌌던 코드 블록 울타리 줄
