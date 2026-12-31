@@ -63,8 +63,7 @@ _FENCE_LINE = re.compile(
     r"(?m)^[ \t]*`{1,3}[A-Za-z]*[ \t]*(?:\n|$)"
 )  # 태그를 감쌌던 코드 블록 울타리 줄
 _ISBN = re.compile(r"(?<!\d)\d{13}(?!\d)")  # 앞뒤에 다른 숫자가 붙지 않은 13자리
-_ENTRY_SEPARATOR = re.compile(r"[,;\n]")
-_DECORATION = re.compile(r"\([^)]*\)")  # 항목 뒤에 괄호로 단 제목 등
+_ENTRY_SEPARATORS = ",;\n"
 _SPACES = re.compile(r"\s+")
 _PARENTHESES = re.compile(r"\(.*?\)")
 _NON_WORD = re.compile(r"[\W_]+")
@@ -225,18 +224,35 @@ def _squash(text: str) -> str:
     return _NON_WORD.sub("", _PARENTHESES.sub("", text).lower())
 
 
+def _split_entries(text: str) -> list[str]:
+    """태그 안쪽 글을 쉼표·세미콜론·줄바꿈으로 나눈다. 괄호 안의 구분자는 나누지 않는다."""
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    for index, char in enumerate(text):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth = max(0, depth - 1)
+        elif depth == 0 and char in _ENTRY_SEPARATORS:
+            parts.append(text[start:index])
+            start = index + 1
+    parts.append(text[start:])
+    return parts
+
+
 def _tag_entries(content: str) -> list[str]:
     """태그에 적힌 항목을 적힌 순서대로, 중복 없이.
 
-    괄호로 단 글(`979…(첫째, 추천책)`)은 쉼표가 있어도 항목을 쪼개지 않도록 먼저 뺀다. 항목은
-    쉼표·세미콜론·줄바꿈으로 나누고, 항목 안에서 하이픈을 지운 뒤 13자리 ISBN을 찾는다.
-    - 찾으면 그 ISBN이 항목이다. `ISBN `·따옴표·괄호 제목 같은 장식이 붙어도 정상으로 읽는다.
-      한 항목에 ISBN이 여럿(공백 구분)이면 각각이다
+    괄호 밖의 쉼표·세미콜론·줄바꿈으로 항목을 나눈다(`979…(첫째, 추천책)`의 괄호 안 쉼표는 나누지
+    않는다). 항목마다 하이픈을 지운 뒤 13자리 ISBN을 찾는데, 괄호 안도 본다.
+    - 찾으면 그 ISBN이 항목이다. `ISBN `·따옴표·괄호 제목(`979…(제목)`, `제목(979…)`) 같은 장식이
+      붙어도 정상으로 읽는다. 한 항목에 ISBN이 여럿(공백 구분)이면 각각이다
     - 못 찾으면(12자리 오타, ISBN 대신 적은 제목) 항목 원문이 항목이다. 이것도 한 칸으로 센다
     """
     out: list[str] = []
     for match in _TAG.finditer(content):
-        for raw in _ENTRY_SEPARATOR.split(_DECORATION.sub("", match.group(1))):
+        for raw in _split_entries(match.group(1)):
             entry = raw.strip()
             if not entry:
                 continue
