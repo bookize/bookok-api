@@ -432,6 +432,58 @@ def test_split_reply_removes_the_backticks_around_a_wrapped_tag(wrapped) -> None
     assert [b.isbn13 for b in books] == ["9791100000001"]
 
 
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "[recommended_books: {a}]",  # 소문자
+        "[Recommended_Books: {a}]",
+        "[RECOMMENDED_BOOKS : {a}]",  # 콜론 앞 공백
+        "[ RECOMMENDED_BOOKS: {a} ]",
+        "[RECOMMENDED_BOOKS： {a}]",  # 전각 콜론
+        "**[RECOMMENDED_BOOKS: {a}]**",  # 굵은 글씨로 감쌈
+        "*[RECOMMENDED_BOOKS: {a}]*",
+        "**`[RECOMMENDED_BOOKS: {a}]`**",
+    ],
+)
+def test_split_reply_reads_and_removes_a_tag_written_slightly_differently(tag) -> None:
+    """리뷰 지적: 대문자 키워드 바로 뒤에 콜론이 오는 모양만 지워서 태그 조각이 화면에 남았다."""
+    a = book(1)
+    text, books = grounding.split_reply(f"이 책을 권해요.\n{tag.format(a=a.isbn13)}", [a])
+    assert (text, [b.isbn13 for b in books]) == ("이 책을 권해요.", [a.isbn13])
+
+
+@pytest.mark.parametrize(
+    "leftover",
+    [
+        "RECOMMENDED_BOOKS: 9791100000001, 9791100000002",  # 대괄호가 없다
+        "(RECOMMENDED_BOOKS: 9791100000001)",
+        "**RECOMMENDED_BOOKS:** 9791100000001",
+        "[RECOMMENDED_BOOKS] 9791100000001, 979-11-000-0000-2",
+        "[RECOMMENDED_BOOKS 9791100000001]",  # 콜론이 없다
+        "RECOMMENDED_BOOKS",
+    ],
+)
+def test_split_reply_removes_only_the_tag_fragment_and_keeps_the_answer_around_it(
+    leftover,
+) -> None:
+    """정한 것: 태그로 읽지 못한 조각은 조각만 지운다. 줄 전체를 지우면 답변 글도 사라진다."""
+    same_line, _ = grounding.split_reply(f"천천히 읽어 보세요. {leftover}", [])
+    assert same_line == "천천히 읽어 보세요."
+    between, _ = grounding.split_reply(f"먼저 읽어 보세요.\n{leftover}\n1. 좋은 밤 되세요.", [])
+    assert [line for line in between.splitlines() if line] == [
+        "먼저 읽어 보세요.",
+        "1. 좋은 밤 되세요.",
+    ]
+
+
+@pytest.mark.parametrize(
+    "fragment", ["[recommended_books: 97911000", "**[RECOMMENDED_BOOKS : 97911000", "**[Recom"]
+)
+def test_split_reply_removes_a_cut_off_tag_written_slightly_differently(fragment) -> None:
+    text, _ = grounding.split_reply(f"추천해요.\n{fragment}", [book(1)])
+    assert text == "추천해요."
+
+
 def test_split_reply_removes_a_tag_cut_off_by_the_token_limit() -> None:
     cands = [book(1)]
     text, books = grounding.split_reply("추천해요.\n[RECOMMENDED_BOOKS: 97911000", cands)
