@@ -130,6 +130,15 @@ def test_two_candidates_with_the_same_title_give_one_card_the_tagged_one() -> No
     assert [x.isbn13 for x in books] == [reprint.isbn13]
 
 
+def test_a_book_named_without_its_subtitle_is_still_a_card() -> None:
+    """리뷰 지적: 글에서 콜론 뒤 부제를 빼고 쓰면, 태그가 정확해도 그 책이 카드에서 빠졌다."""
+    a = book(1, title="불안의 철학: 흔들리는 마음을 위한 수업")
+    b = book(2, title="둘째 추천책")
+    content = f"1. 불안의 철학\n2. 둘째 추천책\n[RECOMMENDED_BOOKS: {a.isbn13}, {b.isbn13}]"
+    _, books = grounding.split_reply(content, [a, b])
+    assert [x.isbn13 for x in books] == [a.isbn13, b.isbn13]
+
+
 def test_a_title_inside_a_longer_titles_mention_is_not_a_second_card() -> None:
     """리뷰 지적: 후보에 'X'와 'X 2'가 함께 있을 때 글에 'X 2'만 써도 'X'까지 카드가 됐다."""
     first = book(1, title="해리포터와 마법사의 돌")
@@ -494,6 +503,11 @@ def test_recommended_books_are_left_out_across_the_whole_history(yes24) -> None:
     titles = ["첫째 추천책", "둘째 추천책", "셋째 추천책"]
     answers = ("1. 첫째 추천책 - 쉬워요.", "이번에는 둘째추천책이에요.")
     assert _titles_left(yes24, titles, *answers) == ["셋째 추천책"]
+
+
+def test_a_book_recommended_without_its_subtitle_is_left_out(yes24) -> None:
+    titles = ["불안의 철학: 흔들리는 마음을 위한 수업", "둘째 추천책"]
+    assert _titles_left(yes24, titles, "불안의 철학을 권해요.") == ["둘째 추천책"]
 
 
 def test_every_edition_of_a_recommended_title_is_left_out(yes24) -> None:
