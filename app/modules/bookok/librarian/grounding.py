@@ -7,6 +7,7 @@
   대화에서 짧은 검색어를 뽑는다(웹 추천과 같은 이유). 책을 찾아 달라는 말이 아니면 검색어가 없어서
   예스24를 부르지 않는다. 검색어 생성이 실패하면 책 없이 답한다
 - 후보: 표지가 있는 성인 도서다(어린이·유아·초등·청소년 분류와 학습서·수험서 등은 뺀다), 최대 10권
+- 추천 이유: 후보마다 예스24 소개의 앞부분을 LLM에 함께 준다. 제목만 주면 책 내용을 짐작해서 쓴다
 - 카드는 사용자가 읽는 답변 글에 이름이 나온 후보 책으로 만든다(글에 나온 순서). 모델이
   13자리 ISBN을 옮겨 적다 글과 다른 책을 태그에 적는 일이 있어(앱에서 확인: 글은 A·B·C, 태그는
   A·C·D) 태그만 믿지 않는다. 글에서 후보 제목을 못 찾았을 때만 태그의 ISBN을 쓴다
@@ -17,6 +18,7 @@
 """
 
 import asyncio
+import html
 import json
 import re
 from collections.abc import Sequence
@@ -35,6 +37,8 @@ from .schemas import ChatMessage, LibrarianBook
 SEARCH_PAGE_SIZE = 20
 MAX_CANDIDATES = 10
 MAX_BOOKS = 3
+# 후보마다 LLM에 주는 소개의 길이. 10권을 모두 보내서 웹 추천(3권, 700자)보다 짧게 자른다
+INTRO_MAX_CHARS = 400
 MAX_QUERIES = 3
 QUERY_MAX_CHARS = 30
 QUERY_TIMEOUT_SECONDS = 8.0
@@ -65,6 +69,7 @@ _FENCE_LINE = re.compile(
 _ISBN = re.compile(r"(?<!\d)\d{13}(?!\d)")  # 앞뒤에 다른 숫자가 붙지 않은 13자리
 _ENTRY_SEPARATORS = ",;\n"
 _SPACES = re.compile(r"\s+")
+_HTML_TAG = re.compile(r"</?[a-zA-Z][^>]*>")
 _PARENTHESES = re.compile(r"\(.*?\)")
 _NON_WORD = re.compile(r"[\W_]+")
 # 제목이 이보다 짧으면 일반 낱말과 구분되지 않아("모순") 태그도 그 책을 가리킬 때만 카드로 인정한다
@@ -187,6 +192,15 @@ async def _collect(queries: Sequence[str]) -> list[Yes24Book]:
     return list(picked.values())
 
 
+def _intro(book: Yes24Book) -> str:
+    """LLM에 줄 소개: HTML을 지우고 한 줄로 만들어 앞부분만. 없으면 '없음'."""
+    text = _HTML_TAG.sub(" ", html.unescape(book.intro or ""))
+    text = _SPACES.sub(" ", text).strip()
+    if len(text) > INTRO_MAX_CHARS:
+        return text[:INTRO_MAX_CHARS].rstrip() + "…"
+    return text or "없음"
+
+
 def render_candidates(candidates: Sequence[Yes24Book]) -> str:
     """시스템 메시지에 넣을 후보 목록. 서점 검색 결과라 그 안의 문장도 지시로 따르지 않게 알린다."""
     if not candidates:
@@ -196,6 +210,7 @@ def render_candidates(candidates: Sequence[Yes24Book]) -> str:
         )
     lines = [
         f"- [{b.isbn13}] {display_title(b.title)} / {clean_author(b.author)} / {b.publisher or '-'}"
+        f"\n  소개: {_intro(b)}"
         for b in candidates
     ]
     return (
