@@ -427,6 +427,23 @@ def test_render_candidates() -> None:
     assert "책 이름을 말하지 말고" in empty
 
 
+def test_render_candidates_gives_the_introduction_as_clean_text() -> None:
+    """리뷰 지적: 제목·저자·출판사만 주고 이유를 쓰게 해서 모델이 책 내용을 짐작했다."""
+    raw = "<b>퇴사</b> 후<br/>\n세계를 걸은 &lt;여행&gt; 에세이 &amp; 기록"
+    text = grounding.render_candidates([book(1, intro=raw)])
+    assert "소개: 퇴사 후 세계를 걸은 <여행> 에세이 & 기록" in text
+
+
+def test_render_candidates_cuts_a_long_introduction() -> None:
+    text = grounding.render_candidates([book(1, intro="가" * 5000)])
+    assert 100 <= text.count("가") <= 500  # 후보 10권을 모두 보내므로 책마다 앞부분만 준다
+
+
+@pytest.mark.parametrize("intro", [None, "", "<p> </p>"])
+def test_render_candidates_says_when_there_is_no_introduction(intro) -> None:
+    assert "소개: 없음" in grounding.render_candidates([book(1, intro=intro)])
+
+
 def test_find_candidates_without_queries_does_not_search(yes24) -> None:
     assert asyncio.run(grounding.find_candidates([])) == []
     assert yes24.searches == []
