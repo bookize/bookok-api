@@ -26,7 +26,7 @@ class KidsBookSummary(CamelModel):
     rating: float | None = Field(default=None, description="5점 만점, 0.5 단위. 없으면 null")
     page_count: int | None = Field(default=None, description="쪽수. 없으면 null")
     buy_url: str = Field(
-        description="예스24 상품 상세 링크(예스24 애드온 제휴 고지 대상). 앱은 보호자 확인 뒤 연다"
+        description="예스24 구매 링크(애드온 제휴, 없으면 일반 링크). 앱은 보호자 확인 뒤 연다"
     )
 
 
@@ -42,5 +42,5 @@ def to_summary(book: Yes24Book) -> KidsBookSummary:
         source_category=book.source_category,
         rating=to_rating(book.star_score),
         page_count=book.pages,
-        buy_url=book.link,  # 예스24 응답 링크를 그대로 반환한다(성인 도서 API와 같다).
+        buy_url=book.link,
     )

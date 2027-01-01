@@ -40,6 +40,7 @@
 | 정보나루 | 이용 외 목적의 복제·제3자 제공 금지(제12조). **영리 운영 전에 서면 확인이 필요하다**. 표지(`bookImageURL`)는 영리·AI 이용 금지. 하루 500회, 서버 IP를 등록하면(최대 3개) 30,000회 |
 
 - 쓰지 않기로 한 출처: 네이버 책 검색(결과로 수익을 얻는 것과 AI 입력 금지), 카카오 책 검색(쪽수·목차 없음)
+- 구매 링크는 모든 앱에서 예스24 애드온(제휴) 링크다. 약관·처리방침과 구매 화면에 수수료를 받을 수 있다고 알린다. 애드온은 키에 한 번 신청하면 해제할 수 없어, 그만 쓰려면 코드에서 일반 링크로 되돌린다([애드온 안내](https://developers.yes24.com/docs/addon))
 - 978·979로 시작하지 않는 13자리 번호(놀이책 바코드)도 ISBN처럼 번호만 저장한다. 직접 입력으로 넣으면 예스24 제목이 DB에 남는다
 
 원문: [정보나루 매뉴얼](https://www.data4library.kr/downloadApiManual) · [정보나루 약관](https://www.data4library.kr/joinPage) · [예스24 약관](https://developers.yes24.com/support/terms) · [예스24 한도](https://developers.yes24.com/docs#rate-limit) · [네이버 약관](https://developers.naver.com/products/terms/)

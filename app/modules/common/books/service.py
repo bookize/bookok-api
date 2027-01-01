@@ -51,7 +51,6 @@ def to_summary(book: Yes24Book) -> BookSummaryItem:
         source_category=book.source_category,
         rating=to_rating(book.star_score),
         page_count=book.pages,
-        # 예스24 응답 링크를 그대로 반환한다. 제휴 고지 정책은 약관·처리방침과 맞춘다.
         buy_url=book.link,
     )
 
