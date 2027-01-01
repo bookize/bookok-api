@@ -73,6 +73,7 @@ _ENTRY_SEPARATORS = ",;\n"
 _SPACES = re.compile(r"\s+")
 _HTML_TAG = re.compile(r"</?[a-zA-Z][^>]*>")
 _PARENTHESES = re.compile(r"\(.*?\)")
+_SUBTITLE_MARK = re.compile(r"[:：]")
 _NON_WORD = re.compile(r"[\W_]+")
 # 제목이 이보다 짧으면 일반 낱말과 구분되지 않아("모순") 태그도 그 책을 가리킬 때만 카드로 인정한다
 MIN_TITLE_CHARS_WITHOUT_TAG = 4
@@ -191,6 +192,7 @@ def _without_recommended(
     """사서의 이전 답에 제목이 나온 책을 뺀다. 같은 제목의 다른 판도 함께 빠진다.
 
     - 긴 제목부터 찾고 찾은 곳은 지운다. 그래서 "X 2"만 추천했으면 "X"는 남는다
+    - 부제를 빼고 쓴 제목도 같은 책으로 본다(`_title_forms`)
     - 4자 미만 제목("불안", "모순")은 빼지 않는다. 일반 낱말과 구분되지 않아, 불안을 이야기한
       대화에서 『불안』을 추천할 수 없게 된다. 이런 책을 다시 권하지 않는 일은 프롬프트에 맡긴다
     """
@@ -200,13 +202,13 @@ def _without_recommended(
         if message.role == "assistant"
         for line in message.content.splitlines()
     )
-    titles = {_squash(display_title(b.title)) for b in books}
+    titles = {title for b in books for title in _title_forms(b)}
     recommended: set[str] = set()
     for title in sorted(titles, key=lambda t: (-len(t), t)):
         if len(title) >= MIN_TITLE_CHARS_WITHOUT_TAG and title in said:
             recommended.add(title)
             said = said.replace(title, "\n")
-    return [b for b in books if _squash(display_title(b.title)) not in recommended]
+    return [b for b in books if recommended.isdisjoint(_title_forms(b))]
 
 
 async def _collect(queries: Sequence[str]) -> list[Yes24Book]:
@@ -267,6 +269,13 @@ def _squash(text: str) -> str:
     return _NON_WORD.sub("", _PARENTHESES.sub("", text).lower())
 
 
+def _title_forms(book: Yes24Book) -> list[str]:
+    """글에서 찾을 정리한 제목: 전체 제목, 그다음 콜론 뒤 부제를 뺀 앞부분(다를 때만)."""
+    title = _PARENTHESES.sub("", display_title(book.title))
+    forms = [_squash(title), _squash(_SUBTITLE_MARK.split(title, maxsplit=1)[0])]
+    return [form for form in dict.fromkeys(forms) if form]
+
+
 def _split_entries(text: str) -> list[str]:
     """태그 안쪽 글을 쉼표·세미콜론·줄바꿈으로 나눈다. 괄호 안의 구분자는 나누지 않는다."""
     parts: list[str] = []
@@ -324,39 +333,52 @@ def _named_in(text: str, candidates: Sequence[Yes24Book], tagged: Sequence[str])
 
     - 제목은 줄마다 맞춘다. 글 전체의 공백·줄바꿈을 지우고 맞추면 번호 목록에서 다음 줄의 번호가 앞
       제목 끝에 붙어("1X2Y") 후속권 "X 2"로 읽힌다
+    - 전체 제목이 없으면 콜론 뒤 부제를 뺀 앞부분으로 맞춘다
     - 더 긴 후보 제목의 언급 안에 들어 있는 언급은 세지 않는다(글에 "X 2"만 있으면 "X"는 아니다)
-    - 같은 제목의 후보가 여럿이면 태그에 있는 쪽을 쓴다
-    - 4자 미만 제목은 태그가 가리킬 때만 인정한다
+    - 한 제목에 후보가 여럿이면 `_pick`이 고른다
     """
     lines = [_squash(line) for line in text.splitlines()]
-    titles: dict[str, tuple[Yes24Book, list[Mention]]] = {}  # 정리한 제목 → (책, 언급 구간)
-    for book in candidates:
-        core = _squash(display_title(book.title))
-        spans = _mentions(lines, core)
-        if not spans:
-            continue
-        if len(core) < MIN_TITLE_CHARS_WITHOUT_TAG and book.isbn13 not in tagged:
-            continue
-        if core not in titles or (book.isbn13 in tagged and titles[core][0].isbn13 not in tagged):
-            titles[core] = (book, spans)
-    everything = [(core, *span) for core, (_, spans) in titles.items() for span in spans]
-    found: list[tuple[tuple[int, int], Yes24Book]] = []
-    for core, (book, spans) in titles.items():
+    forms = {b.isbn13: _title_forms(b) for b in candidates}
+    titles = {title: _mentions(lines, title) for own in forms.values() for title in own}
+    everything = [(title, *span) for title, spans in titles.items() for span in spans]
+    first: dict[str, tuple[int, int]] = {}  # 제목 → 처음 나온 곳(줄 번호, 시작)
+    for title, spans in titles.items():
         kept = [
-            (number, start, end)
+            (number, start)
             for number, start, end in spans
             if not any(
-                other != core
-                and len(other) > len(core)
-                and o_number == number
-                and o_start <= start
-                and end <= o_end
+                len(other) > len(title) and o_number == number and o_start <= start and end <= o_end
                 for other, o_number, o_start, o_end in everything
             )
         ]
         if kept:
-            found.append(((kept[0][0], kept[0][1]), book))
+            first[title] = kept[0]
+    named: dict[str, list[Yes24Book]] = {}  # 글에 나온 제목 → 그 제목으로 맞는 후보
+    for book in candidates:
+        title = next((t for t in forms[book.isbn13] if t in first), None)
+        if title is not None:
+            named.setdefault(title, []).append(book)
+    found = [(first[t], book) for t, books in named.items() for book in _pick(t, books, tagged)]
     return [book for _, book in sorted(found, key=lambda item: item[0])]
+
+
+def _pick(title: str, books: Sequence[Yes24Book], tagged: Sequence[str]) -> list[Yes24Book]:
+    """글에 나온 제목 하나가 가리키는 책. `books`는 전체 제목이나 부제를 뺀 제목이 같은 후보다.
+
+    - 태그에 있는 책을 먼저 쓴다. 전체 제목이 같은 책이 부제를 뺀 책보다 먼저다
+    - 태그에 없으면 전체 제목이 같은 책이다. 4자 미만 제목은 일반 낱말과 구분되지 않아 카드가 아니다
+    - 부제만 다른 책이 여럿인데("X: 1부", "X: 2부") 태그로 구분되지 않으면 어느 책인지 몰라 비운다
+    """
+    exact = [b for b in books if _title_forms(b)[0] == title]
+    exact_tagged = [b for b in exact if b.isbn13 in tagged]
+    if exact_tagged:
+        return exact_tagged[:1]
+    in_tag = [b for b in books if b.isbn13 in tagged]
+    if in_tag or len(title) < MIN_TITLE_CHARS_WITHOUT_TAG:
+        return in_tag
+    if exact:
+        return exact[:1]
+    return list(books[:1]) if len({_title_forms(b)[0] for b in books}) == 1 else []
 
 
 def _choose(named: list[Yes24Book], tagged: list[Yes24Book], entries: list[str]) -> list[Yes24Book]:

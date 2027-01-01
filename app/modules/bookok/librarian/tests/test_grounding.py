@@ -139,6 +139,53 @@ def test_a_book_named_without_its_subtitle_is_still_a_card() -> None:
     assert [x.isbn13 for x in books] == [a.isbn13, b.isbn13]
 
 
+def test_books_that_differ_only_in_the_subtitle_need_the_tag_to_be_told_apart() -> None:
+    """정한 것: 부제를 뺀 제목이 후보 여럿과 맞으면 태그가 가리키는 책만 카드다. 어느 책인지 모르면
+    틀린 책을 보여 주지 않는다."""
+    a = book(1, title="생각의 기술: 입문편")
+    b = book(2, title="생각의 기술: 실전편")
+    _, tagged = grounding.split_reply(
+        f"생각의 기술을 권해요.\n[RECOMMENDED_BOOKS: {b.isbn13}]", [a, b]
+    )
+    assert [x.isbn13 for x in tagged] == [b.isbn13]
+    _, both = grounding.split_reply(
+        f"생각의 기술 두 권을 권해요.\n[RECOMMENDED_BOOKS: {a.isbn13}, {b.isbn13}]", [a, b]
+    )
+    assert [x.isbn13 for x in both] == [a.isbn13, b.isbn13]
+    _, untagged = grounding.split_reply("생각의 기술을 권해요.", [a, b])
+    assert untagged == []
+
+
+def test_the_full_title_wins_over_another_books_title_without_its_subtitle() -> None:
+    plain = book(1, title="미움받을 용기")
+    other = book(2, title="미움받을 용기: 실천편")
+    _, books = grounding.split_reply("미움받을 용기를 권해요.", [other, plain])
+    assert [x.isbn13 for x in books] == [plain.isbn13]
+    _, full = grounding.split_reply("미움받을 용기: 실천편을 권해요.", [plain, other])
+    assert [x.isbn13 for x in full] == [other.isbn13]
+
+
+def test_a_short_title_before_the_colon_is_a_card_only_when_the_tag_agrees() -> None:
+    short = book(1, title="불안: 현대인의 마음")
+    other = book(2, title="둘째 추천책")
+    content = "불안한 마음에 둘째 추천책을 권해요."
+    _, books = grounding.split_reply(content, [short, other])
+    assert [x.isbn13 for x in books] == [other.isbn13]
+    _, tagged = grounding.split_reply(
+        f"불안을 권해요.\n[RECOMMENDED_BOOKS: {short.isbn13}]", [short, other]
+    )
+    assert [x.isbn13 for x in tagged] == [short.isbn13]
+
+
+def test_a_tagged_book_the_answer_never_names_is_still_not_a_card() -> None:
+    """정한 것: 남은 칸을 태그의 책으로 채우지 않는다. 글에 없는 책이 카드로 나가던 문제
+    (`test_cards_follow_the_books_the_answer_names_not_a_mismatched_tag`)가 돌아온다."""
+    a, b = book(1, title="불안의 철학: 부제"), book(2, title="둘째 추천책")
+    content = f"불안의 철학을 권해요.\n[RECOMMENDED_BOOKS: {a.isbn13}, {b.isbn13}]"
+    _, books = grounding.split_reply(content, [a, b])
+    assert [x.isbn13 for x in books] == [a.isbn13]
+
+
 def test_a_title_inside_a_longer_titles_mention_is_not_a_second_card() -> None:
     """리뷰 지적: 후보에 'X'와 'X 2'가 함께 있을 때 글에 'X 2'만 써도 'X'까지 카드가 됐다."""
     first = book(1, title="해리포터와 마법사의 돌")
