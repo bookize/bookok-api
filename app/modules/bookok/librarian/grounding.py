@@ -6,7 +6,9 @@
 - 검색어: 예스24 검색은 낱말이 모두 들어간 책만 찾아 문장을 그대로 넣으면 0권이 된다. 그래서 LLM이
   대화에서 짧은 검색어를 뽑는다(웹 추천과 같은 이유). 책을 찾아 달라는 말이 아니면 검색어가 없어서
   예스24를 부르지 않는다. 검색어 생성이 실패하면 책 없이 답한다
-- 후보: 표지가 있는 성인 도서다(어린이·유아·초등·청소년 분류와 학습서·수험서 등은 뺀다), 최대 10권
+- 후보: 표지가 있는 성인 도서다(어린이·유아·초등·청소년 분류와 학습서·수험서 등은 뺀다), 최대 10권.
+  이전 답에서 이미 추천한 책은 코드에서 뺀다. 프롬프트에만 맡기면 추천한 책이 후보 자리를 차지해,
+  새 책이 남아 있는데도 모델이 더 없다고 답한다
 - 추천 이유: 후보마다 예스24 소개의 앞부분을 LLM에 함께 준다. 제목만 주면 책 내용을 짐작해서 쓴다
 - 카드는 사용자가 읽는 답변 글에 이름이 나온 후보 책으로 만든다(글에 나온 순서). 모델이
   13자리 ISBN을 옮겨 적다 글과 다른 책을 태그에 적는 일이 있어(앱에서 확인: 글은 A·B·C, 태그는
@@ -166,28 +168,54 @@ def _is_candidate(book: Yes24Book) -> bool:
     )
 
 
-async def find_candidates(queries: Sequence[str]) -> list[Yes24Book]:
+async def find_candidates(
+    queries: Sequence[str], history: Sequence[ChatMessage] = ()
+) -> list[Yes24Book]:
     """검색어마다 찾아 성인 도서만 모은다(ISBN 중복 제거, 최대 10권). 검색어가 없으면 찾지 않는다.
 
-    검색어마다 번갈아 담아 한 검색어의 책으로만 채워지지 않게 한다. 한 권도 없으면 낱말 하나씩으로
-    한 번 더 찾는다. 예스24가 안 되면 후보 없이(빈 목록) 돌려준다.
+    검색어마다 번갈아 담아 한 검색어의 책으로만 채워지지 않게 한다. `history`에서 이미 추천한 책은
+    10권을 고르기 전에 뺀다. 남은 책이 없으면 낱말 하나씩으로 한 번 더 찾는다. 예스24가 안 되면
+    후보 없이(빈 목록) 돌려준다.
     """
     if not queries:
         return []
-    candidates = await _collect(queries)
+    candidates = _without_recommended(await _collect(queries), history)
     if not candidates and (broader := broader_queries(queries)):
-        candidates = await _collect(broader)
-    return candidates
+        candidates = _without_recommended(await _collect(broader), history)
+    return candidates[:MAX_CANDIDATES]
+
+
+def _without_recommended(
+    books: Sequence[Yes24Book], history: Sequence[ChatMessage]
+) -> list[Yes24Book]:
+    """사서의 이전 답에 제목이 나온 책을 뺀다. 같은 제목의 다른 판도 함께 빠진다.
+
+    - 긴 제목부터 찾고 찾은 곳은 지운다. 그래서 "X 2"만 추천했으면 "X"는 남는다
+    - 4자 미만 제목("불안", "모순")은 빼지 않는다. 일반 낱말과 구분되지 않아, 불안을 이야기한
+      대화에서 『불안』을 추천할 수 없게 된다. 이런 책을 다시 권하지 않는 일은 프롬프트에 맡긴다
+    """
+    said = "\n".join(
+        _squash(line)
+        for message in history
+        if message.role == "assistant"
+        for line in message.content.splitlines()
+    )
+    titles = {_squash(display_title(b.title)) for b in books}
+    recommended: set[str] = set()
+    for title in sorted(titles, key=lambda t: (-len(t), t)):
+        if len(title) >= MIN_TITLE_CHARS_WITHOUT_TAG and title in said:
+            recommended.add(title)
+            said = said.replace(title, "\n")
+    return [b for b in books if _squash(display_title(b.title)) not in recommended]
 
 
 async def _collect(queries: Sequence[str]) -> list[Yes24Book]:
+    """검색 결과에서 후보가 될 수 있는 책을 검색어마다 번갈아 모두 모은다(ISBN 중복 제거)."""
     results = await asyncio.gather(*(_search(q) for q in queries))
     picked: dict[str, Yes24Book] = {}
     for row in zip_longest(*results):
         for book in row:
-            if book is None or len(picked) >= MAX_CANDIDATES:
-                continue
-            if book.isbn13 not in picked and _is_candidate(book):
+            if book is not None and book.isbn13 not in picked and _is_candidate(book):
                 picked[book.isbn13] = book
     return list(picked.values())
 

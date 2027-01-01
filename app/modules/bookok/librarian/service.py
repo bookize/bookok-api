@@ -29,7 +29,7 @@ async def _find_candidates(req: SendMessageRequest) -> list[Yes24Book]:
         queries = await grounding.plan_queries(req.history, req.message)
     except UpstreamUnavailable:
         return []
-    return await grounding.find_candidates(queries)
+    return await grounding.find_candidates(queries, req.history)
 
 
 async def reply(user_id: UUID, req: SendMessageRequest) -> LibrarianReply:

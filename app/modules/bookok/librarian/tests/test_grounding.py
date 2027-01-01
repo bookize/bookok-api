@@ -483,6 +483,41 @@ def test_find_candidates_widens_once_when_nothing_is_found(yes24) -> None:
     assert yes24.searches == ["퇴사 커리어", "퇴사", "커리어"]  # 낱말마다 한 번 더 찾았다
 
 
+def _titles_left(yes24, titles: list[str], *answers: str) -> list[str]:
+    """`titles`를 찾았을 때, 사서가 `answers`로 답한 대화에서 후보로 남는 제목."""
+    yes24.found["검색"] = [book(n, title=t) for n, t in enumerate(titles, start=1)]
+    history = [chat("assistant", a) for a in answers]
+    return [b.title for b in asyncio.run(grounding.find_candidates(["검색"], history))]
+
+
+def test_recommended_books_are_left_out_across_the_whole_history(yes24) -> None:
+    titles = ["첫째 추천책", "둘째 추천책", "셋째 추천책"]
+    answers = ("1. 첫째 추천책 - 쉬워요.", "이번에는 둘째추천책이에요.")
+    assert _titles_left(yes24, titles, *answers) == ["셋째 추천책"]
+
+
+def test_every_edition_of_a_recommended_title_is_left_out(yes24) -> None:
+    titles = ["부의 3단계", "부의 3단계 (개정판)", "다른 추천책"]
+    assert _titles_left(yes24, titles, "부의 3단계를 권해요.") == ["다른 추천책"]
+
+
+def test_recommending_a_sequel_does_not_leave_out_the_first_volume(yes24) -> None:
+    titles = ["미움받을 용기", "미움받을 용기 2"]
+    assert _titles_left(yes24, titles, "미움받을 용기 2를 권해요.") == ["미움받을 용기"]
+
+
+def test_a_short_title_used_as_a_common_word_is_not_left_out(yes24) -> None:
+    assert _titles_left(yes24, ["불안"], "요즘 불안하셨군요. 어떤 책이 좋으세요?") == ["불안"]
+
+
+def test_find_candidates_widens_when_every_found_book_was_recommended(yes24) -> None:
+    yes24.found["퇴사 커리어"] = [book(1, title="첫째 추천책")]
+    yes24.found["커리어"] = [book(1, title="첫째 추천책"), book(2, title="둘째 추천책")]
+    history = [chat("assistant", "첫째 추천책을 권해요.")]
+    got = asyncio.run(grounding.find_candidates(["퇴사 커리어"], history))
+    assert [b.title for b in got] == ["둘째 추천책"]
+
+
 def test_find_candidates_when_yes24_is_down_gives_no_candidates(yes24) -> None:
     yes24.down = True
     assert asyncio.run(grounding.find_candidates(["번아웃"])) == []
