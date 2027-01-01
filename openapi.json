@@ -8470,7 +8470,7 @@
           "stats"
         ],
         "summary": "내 독서 통계",
-        "description": "기간별 읽은 책 수, 평균 평점, 카테고리별·평점별 분포와 기록이 있는 연도 목록.",
+        "description": "기간별 읽은 책 수와 앞 기간 대비 증감, 평균 평점, 카테고리별·평점별 분포, 기록이 있는\n연도 목록. 진행 중인 달이나 해도 지난달·작년 **전체**와 비교한다.",
         "operationId": "get_stats_api_v1_reading_records_stats_get",
         "security": [
           {
@@ -8865,6 +8865,144 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/reading-records/calendar": {
+      "get": {
+        "tags": [
+          "reading-records"
+        ],
+        "summary": "내 독서 캘린더",
+        "description": "한 달 동안 읽은 책을 날짜별로 준다. 예스24가 멈춰도 200이고, 그 책의 `title`과 `coverUrl`만\nnull이다.",
+        "operationId": "get_calendar_api_v1_reading_records_calendar_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 12,
+              "minimum": 1,
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingCalendarResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중(account_deleted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reading-records/export": {
+      "get": {
+        "tags": [
+          "reading-records"
+        ],
+        "summary": "내 독서 기록 CSV 내보내기",
+        "description": "내 기록 전부를 최신순으로 담은 CSV 파일. 컬럼은 읽은날짜, 제목, 저자, 출판사, ISBN13,\n카테고리, 평점, 후기다. 기록이 없으면 제목 줄만 있다.\n\n예스24에서 가져오지 못한 책은 제목, 저자, 출판사를 비운다. 처음 조회하는 책이 많으면 1분\n가까이 걸릴 수 있으니 앱의 요청 제한 시간을 늘려 부른다. 시간이 모자라 비운 책은 다시 부르면\n채워진다.",
+        "operationId": "export_records_api_v1_reading_records_export_get",
+        "responses": {
+          "200": {
+            "description": "CSV 파일(UTF-8, BOM 포함)",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중(account_deleted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한(회원당 분당 5회)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/reading-records/{record_id}": {
@@ -9422,6 +9560,110 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/reading-records/insight": {
+      "post": {
+        "tags": [
+          "reading-records"
+        ],
+        "summary": "AI 독서 인사이트",
+        "description": "최근 기록 최대 30건의 분야 비중과 평균 평점, 선택으로 적은 고민을 외부 AI로 보내 독서 습관을\n요약하고 다음에 읽을 분야를 권한다. 책 제목과 후기는 보내지 않고, 결과는 저장하지 않는다.",
+        "operationId": "create_insight_api_v1_reading_records_insight_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/InsightRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingInsight"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 실패(field: concern)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidInputError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 토큰이 없거나 잘못됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "탈퇴 유예 중(account_deleted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "분석할 독서 기록이 없음(no_records)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 제한(회원당 10분 20회)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "AI를 쓸 수 없음(upstream_unavailable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/reading-goals": {
@@ -12288,6 +12530,28 @@
         ],
         "title": "ImageUploadResponse"
       },
+      "InsightRequest": {
+        "properties": {
+          "concern": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concern",
+            "description": "요즘 고민(최대 500자). 공백뿐이면 없는 것으로 본다. 외부 AI로 보내고 저장하지 않는다",
+            "examples": [
+              "퇴근하면 책 읽을 힘이 없어요"
+            ]
+          }
+        },
+        "type": "object",
+        "title": "InsightRequest"
+      },
       "InvalidInputError": {
         "properties": {
           "error": {
@@ -14305,6 +14569,180 @@
         "title": "ReadBookSummary",
         "description": "홈 연속 독서일·배지, 솔루션 화면 통계, 서재 권수용 요약. DB만 읽는다(예스24 호출 없음)."
       },
+      "ReadingCalendarDay": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReadingCalendarItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "그날 읽은 책(등록한 순서)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "items"
+        ],
+        "title": "ReadingCalendarDay"
+      },
+      "ReadingCalendarItem": {
+        "properties": {
+          "recordId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Recordid"
+          },
+          "bookId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Bookid"
+          },
+          "isbn13": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isbn13",
+            "description": "직접 입력 도서는 null"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "예스24에서 가져오지 못한 ISBN 도서는 null"
+          },
+          "coverUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverurl",
+            "description": "표지(예스24). 직접 입력 도서이거나 가져오지 못하면 null"
+          },
+          "rating": {
+            "type": "number",
+            "title": "Rating",
+            "description": "평점 0.5~5.0, 0.5 단위"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recordId",
+          "bookId",
+          "isbn13",
+          "title",
+          "coverUrl",
+          "rating"
+        ],
+        "title": "ReadingCalendarItem"
+      },
+      "ReadingCalendarResponse": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "month": {
+            "type": "integer",
+            "title": "Month"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/ReadingCalendarDay"
+            },
+            "type": "array",
+            "title": "Days",
+            "description": "기록이 있는 날만, 날짜 오름차순"
+          }
+        },
+        "type": "object",
+        "required": [
+          "year",
+          "month",
+          "days"
+        ],
+        "title": "ReadingCalendarResponse"
+      },
+      "ReadingInsight": {
+        "properties": {
+          "headline": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Headline",
+            "description": "한 줄 요약(대략 30자)"
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Summary",
+            "description": "독서 습관 요약(2~3문장)"
+          },
+          "suggestedCategory": {
+            "type": "string",
+            "enum": [
+              "NOVEL",
+              "POEM_ESSAY",
+              "HUMANITIES",
+              "SOCIETY",
+              "ECON_BIZ",
+              "SELF_DEV",
+              "SCIENCE",
+              "HISTORY",
+              "ART",
+              "IT",
+              "TRAVEL_HOBBY",
+              "RELIGION",
+              "COMICS",
+              "CHILD_YA",
+              "ETC"
+            ],
+            "title": "Suggestedcategory",
+            "description": "다음에 읽을 분야. 표준 카테고리 코드(`GET /api/v1/categories`)"
+          },
+          "detailedReport": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Detailedreport",
+            "description": "자세한 리포트(일반 글, 대략 500자)"
+          },
+          "recommendedPrompt": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Recommendedprompt",
+            "description": "AI 사서에게 이어서 물어볼 말. 회원이 쓰는 말투의 한 문장"
+          }
+        },
+        "type": "object",
+        "required": [
+          "headline",
+          "summary",
+          "suggestedCategory",
+          "detailedReport",
+          "recommendedPrompt"
+        ],
+        "title": "ReadingInsight"
+      },
       "RecommendItem": {
         "properties": {
           "isbn": {
@@ -15301,6 +15739,30 @@
             "type": "array",
             "title": "Availableyears",
             "description": "기록이 있는 연도(내림차순). 기간과 무관"
+          },
+          "previousPeriodCount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previousperiodcount",
+            "description": "바로 앞 기간 전체의 권수. `month`는 지난달, `year`는 작년, `all`은 null"
+          },
+          "deltaCount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deltacount",
+            "description": "`totalCount` - `previousPeriodCount`. 줄었으면 음수, `all`은 null"
           }
         },
         "type": "object",
@@ -15311,7 +15773,9 @@
           "buckets",
           "byCategory",
           "ratingDistribution",
-          "availableYears"
+          "availableYears",
+          "previousPeriodCount",
+          "deltaCount"
         ],
         "title": "StatsResponse"
       },

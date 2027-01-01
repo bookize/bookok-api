@@ -16,11 +16,14 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.errors import InvalidField
+from app.integrations.llm import client as llm_client
 from app.integrations.yes24 import catalog
 from app.integrations.yes24.catalog import Yes24Book
+from app.modules.bookok.insights import service as insight_service
 from app.modules.bookok.records import service
 from app.modules.bookok.records.errors import DuplicateRecord, RecordNotFound
 from app.modules.bookok.records.schemas import (
+    CalendarQuery,
     CreateManualBookRequest,
     CreateRecordRequest,
     ListRecordsQuery,
@@ -162,3 +165,34 @@ def test_update_delete_and_date_conflict(members, owner_engine):
     run(service.delete_record(a, first.id))
     with pytest.raises(RecordNotFound):
         run(service.get_record(a, first.id))
+
+
+def test_calendar_export_and_insight_read_only_my_records(members, monkeypatch):
+    a, b = members
+    first, second = manual(a, "먼저 등록"), manual(a, "나중 등록")
+    for book_id in (first, second):
+        run(service.create_record(a, make({"bookId": str(book_id)})))
+    run(service.create_record(b, make({"bookId": str(manual(b, "남의 책"))})))
+
+    month = run(service.calendar(a, CalendarQuery(year=2026, month=1)))
+    (day,) = month.days
+    assert [(i.title, i.rating) for i in day.items] == [("먼저 등록", 4.0), ("나중 등록", 4.0)]
+
+    text_ = run(service.export_csv(a)).decode("utf-8-sig")
+    assert [line.split(",")[1] for line in text_.splitlines()] == ["제목", "나중 등록", "먼저 등록"]
+
+    prompts: list[str] = []
+
+    async def chat_json(_system: str, user: str, **_: Any) -> dict[str, Any]:
+        prompts.append(user)
+        return {
+            "headline": "h",
+            "summary": "s",
+            "suggestedCategory": "NOVEL",
+            "detailedReport": "d",
+            "recommendedPrompt": "p",
+        }
+
+    monkeypatch.setattr(llm_client, "chat_json", chat_json)
+    run(insight_service.create_insight(a, None))
+    assert "최근 독서 기록 2건\n평균 평점: 4.0점" in prompts[0]

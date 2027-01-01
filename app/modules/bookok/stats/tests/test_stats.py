@@ -96,6 +96,33 @@ def test_all_period_gap_year_is_zero() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("period", "total", "previous"),
+    [
+        (MonthPeriod(year=2026, month=1), 2, 1),  # 1월의 지난달은 작년 12월
+        (MonthPeriod(year=2026, month=3), 1, 1),  # 평년 2월 28일까지가 지난달
+        (MonthPeriod(year=2024, month=3), 0, 1),  # 윤년 2월 29일도 지난달이다
+        (MonthPeriod(year=2024, month=7), 1, 0),
+        (YearPeriod(year=2026), 4, 1),
+        (YearPeriod(year=2025), 1, 2),
+        (YearPeriod(year=1900), 0, 0),  # 작년이 입력 범위(1900~)를 벗어나도 센다
+        (MonthPeriod(year=1900, month=1), 0, 0),
+    ],
+)
+def test_change_from_the_previous_period(period, total: int, previous: int) -> None:
+    s = compute_stats(RECORDS, period)
+    assert (s.total_count, s.previous_period_count, s.delta_count) == (
+        total,
+        previous,
+        total - previous,
+    )
+
+
+def test_all_period_has_nothing_to_compare_with() -> None:
+    s = compute_stats(RECORDS, AllPeriod())
+    assert (s.previous_period_count, s.delta_count) == (None, None)
+
+
 def test_no_records() -> None:
     s = compute_stats([], AllPeriod())
     assert (s.total_count, s.avg_rating) == (0, None)

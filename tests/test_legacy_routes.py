@@ -169,6 +169,10 @@ V1_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("PUT", "/api/v1/reading-goals/{year}"),
         ("DELETE", "/api/v1/reading-goals/{year}"),
         ("POST", "/api/v1/librarian/messages"),
+        # 독서 분석·CSV(#127). 새 경로라 구버전 별칭이 없다
+        ("GET", "/api/v1/reading-records/calendar"),
+        ("POST", "/api/v1/reading-records/insight"),
+        ("GET", "/api/v1/reading-records/export"),
     }
 )
 
@@ -194,7 +198,7 @@ def _sample_yes24_book(isbn13: str = "9791141691370") -> Yes24Book:
 
 def test_all_30_legacy_routes_are_hidden_and_v1_routes_are_in_openapi() -> None:
     assert len(LEGACY_ROUTES) == 30
-    assert len(V1_ROUTES) == 92
+    assert len(V1_ROUTES) == 95
 
     found_legacy: set[tuple[str, str]] = set()
     found_v1: set[tuple[str, str]] = set()

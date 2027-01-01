@@ -256,6 +256,13 @@ class ListRecordsQuery(BaseModel):
         return self
 
 
+class CalendarQuery(BaseModel):
+    """GET 캘린더 쿼리. 한 달 단위라 연도와 월이 모두 필요하다."""
+
+    year: Annotated[int, Field(ge=1900, le=2100)]
+    month: Annotated[int, Field(ge=1, le=12)]
+
+
 # ---- 응답 ----
 
 
@@ -292,6 +299,28 @@ class RecordItem(CamelModel):
 class RecordListResponse(CamelModel):
     items: list[RecordItem]
     next_cursor: str | None = Field(description="다음 페이지 커서. 마지막 페이지면 null")
+
+
+class ReadingCalendarItem(CamelModel):
+    record_id: UUID
+    book_id: UUID
+    isbn13: str | None = Field(description="직접 입력 도서는 null")
+    title: str | None = Field(description="예스24에서 가져오지 못한 ISBN 도서는 null")
+    cover_url: str | None = Field(
+        description="표지(예스24). 직접 입력 도서이거나 가져오지 못하면 null"
+    )
+    rating: float = Field(description="평점 0.5~5.0, 0.5 단위")
+
+
+class ReadingCalendarDay(CamelModel):
+    date: date
+    items: list[ReadingCalendarItem] = Field(description="그날 읽은 책(등록한 순서)")
+
+
+class ReadingCalendarResponse(CamelModel):
+    year: int
+    month: int
+    days: list[ReadingCalendarDay] = Field(description="기록이 있는 날만, 날짜 오름차순")
 
 
 class ManualBookResponse(CamelModel):

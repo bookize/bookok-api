@@ -81,3 +81,9 @@ class StatsResponse(CamelModel):
     by_category: list[CategoryStat] = Field(description="count 내림차순, 동률은 표준 카테고리 순서")
     rating_distribution: list[RatingStat] = Field(description="0.5~5.0 10칸 전부(0건 포함)")
     available_years: list[int] = Field(description="기록이 있는 연도(내림차순). 기간과 무관")
+    previous_period_count: int | None = Field(
+        description="바로 앞 기간 전체의 권수. `month`는 지난달, `year`는 작년, `all`은 null"
+    )
+    delta_count: int | None = Field(
+        description="`totalCount` - `previousPeriodCount`. 줄었으면 음수, `all`은 null"
+    )
