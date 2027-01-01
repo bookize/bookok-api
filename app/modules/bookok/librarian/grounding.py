@@ -55,17 +55,26 @@ PLAN_HISTORY_CHARS = 300
 # 모듈끼리 import할 수 없어 따로 둔다
 EXCLUDED_CATEGORY_WORDS = ("학습서", "참고서", "수험서", "자격증", "대학교재", "문제집", "잡지")
 
-# 모델이 태그를 `...`나 ```...```로 감싸 쓰기도 해서 감싼 백틱까지 함께 지운다
-_TAG = re.compile(r"`*\[RECOMMENDED_BOOKS:\s*([^\]]*)\]`*")
+# 모델이 태그를 `...`, ```...```, **...**로 감싸 쓰기도 해서 감싼 기호까지 함께 지운다.
+# 대소문자와 콜론 앞 공백도 가리지 않는다
 _KEYWORD = "RECOMMENDED_BOOKS"
+_TAG = re.compile(rf"[`*]*\[\s*{_KEYWORD}\s*[:：]\s*([^\]]*)\][`*]*", re.IGNORECASE)
 # 토큰 한도에서 잘려 닫히지 않은 태그: `[RECOMMENDED_BOOKS: 97911…`뿐 아니라
 # 키워드 중간(`[RECOM`)이나 대괄호만(`[`) 남은 끝 조각도 지운다
 _OPEN_TAG = re.compile(
-    r"`*\[(?:"
+    r"[`*]*\[(?:"
     + _KEYWORD
-    + r":[^\]]*|"
+    + r"\s*[:：][^\]]*|"
     + "|".join(re.escape(_KEYWORD[:n]) for n in range(len(_KEYWORD), -1, -1))
-    + r")$"
+    + r")$",
+    re.IGNORECASE,
+)
+# 태그로 읽지 못하고 남은 조각(대괄호나 콜론이 빠짐): 키워드와 감싼 기호, 뒤따르는 ISBN만 지운다.
+# 줄 전체를 지우면 같은 줄에 쓴 답변 글도 사라진다
+_TAG_FRAGMENT = re.compile(
+    rf"[`*]*(?:[\[(][ \t]*)?{_KEYWORD}(?:[ \t]*[\])])?[`*]*(?:[ \t]*[:：])?[`*]*"
+    r"(?:[\s,;]*\d[\d-]{9,})*(?:[ \t]*[\])])?[`*]*",
+    re.IGNORECASE,
 )
 _FENCE_LINE = re.compile(
     r"(?m)^[ \t]*`{1,3}[A-Za-z]*[ \t]*(?:\n|$)"
@@ -428,7 +437,10 @@ def split_reply(content: str, candidates: Sequence[Yes24Book]) -> tuple[str, lis
     by_isbn = {b.isbn13: b for b in candidates}
     entries = _tag_entries(content)
     tag_isbns = [entry for entry in entries if _ISBN.fullmatch(entry)]
-    text = _FENCE_LINE.sub("", _OPEN_TAG.sub("", _TAG.sub("", content))).strip()
+    text = content
+    for pattern in (_TAG, _OPEN_TAG, _TAG_FRAGMENT, _FENCE_LINE):
+        text = pattern.sub("", text)
+    text = text.strip()
     named = _named_in(text, candidates, tag_isbns)
     tagged = [by_isbn[i] for i in tag_isbns if i in by_isbn]
     chosen = _choose(named, tagged, entries)
