@@ -35,13 +35,16 @@ def chat(role: str, content: str) -> ChatMessage:
 
 @pytest.fixture
 def yes24(monkeypatch):
-    """catalog.search 대역. `found[검색어]`를 돌려주고 검색어를 기록한다. `down`이면 장애를 낸다."""
-    state = SimpleNamespace(searches=[], found={}, down=False)
+    """catalog.search 대역. `found[검색어]`를 돌려주고 검색어를 기록한다. `down`이면 장애를 내고,
+    `hanging`에 있는 검색어는 답이 오지 않는다."""
+    state = SimpleNamespace(searches=[], found={}, down=False, hanging=set())
 
     async def search(q: str, page: int, page_size: int = 20) -> SearchPage:
         state.searches.append(q)
         if state.down:
             raise UpstreamUnavailable("yes24", "test")
+        if q in state.hanging:
+            await asyncio.Event().wait()
         items = state.found.get(q, [])
         return SearchPage(total_count=len(items), page=page, page_size=page_size, items=items)
 
@@ -582,6 +585,33 @@ def test_find_candidates_widens_when_every_found_book_was_recommended(yes24) -> 
 def test_find_candidates_when_yes24_is_down_gives_no_candidates(yes24) -> None:
     yes24.down = True
     assert asyncio.run(grounding.find_candidates(["번아웃"])) == []
+
+
+def test_find_candidates_does_not_widen_when_every_search_failed(yes24) -> None:
+    """리뷰 지적: 장애를 0권으로 알고 넓혀 찾아, 예스24가 멈추면 답변 전 대기가 두 배가 됐다."""
+    yes24.down = True
+    assert asyncio.run(grounding.find_candidates(["퇴사 커리어"])) == []
+    assert yes24.searches == ["퇴사 커리어"]
+
+
+def _find_within_a_second(monkeypatch, queries: list[str]) -> list[Yes24Book]:
+    monkeypatch.setattr(grounding, "SEARCH_TIMEOUT_SECONDS", 0.05, raising=False)
+    return asyncio.run(asyncio.wait_for(grounding.find_candidates(queries), timeout=1))
+
+
+def test_a_search_that_never_answers_is_given_up_but_the_others_are_used(
+    yes24, monkeypatch
+) -> None:
+    yes24.hanging = {"느린 검색"}
+    yes24.found["번아웃"] = [book(1)]
+    got = _find_within_a_second(monkeypatch, ["느린 검색", "번아웃"])
+    assert [b.isbn13 for b in got] == [book(1).isbn13]
+    assert yes24.searches == ["느린 검색", "번아웃"]
+
+
+def test_the_widened_search_shares_the_same_time_limit(yes24, monkeypatch) -> None:
+    yes24.hanging = {"퇴사", "커리어"}  # 첫 검색은 0권이고, 넓힌 검색에서 멈춘다
+    assert _find_within_a_second(monkeypatch, ["퇴사 커리어"]) == []
 
 
 @pytest.fixture
