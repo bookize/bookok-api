@@ -44,6 +44,8 @@ INTRO_MAX_CHARS = 400
 MAX_QUERIES = 3
 QUERY_MAX_CHARS = 30
 QUERY_TIMEOUT_SECONDS = 8.0
+# 예스24에서 찾는 시간의 상한. 넓힌 검색까지 합친 값이다. 검색 한 번의 최악(3초씩 두 번)과 같다
+SEARCH_TIMEOUT_SECONDS = 6.0
 # 검색어를 뽑을 때 보는 이전 대화(최근 몇 줄, 줄당 글자 수).
 # "다른 책은요?" 같은 말을 이해할 만큼만 본다
 PLAN_HISTORY_COUNT = 4
@@ -153,11 +155,13 @@ def broader_queries(tried: Sequence[str]) -> list[str]:
     return out[:MAX_QUERIES]
 
 
-async def _search(query: str) -> list[Yes24Book]:
+async def _search(query: str, deadline: float) -> list[Yes24Book] | None:
+    """검색 결과. 0권이면 빈 목록이고, 장애거나 `deadline`(이벤트 루프 시각)을 넘기면 None이다."""
     try:
-        return (await catalog.search(query, 1, SEARCH_PAGE_SIZE)).items
-    except UpstreamUnavailable:
-        return []
+        async with asyncio.timeout_at(deadline):
+            return (await catalog.search(query, 1, SEARCH_PAGE_SIZE)).items
+    except (UpstreamUnavailable, TimeoutError):
+        return None
 
 
 def _is_candidate(book: Yes24Book) -> bool:
@@ -175,14 +179,20 @@ async def find_candidates(
     """검색어마다 찾아 성인 도서만 모은다(ISBN 중복 제거, 최대 10권). 검색어가 없으면 찾지 않는다.
 
     검색어마다 번갈아 담아 한 검색어의 책으로만 채워지지 않게 한다. `history`에서 이미 추천한 책은
-    10권을 고르기 전에 뺀다. 남은 책이 없으면 낱말 하나씩으로 한 번 더 찾는다. 예스24가 안 되면
-    후보 없이(빈 목록) 돌려준다.
+    10권을 고르기 전에 뺀다. 남은 책이 없으면 낱말 하나씩으로 한 번 더 찾는다.
+
+    검색이 모두 장애면 더 찾지 않고 후보 없이(빈 목록) 돌려준다. 일부만 장애면 찾은 책을 쓴다.
+    두 차례를 합쳐 `SEARCH_TIMEOUT_SECONDS`를 넘기지 않는다.
     """
     if not queries:
         return []
-    candidates = _without_recommended(await _collect(queries), history)
+    deadline = asyncio.get_running_loop().time() + SEARCH_TIMEOUT_SECONDS
+    books = await _collect(queries, deadline)
+    if books is None:
+        return []
+    candidates = _without_recommended(books, history)
     if not candidates and (broader := broader_queries(queries)):
-        candidates = _without_recommended(await _collect(broader), history)
+        candidates = _without_recommended(await _collect(broader, deadline) or [], history)
     return candidates[:MAX_CANDIDATES]
 
 
@@ -211,9 +221,15 @@ def _without_recommended(
     return [b for b in books if recommended.isdisjoint(_title_forms(b))]
 
 
-async def _collect(queries: Sequence[str]) -> list[Yes24Book]:
-    """검색 결과에서 후보가 될 수 있는 책을 검색어마다 번갈아 모두 모은다(ISBN 중복 제거)."""
-    results = await asyncio.gather(*(_search(q) for q in queries))
+async def _collect(queries: Sequence[str], deadline: float) -> list[Yes24Book] | None:
+    """검색 결과에서 후보가 될 수 있는 책을 검색어마다 번갈아 모두 모은다(ISBN 중복 제거).
+
+    검색이 모두 장애면 None이다.
+    """
+    answers = await asyncio.gather(*(_search(q, deadline) for q in queries))
+    results = [books for books in answers if books is not None]
+    if not results:
+        return None
     picked: dict[str, Yes24Book] = {}
     for row in zip_longest(*results):
         for book in row:
