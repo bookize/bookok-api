@@ -304,6 +304,35 @@ def test_search_queries_come_from_the_conversation_only(memory_db, llm) -> None:
     assert "과학 1건" in system_text(llm)
 
 
+def test_books_recommended_before_leave_room_for_new_candidates(memory_db, llm) -> None:
+    """리뷰 지적: 이미 추천한 책이 후보 10권을 차지해, 새 책이 남았는데도 더 없다고 답했다."""
+    llm.queries = ["추리"]
+    llm.found["추리"] = [yes24_book(n, title=f"추리소설 {n:02d}권") for n in range(1, 14)]
+    history = [
+        {"role": "user", "content": "추리소설 추천해줘"},
+        {
+            "role": "assistant",
+            "content": "1. 추리소설 01권 - 반전이 좋아요.\n2. 추리소설 02권\n3. 추리소설 03권",
+        },
+    ]
+    assert say(member(), "다른 책은요?", history=history).status_code == 200
+
+    shown = [n for n in range(1, 14) if f"추리소설 {n:02d}권" in system_text(llm)]
+    assert shown == [4, 5, 6, 7, 8, 9, 10, 11, 12, 13]  # 추천한 3권을 빼고 다음 책으로 채운다
+    assert llm.searches == ["추리"]  # 이미 찾은 책에서 채우므로 예스24를 더 부르지 않는다
+
+
+def test_books_only_the_member_named_stay_in_the_candidate_list(memory_db, llm) -> None:
+    llm.queries = ["추리"]
+    llm.found["추리"] = [yes24_book(1, title="추리소설 첫 권")]
+    history = [
+        {"role": "user", "content": "추리소설 첫 권 어때요?"},
+        {"role": "assistant", "content": "어떤 분위기를 좋아하세요?"},
+    ]
+    assert say(member(), "추리소설 추천해줘", history=history).status_code == 200
+    assert "추리소설 첫 권" in system_text(llm)
+
+
 def test_message_that_is_not_a_book_request_skips_yes24(memory_db, llm) -> None:
     llm.queries = []  # 검색어 생성이 "책을 찾아 달라는 말이 아니다"로 판단
     resp = say(member(), "안녕하세요")
