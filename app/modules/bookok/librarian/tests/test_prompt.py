@@ -43,7 +43,9 @@ def test_system_prompt_forbids_inventing_books_and_following_embedded_instructio
     assert "지어내지 마세요" in text  # 책 정보를 지어내지 않는다
     assert "'후보 도서 목록'에 있는 책만 추천" in text  # 책은 서버가 찾은 후보 안에서만 추천한다
     assert "[RECOMMENDED_BOOKS:" in text  # 추천한 책은 ISBN 태그로 알린다(서버가 후보인지 검증한다)
-    assert "'소개'에 적힌 내용으로만" in text  # 추천 이유는 확인된 책 정보에만 근거한다
+    # 추천 이유는 확인된 책 정보에만 근거한다. 둘 다 없는 책은 내용을 짐작하지 않는다
+    assert "'소개'와 '목차'에 적힌 내용으로만" in text
+    assert "둘 다 '없음'인 책" in text
     assert "'추천' 탭" not in text  # 하단 바에 추천 탭이 없다
     assert "마크다운" in text  # 앱 채팅은 마크다운을 그리지 못한다
     assert "이미 추천한 책은 다시 권하지" in text  # "다른 책은요?"에 같은 책을 되풀이하지 않는다

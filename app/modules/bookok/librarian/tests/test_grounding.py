@@ -555,6 +555,24 @@ def test_render_candidates_says_when_there_is_no_introduction(intro) -> None:
     assert "소개: 없음" in grounding.render_candidates([book(1, intro=intro)])
 
 
+def test_render_candidates_gives_the_table_of_contents_as_clean_text() -> None:
+    """소개는 홍보 문구일 때가 많아, 책이 실제로 다루는 내용을 알 수 있게 목차도 준다."""
+    raw = "<b>1장</b> 번아웃의 신호<br/>\n2장 쉬는 법 &amp; 다시 시작하기"
+    text = grounding.render_candidates([book(1, intro="소개 글", toc=raw)])
+    assert "소개: 소개 글" in text
+    assert "목차: 1장 번아웃의 신호 2장 쉬는 법 & 다시 시작하기" in text
+
+
+def test_render_candidates_cuts_a_long_table_of_contents() -> None:
+    text = grounding.render_candidates([book(1, toc="가" * 5000)])
+    assert 100 <= text.count("가") <= 300  # 후보 10권을 모두 보내므로 책마다 앞부분만 준다
+
+
+@pytest.mark.parametrize("toc", [None, "", "<p> </p>"])
+def test_render_candidates_says_when_there_is_no_table_of_contents(toc) -> None:
+    assert "목차: 없음" in grounding.render_candidates([book(1, intro="소개 글", toc=toc)])
+
+
 def test_find_candidates_without_queries_does_not_search(yes24) -> None:
     assert asyncio.run(grounding.find_candidates([])) == []
     assert yes24.searches == []
