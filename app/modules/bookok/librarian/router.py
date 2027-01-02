@@ -38,8 +38,11 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
     summary="AI 사서에게 말 걸기",
 )
 async def send_message(req: SendMessageRequest, user: CurrentUser) -> LibrarianReply:
-    """내 독서 기록 요약(개수·평점·분야)을 맥락으로 답한다. 책 이름은 말하지 않고 추천 화면으로
-    안내한다. 대화는 저장하지 않으니 앱이 최근 대화를 `history`로 보낸다.
+    """내 독서 기록 요약(개수·평점·분야)을 맥락으로 답한다. 책을 찾아 달라는 말이면 독서 기록은 쓰지
+    않고 대화만 보고, 예스24에서 찾은 성인 도서 중에서만 최대 3권을 `books`로 함께 준다(지어낸 책
+    없음, 못 찾으면 빈 목록).
+    대화는 저장하지 않으니 앱이 최근 대화를 `history`로 보낸다.
 
-    회원당 하루 30회까지다(형식이 틀린 요청도 센다). AI 장애에는 대체 답 없이 503이다."""
-    return LibrarianReply(content=await service.reply(user.id, req))
+    회원당 하루 30회까지다(형식이 틀린 요청도 센다). 답을 만드는 AI 장애에는 대체 답 없이 503이고,
+    책을 찾는 단계(검색어 생성·예스24)가 안 되면 책 없이 답한다."""
+    return await service.reply(user.id, req)

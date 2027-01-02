@@ -9906,7 +9906,7 @@
           "librarian"
         ],
         "summary": "AI 사서에게 말 걸기",
-        "description": "내 독서 기록 요약(개수·평점·분야)을 맥락으로 답한다. 책 이름은 말하지 않고 추천 화면으로\n안내한다. 대화는 저장하지 않으니 앱이 최근 대화를 `history`로 보낸다.\n\n회원당 하루 30회까지다(형식이 틀린 요청도 센다). AI 장애에는 대체 답 없이 503이다.",
+        "description": "내 독서 기록 요약(개수·평점·분야)을 맥락으로 답한다. 책을 찾아 달라는 말이면 독서 기록은 쓰지\n않고 대화만 보고, 예스24에서 찾은 성인 도서 중에서만 최대 3권을 `books`로 함께 준다(지어낸 책\n없음, 못 찾으면 빈 목록).\n대화는 저장하지 않으니 앱이 최근 대화를 `history`로 보낸다.\n\n회원당 하루 30회까지다(형식이 틀린 요청도 센다). 답을 만드는 AI 장애에는 대체 답 없이 503이고,\n책을 찾는 단계(검색어 생성·예스24)가 안 되면 책 없이 답한다.",
         "operationId": "send_message_api_v1_librarian_messages_post",
         "requestBody": {
           "content": {
@@ -13395,12 +13395,116 @@
         ],
         "title": "KidsWeeklyPlan"
       },
+      "LibrarianBook": {
+        "properties": {
+          "isbn13": {
+            "type": "string",
+            "title": "Isbn13"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author",
+            "description": "첫 저자. 모르면 null"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher"
+          },
+          "coverUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverurl"
+          },
+          "displayRating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Displayrating",
+            "description": "5점 만점 0.5 단위. 없으면 null"
+          },
+          "ratingSource": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "yes24"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ratingsource",
+            "description": "평점 출처. 지금은 예스24 평점만 쓴다. 평점이 없으면 null"
+          },
+          "buyUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyurl",
+            "description": "예스24 구매 링크(애드온 제휴, 없으면 일반 링크)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "isbn13",
+          "title",
+          "author",
+          "publisher",
+          "coverUrl",
+          "displayRating",
+          "ratingSource",
+          "buyUrl"
+        ],
+        "title": "LibrarianBook",
+        "description": "AI 사서가 답에서 추천한 책. 예스24에서 찾은 성인 도서 중 AI가 고른 책만 낸다."
+      },
       "LibrarianReply": {
         "properties": {
           "content": {
             "type": "string",
             "title": "Content",
-            "description": "AI 사서의 답(공백 포함 대략 400자 이내)"
+            "description": "AI 사서의 답(공백 포함 대략 400자 이내). 책 태그는 지운다"
+          },
+          "books": {
+            "items": {
+              "$ref": "#/components/schemas/LibrarianBook"
+            },
+            "type": "array",
+            "title": "Books",
+            "description": "답에서 추천한 책, 최대 3권. 책이 필요 없는 말이거나 찾지 못했으면 빈 목록이다. 이 필드를 모르는 앱 버전은 `content`만 쓰면 된다"
           }
         },
         "type": "object",
