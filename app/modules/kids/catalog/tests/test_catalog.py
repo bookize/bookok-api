@@ -180,18 +180,38 @@ def test_rankings_invalid_kind(client, parent, upstream):
     )
 
 
-def test_login_required(client, upstream):
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer expired-or-broken"}])
+def test_open_without_login(client, upstream, headers):
+    """비로그인 홈·검색·상세(#133). 앱에 남은 만료 토큰이 붙어 와도 막지 않는다."""
+    resp = client.get(URL, params={"q": "공룡"}, headers=headers)
+    assert resp.status_code == 200
+    assert [i["isbn13"] for i in resp.json()["items"]] == [KIDS.isbn13, TODDLER.isbn13, TEEN.isbn13]
+    resp = client.get(f"{URL}/rankings", headers=headers)
+    assert resp.status_code == 200
+    assert [i["isbn13"] for i in resp.json()["items"]] == [KIDS.isbn13]
+    resp = client.get(f"{URL}/{ISBN_A}", headers=headers)
+    assert resp.status_code == 200
+    assert resp.json()["isbn13"] == ISBN_A
+
+
+def test_app_check_still_enforced_without_login(client, upstream, monkeypatch):
+    monkeypatch.setattr(settings, "app_check_mode_kids", "enforce")
     assert client.get(URL, params={"q": "공룡"}).status_code == 401
     assert upstream.search == []
 
 
-def test_rate_limited_per_user(client, upstream):
-    user = uuid4()
+def test_rate_limited_per_ip(client, upstream, monkeypatch):
+    monkeypatch.setattr(settings, "trusted_proxy_hops", 1)
+    ip = {"X-Forwarded-For": "203.0.113.7"}
     for _ in range(60):
-        assert client.get(f"{URL}/rankings", headers=auth(user)).status_code == 200
-    resp = client.get(f"{URL}/{ISBN_A}", headers=auth(user))  # 세 경로가 한도를 나눠 쓴다
+        assert client.get(f"{URL}/rankings", headers=ip).status_code == 200
+    # 세 경로가 한도를 나눠 쓰고, 로그인해도 같은 IP의 한도를 쓴다
+    resp = client.get(f"{URL}/{ISBN_A}", headers={**ip, **auth(uuid4())})
     assert resp.status_code == 429
-    assert client.get(f"{URL}/rankings", headers=auth(uuid4())).status_code == 200
+    assert resp.json() == {"error": "rate_limited", "reason": "minute"}
+    assert 0 < int(resp.headers["Retry-After"]) <= 60
+    other = {"X-Forwarded-For": "203.0.113.8"}
+    assert client.get(f"{URL}/rankings", headers=other).status_code == 200
 
 
 def test_to_summary_keeps_set_products():
