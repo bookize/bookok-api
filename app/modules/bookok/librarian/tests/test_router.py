@@ -399,6 +399,16 @@ def test_when_the_query_step_fails_the_librarian_still_answers_without_books(
     assert "새 책 이름은 말하지" in system_text(llm)  # 후보가 없어 책을 고르지 않는 답이다
 
 
+def test_reading_records_are_left_out_when_the_query_step_fails(memory_db, llm) -> None:
+    """AI 리뷰 지적: 검색어를 못 뽑으면 책 요청인지 알 수 없는데 기록 요약이 들어갔다."""
+    h = member()
+    read(h, "SCIENCE", 4.5)
+    llm.plan_down = True
+    assert say(h, "번아웃에 위로가 되는 책 추천해줘").status_code == 200
+    text = system_text(llm)
+    assert not [w for w in ("과학", "4.5점", "독서 기록 1건") if w in text]
+
+
 def test_llm_outage_with_candidates_is_still_503_not_a_made_up_answer(memory_db, llm) -> None:
     llm.queries = ["번아웃"]
     llm.found["번아웃"] = [yes24_book(1)]
