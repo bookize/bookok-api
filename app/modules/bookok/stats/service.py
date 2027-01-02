@@ -3,7 +3,6 @@
 호출하는 쪽이 사용자 한 명의 기록 전체를 넘기면, 기간 필터와 집계를 여기서 한다.
 옛 앱의 "읽은 쪽수"(`totalPages`)는 뺐다. 새 설계는 쪽수를 DB에 저장하지 않고, 예스24로 합산하면
 느리고 불안정하다(#56 결정). 그래서 통계는 예스24를 부르지 않는다.
-평균은 0.5 단위 평점의 정수 연산으로 구해 반올림(0.05 이상 올림)이 부동소수 오차에 흔들리지 않는다.
 """
 
 import calendar
@@ -15,6 +14,7 @@ from pydantic import TypeAdapter
 
 from app.core import db
 from app.core.categories import CATEGORIES
+from app.modules.bookok.ratings import average_rating
 
 from . import repository
 from .schemas import (
@@ -72,13 +72,17 @@ def _bucket_of(record: StatRecord, period: StatsPeriod) -> int:
     return d.year
 
 
-def _avg_rating(ratings: list[float]) -> float | None:
-    """소수 1자리 반올림(0.05 이상 올림). 0.5 단위 평점의 2배는 정수라 정확히 계산한다."""
-    if not ratings:
+def _previous_period_count(records: Iterable[StatRecord], period: StatsPeriod) -> int | None:
+    """지난달(month) 또는 작년(year) 한 기간 전체의 권수. 전체 기간은 비교할 대상이 없어 None.
+
+    `StatsPeriod`를 만들지 않고 날짜로 센다. 1900년의 작년은 `YearInt` 범위를 벗어난다.
+    """
+    if isinstance(period, AllPeriod):
         return None
-    doubled = sum(round(r * 2) for r in ratings)  # 평점 합계의 2배
-    n = len(ratings)
-    return ((10 * doubled + n) // (2 * n)) / 10
+    if isinstance(period, YearPeriod):
+        return sum(1 for r in records if r.read_date.year == period.year - 1)
+    previous = (period.year - 1, 12) if period.month == 1 else (period.year, period.month - 1)
+    return sum(1 for r in records if (r.read_date.year, r.read_date.month) == previous)
 
 
 def _period_info(period: StatsPeriod) -> PeriodInfo:
@@ -110,17 +114,20 @@ def compute_stats(records: Iterable[StatRecord], period: StatsPeriod) -> StatsRe
         key=lambda c: (-c.count, _CATEGORY_ORDER.get(c.category, len(_CATEGORY_ORDER))),
     )
 
+    previous = _previous_period_count(all_records, period)
     rating_counts = Counter(round(r.rating * 2) / 2 for r in selected)
     return StatsResponse(
         period=_period_info(period),
         total_count=total,
-        avg_rating=_avg_rating([r.rating for r in selected]),
+        avg_rating=average_rating([r.rating for r in selected]),
         buckets=buckets,
         by_category=by_category,
         rating_distribution=[
             RatingStat(rating=s, count=rating_counts.get(s, 0)) for s in RATING_STEPS
         ],
         available_years=sorted({r.read_date.year for r in all_records}, reverse=True),
+        previous_period_count=previous,
+        delta_count=None if previous is None else total - previous,
     )
 
 

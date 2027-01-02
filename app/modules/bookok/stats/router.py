@@ -42,7 +42,8 @@ async def get_stats(
     year: Annotated[int | None, Query(description="`year`·`month`일 때 필수(1900~2100)")] = None,
     month: Annotated[int | None, Query(description="`month`일 때 필수(1~12)")] = None,
 ) -> StatsResponse:
-    """기간별 읽은 책 수, 평균 평점, 카테고리별·평점별 분포와 기록이 있는 연도 목록."""
+    """기간별 읽은 책 수와 앞 기간 대비 증감, 평균 평점, 카테고리별·평점별 분포, 기록이 있는
+    연도 목록. 진행 중인 달이나 해도 지난달·작년 **전체**와 비교한다."""
     try:
         parsed = service.parse_period(period, year, month)
     except ValidationError as exc:

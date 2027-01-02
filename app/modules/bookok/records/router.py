@@ -20,15 +20,17 @@ from app.core.errors import (
 )
 from app.core.ratelimit import user_rate_limit
 
-from . import service
+from . import export, service
 from .cursor import InvalidCursor
 from .errors import BookInUse, BookNotFound, DuplicateRecord, ManualBookNotFound, RecordNotFound
 from .schemas import (
+    CalendarQuery,
     CreateManualBookRequest,
     CreateRecordRequest,
     ListRecordsQuery,
     ManualBookListResponse,
     ManualBookResponse,
+    ReadingCalendarResponse,
     RecordItem,
     RecordListResponse,
     UpdateManualBookRequest,
@@ -44,6 +46,8 @@ legacy_router = APIRouter(
 # 직접 입력 도서 등록도 같은 한도를 따로 센다. 메모리 기반이라 인스턴스 하나 기준이다(#54)
 _RECORD_CREATE_LIMIT = Depends(user_rate_limit("reading_records_create", 30, 60))
 _MANUAL_BOOK_CREATE_LIMIT = Depends(user_rate_limit("manual_books_create", 30, 60))
+# 내보내기는 한 번에 예스24를 수백 번 부를 수 있다
+_EXPORT_LIMIT = Depends(user_rate_limit("reading_records_export", 5, 60))
 
 _AUTH: dict[int | str, dict[str, Any]] = {
     401: {"model": ErrorResponse, "description": "로그인 토큰이 없거나 잘못됨"},
@@ -147,6 +151,52 @@ async def create_record(req: CreateRecordRequest, user: CurrentUser) -> RecordIt
     except DuplicateRecord:
         return _error(409, "duplicate_record")
     return await service.to_item(row)
+
+
+# calendar와 export는 /{record_id}보다 먼저 등록해야 기록 id로 해석되지 않는다
+@v1_router.get(
+    "/reading-records/calendar",
+    response_model=ReadingCalendarResponse,
+    responses={**_AUTH, **_INPUT},
+    summary="내 독서 캘린더",
+)
+async def get_calendar(
+    query: Annotated[CalendarQuery, Query()], user: CurrentUser
+) -> ReadingCalendarResponse:
+    """한 달 동안 읽은 책을 날짜별로 준다. 예스24가 멈춰도 200이고, 그 책의 `title`과 `coverUrl`만
+    null이다."""
+    return await service.calendar(user.id, query)
+
+
+@v1_router.get(
+    "/reading-records/export",
+    response_class=Response,
+    dependencies=[_EXPORT_LIMIT],
+    responses={
+        **_AUTH,
+        429: {"model": RateLimitedError, "description": "요청 제한(회원당 분당 5회)"},
+        200: {
+            "content": {"text/csv": {"schema": {"type": "string"}}},
+            "description": "CSV 파일(UTF-8, BOM 포함)",
+        },
+    },
+    summary="내 독서 기록 CSV 내보내기",
+)
+async def export_records(user: CurrentUser) -> Response:
+    """내 기록 전부를 최신순으로 담은 CSV 파일. 컬럼은 읽은날짜, 제목, 저자, 출판사, ISBN13,
+    카테고리, 평점, 후기다. 기록이 없으면 제목 줄만 있다.
+
+    예스24에서 가져오지 못한 책은 제목, 저자, 출판사를 비운다. 처음 조회하는 책이 많으면 1분
+    가까이 걸릴 수 있으니 앱의 요청 제한 시간을 늘려 부른다. 시간이 모자라 비운 책은 다시 부르면
+    채워진다."""
+    return Response(
+        content=await service.export_csv(user.id),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{export.FILENAME}"',
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 @v1_router.get(

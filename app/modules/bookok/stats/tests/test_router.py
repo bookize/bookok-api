@@ -107,6 +107,29 @@ def test_month_period_has_daily_buckets(library) -> None:
     assert {b["key"]: b["count"] for b in body["buckets"] if b["count"]} == {"15": 1, "20": 1}
 
 
+def test_change_is_added_without_touching_existing_fields(library) -> None:
+    body = stats(library, period="year", year=2026).json()
+    assert (body["previousPeriodCount"], body["deltaCount"]) == (1, 2)
+    body = stats(library, period="month", year=2026, month=1).json()
+    assert (body["previousPeriodCount"], body["deltaCount"]) == (1, 1)  # 작년 12월 1건
+    body = stats(library, period="month", year=2026, month=2).json()
+    assert (body["totalCount"], body["previousPeriodCount"], body["deltaCount"]) == (0, 2, -2)
+
+    body = stats(library).json()
+    assert (body["previousPeriodCount"], body["deltaCount"]) == (None, None)
+    assert set(body) == {
+        "period",
+        "totalCount",
+        "avgRating",
+        "buckets",
+        "byCategory",
+        "ratingDistribution",
+        "availableYears",
+        "previousPeriodCount",
+        "deltaCount",
+    }
+
+
 def test_stats_only_count_my_records(library) -> None:
     other = member()
     add(other, manual_book(other), "2026-01-15", 1)

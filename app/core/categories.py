@@ -31,4 +31,5 @@ CATEGORIES: tuple[Category, ...] = (
 )
 
 CATEGORY_CODES: frozenset[str] = frozenset(c.code for c in CATEGORIES)
+CATEGORY_NAMES: dict[str, str] = {c.code: c.name for c in CATEGORIES}
 DEFAULT_CATEGORY = "ETC"

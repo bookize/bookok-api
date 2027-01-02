@@ -11,8 +11,10 @@ UpstreamUnavailable(503)이다. 외부 호출 동안 DB 연결을 붙잡지 않�
 """
 
 import asyncio
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import groupby
 from uuid import UUID
 
 from app.core import db
@@ -25,13 +27,18 @@ from app.integrations.yes24.display import UNKNOWN_AUTHOR, clean_author, display
 from . import repository
 from .cursor import decode_cursor, encode_cursor
 from .errors import BookNotFound, ManualBookNotFound, RecordNotFound
+from .export import to_csv
 from .repository import ManualBookRow, RecordRow
 from .schemas import (
     MANUAL_BOOK_LIST_MAX,
+    CalendarQuery,
     CreateManualBookRequest,
     CreateRecordRequest,
     ListRecordsQuery,
     ManualBookResponse,
+    ReadingCalendarDay,
+    ReadingCalendarItem,
+    ReadingCalendarResponse,
     RecordBook,
     RecordItem,
     UpdateManualBookRequest,
@@ -41,6 +48,10 @@ from .schemas import (
 # 예스24 초당 호출 한도(10)와 맞춘 묶음 크기. 묶음 사이에 장애를 확인해, 장애면 남은 조회를 건너뛴다
 # (건당 최악 약 6초(타임아웃 3초 × 2회)라 건너뛰지 않으면 한 목록이 몇십 초 걸린다)
 _LOOKUP_BATCH = 10
+# 페이지가 없는 캘린더와 CSV는 책이 많을 수 있어 예스24 조회에 쓸 시간을 정해 둔다. 넘으면 남은 책은
+# 비운다. 조회한 책은 캐시에 남아 다시 부르면 이어서 채워진다. 성인 앱의 기본 요청 제한은 15초다
+_CALENDAR_LOOKUP_SECONDS = 8.0
+_EXPORT_LOOKUP_SECONDS = 50.0
 
 
 @dataclass(frozen=True)
@@ -186,10 +197,16 @@ async def _fetch(isbn13: str) -> tuple[Yes24Book | None, bool]:
         return None, True
 
 
-async def _lookup_books(isbns: Sequence[str]) -> dict[str, Yes24Book]:
-    """ISBN별 예스24 책. 없거나 조회하지 못한 책은 빠진다."""
+async def _lookup_books(isbns: Sequence[str], seconds: float | None = None) -> dict[str, Yes24Book]:
+    """ISBN별 예스24 책. 없거나 조회하지 못한 책은 빠진다.
+
+    `seconds`를 주면 그 시간이 지난 뒤에는 새 묶음을 조회하지 않는다.
+    """
     found: dict[str, Yes24Book] = {}
+    started = time.monotonic()
     for start in range(0, len(isbns), _LOOKUP_BATCH):
+        if seconds is not None and time.monotonic() - started >= seconds:
+            break
         batch = isbns[start : start + _LOOKUP_BATCH]
         results = await asyncio.gather(*(_fetch(isbn) for isbn in batch))
         for isbn, (book, _) in zip(batch, results, strict=True):
@@ -236,10 +253,13 @@ def _record_book(row: RecordRow, yes24: Yes24Book | None) -> RecordBook:
     )
 
 
-async def to_items(rows: Sequence[RecordRow]) -> list[RecordItem]:
-    """기록에 책 정보를 채워 응답 항목으로 만든다. 예스24 조회는 ISBN당 한 번만 한다."""
+async def to_items(rows: Sequence[RecordRow], seconds: float | None = None) -> list[RecordItem]:
+    """기록에 책 정보를 채워 응답 항목으로 만든다. 예스24 조회는 ISBN당 한 번만 한다.
+
+    `seconds`는 조회에 쓸 시간이다(`_lookup_books`).
+    """
     isbns = list(dict.fromkeys(r.isbn13 for r in rows if r.isbn13 is not None))
-    books = await _lookup_books(isbns)
+    books = await _lookup_books(isbns, seconds)
     return [
         RecordItem(
             id=r.id,
@@ -257,3 +277,41 @@ async def to_items(rows: Sequence[RecordRow]) -> list[RecordItem]:
 
 async def to_item(row: RecordRow) -> RecordItem:
     return (await to_items([row]))[0]
+
+
+# ---- 캘린더·내보내기 ----
+
+
+async def calendar(user_id: UUID, query: CalendarQuery) -> ReadingCalendarResponse:
+    async with db.transaction("api_core", user_id) as session:
+        rows = await repository.list_all_records(
+            session, user_id, year=query.year, month=query.month
+        )
+    items = await to_items(rows[::-1], _CALENDAR_LOOKUP_SECONDS)  # 날짜·등록 순
+    return ReadingCalendarResponse(
+        year=query.year,
+        month=query.month,
+        days=[
+            ReadingCalendarDay(
+                date=day,
+                items=[
+                    ReadingCalendarItem(
+                        record_id=i.id,
+                        book_id=i.book.id,
+                        isbn13=i.book.isbn13,
+                        title=i.book.title,
+                        cover_url=i.book.cover_url,
+                        rating=i.rating,
+                    )
+                    for i in group
+                ],
+            )
+            for day, group in groupby(items, key=lambda i: i.read_date)
+        ],
+    )
+
+
+async def export_csv(user_id: UUID) -> bytes:
+    async with db.transaction("api_core", user_id) as session:
+        rows = await repository.list_all_records(session, user_id)
+    return to_csv(await to_items(rows, _EXPORT_LOOKUP_SECONDS))

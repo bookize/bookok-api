@@ -295,6 +295,19 @@ async def list_records(
     return rows[:limit], len(rows) > limit
 
 
+async def list_all_records(
+    session: AsyncSession, user_id: UUID, *, year: int | None = None, month: int | None = None
+) -> list[RecordRow]:
+    """내 기록 전부를 최신순으로(페이지 없음). 캘린더(한 달)와 CSV 내보내기(전체)가 쓴다."""
+    stmt = _RECORD_SELECT.where(ReadingRecord.user_id == user_id)
+    if (period := _period_range(year, month)) is not None:
+        stmt = stmt.where(ReadingRecord.read_date >= period[0], ReadingRecord.read_date < period[1])
+    stmt = stmt.order_by(
+        ReadingRecord.read_date.desc(), ReadingRecord.created_at.desc(), ReadingRecord.id.desc()
+    )
+    return [_row(r) for r in await session.execute(stmt)]
+
+
 async def update_record(
     session: AsyncSession, user_id: UUID, record_id: UUID, changes: dict[str, Any]
 ) -> bool:
