@@ -355,7 +355,20 @@ def test_message_that_is_not_a_book_request_skips_yes24(memory_db, llm) -> None:
     resp = say(member(), "안녕하세요")
     assert (resp.status_code, resp.json()["books"]) == (200, [])
     assert llm.searches == []
-    assert "찾은 책이 없습니다" in system_text(llm)
+    assert "새 책 이름은 말하지" in system_text(llm)  # 찾지 않았으니 책을 지어내지 않게 한다
+
+
+def test_a_question_about_my_records_is_not_told_to_ask_for_my_taste(memory_db, llm) -> None:
+    """책을 찾지 않은 답에도 '찾은 책이 없으니 취향을 되물으라'고 해서, 기록을 물으면 답 대신 취향을
+    되물을 수 있었다."""
+    h = member()
+    read(h, "SCIENCE", 4.5)
+    llm.queries = []
+    assert say(h, "올해 몇 권 읽었어?").status_code == 200
+    text = system_text(llm)
+    assert "독서 기록 1건(올해 1건)" in text
+    assert "찾은 책이 없습니다" not in text
+    assert "독서 기록을 묻는 말에는 그대로 답하고" in text
 
 
 def test_invented_isbns_never_become_cards(memory_db, llm) -> None:
@@ -383,7 +396,7 @@ def test_when_the_query_step_fails_the_librarian_still_answers_without_books(
     resp = say(member(), "책 추천해줘")
     assert (resp.status_code, resp.json()["books"]) == (200, [])
     assert llm.searches == []
-    assert "찾은 책이 없습니다" in system_text(llm)  # 후보가 없어 책을 고르지 않는 답이다
+    assert "새 책 이름은 말하지" in system_text(llm)  # 후보가 없어 책을 고르지 않는 답이다
 
 
 def test_llm_outage_with_candidates_is_still_503_not_a_made_up_answer(memory_db, llm) -> None:
