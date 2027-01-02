@@ -1,4 +1,7 @@
-"""AI 사서 채팅. 회원의 독서 기록 요약과 예스24에서 찾은 후보 도서를 맥락으로 LLM에 묻고 답한다.
+"""AI 사서 채팅. 회원의 독서 기록 요약이나 예스24에서 찾은 후보 도서를 맥락으로 LLM에 묻고 답한다.
+
+책을 찾아 달라는 말이면 독서 기록을 읽지 않고 대화만 보고 책을 고른다(#129). 요약을 함께 주고 쓰지
+말라고 부탁하면 지켜지는지 보장할 수 없어서 LLM에 아예 보내지 않는다. 그 밖의 말에는 요약을 준다.
 
 대화는 저장하지 않는다(#70 결정). 요약은 DB에서 읽고, 예스24·LLM을 부르는 동안에는 DB 연결을 붙잡지
 않으려고 트랜잭션을 닫은 뒤에 부른다. 답에 쓸 LLM이 장애면 대체 답을 만들지 않고
@@ -12,7 +15,6 @@ from app.core import db
 from app.core.dates import today_kst
 from app.core.errors import UpstreamUnavailable
 from app.integrations.llm import client as llm_client
-from app.integrations.yes24.catalog import Yes24Book
 
 from . import grounding, prompt, repository
 from .schemas import LibrarianReply, SendMessageRequest
@@ -23,19 +25,24 @@ REPLY_TEMPERATURE = 0.5
 REPLY_TIMEOUT_SECONDS = 20.0
 
 
-async def _find_candidates(req: SendMessageRequest) -> list[Yes24Book]:
-    """이번 말에 맞는 책 후보. 책을 찾는 단계가 안 되면 빈 목록이라 책 없이 답한다."""
+async def _plan_queries(req: SendMessageRequest) -> list[str]:
+    """예스24 검색어. 책을 찾아 달라는 말이 아니거나 검색어를 뽑지 못하면 빈 목록이다."""
     try:
-        queries = await grounding.plan_queries(req.history, req.message)
+        return await grounding.plan_queries(req.history, req.message)
     except UpstreamUnavailable:
         return []
-    return await grounding.find_candidates(queries, req.history)
+
+
+async def _reading_summary(user_id: UUID) -> repository.ReadingSummary:
+    async with db.transaction("api_core", user_id) as session:
+        return await repository.reading_summary(session, user_id, today_kst().year)
 
 
 async def reply(user_id: UUID, req: SendMessageRequest) -> LibrarianReply:
-    async with db.transaction("api_core", user_id) as session:
-        summary = await repository.reading_summary(session, user_id, today_kst().year)
-    candidates = await _find_candidates(req)
+    queries = await _plan_queries(req)
+    candidates = await grounding.find_candidates(queries, req.history)
+    # 검색어가 있으면 책을 고르는 답이다. 한 권도 못 찾아 취향을 되묻는 답도 마찬가지다
+    summary = None if queries else await _reading_summary(user_id)
     text = await llm_client.chat_text(
         prompt.build_messages(
             summary, grounding.render_candidates(candidates), req.history, req.message

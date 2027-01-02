@@ -383,6 +383,7 @@ def test_when_the_query_step_fails_the_librarian_still_answers_without_books(
     resp = say(member(), "책 추천해줘")
     assert (resp.status_code, resp.json()["books"]) == (200, [])
     assert llm.searches == []
+    assert "찾은 책이 없습니다" in system_text(llm)  # 후보가 없어 책을 고르지 않는 답이다
 
 
 def test_llm_outage_with_candidates_is_still_503_not_a_made_up_answer(memory_db, llm) -> None:

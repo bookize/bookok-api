@@ -2,7 +2,8 @@
 
 책은 서버가 예스24에서 찾은 후보 목록 안에서만 추천하게 한다(#129, `grounding.py`). LLM이 지어낸
 제목·저자를 책 정보로 믿게 되는 것을 막으려는 #70의 결정은 그대로이고, 후보에 없는 책은
-어떤 경우에도 책 정보로 나가지 않는다. 독서 기록 요약과 후보 목록은 서버가 만든 값이라 규칙과 함께
+어떤 경우에도 책 정보로 나가지 않는다. 책을 고르는 답에는 독서 기록 요약을 넣지 않는다(대화만 보고
+고른다, `service.py`). 독서 기록 요약과 후보 목록은 서버가 만든 값이라 규칙과 함께
 시스템 메시지에 넣고, 회원이 보낸 말과 이전 대화는 사용자·어시스턴트 메시지로만 넣는다.
 대화 내용은 어디에도 저장하거나 로그에 남기지 않는다.
 """
@@ -51,8 +52,18 @@ SYSTEM_PROMPT = (
 )
 
 
-def render_summary(summary: ReadingSummary) -> str:
-    """독서 기록 요약을 시스템 메시지에 넣을 글로. 제목·후기는 없고 개수·평점·분야만이다."""
+def render_summary(summary: ReadingSummary | None) -> str:
+    """독서 기록 요약을 시스템 메시지에 넣을 글로. 제목·후기는 없고 개수·평점·분야만이다.
+
+    책을 고르는 답이면 None이다. 기록이 없다고 잘못 말하지 않게 넣지 않았다는 것만 알린다.
+    """
+    if summary is None:
+        return (
+            "독서 기록 요약: 이번 답에는 넣지 않았습니다(기록이 없다는 뜻이 아닙니다). "
+            "책은 대화 내용만 보고 고르세요. 회원이 자기 독서 기록에 맞춰 달라고 하면 아직 기록을 "
+            "보고 고를 수는 없다고 알려 주고, 기록의 권수나 분야를 함께 물으면 그 질문만 따로 보내 "
+            "달라고 하세요."
+        )
     if summary.total == 0:
         return "독서 기록 요약: 아직 기록한 책이 없습니다."
     lines = [
@@ -83,7 +94,7 @@ def trim_history(history: Sequence[ChatMessage]) -> list[ChatMessage]:
 
 
 def build_messages(
-    summary: ReadingSummary, candidates: str, history: Sequence[ChatMessage], message: str
+    summary: ReadingSummary | None, candidates: str, history: Sequence[ChatMessage], message: str
 ) -> list[ChatTurn]:
     """시스템 메시지는 규칙, 후보 도서 목록(`render_candidates`), 독서 기록 요약 순서다."""
     system = f"{SYSTEM_PROMPT}\n\n{candidates}\n\n{render_summary(summary)}"

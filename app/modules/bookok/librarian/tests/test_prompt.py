@@ -38,6 +38,13 @@ def test_summary_has_counts_rating_and_category_names_only() -> None:
     assert "SCIENCE" not in text
 
 
+def test_summary_left_out_of_a_book_pick_is_not_told_as_having_no_records() -> None:
+    text = render_summary(None)
+    assert "이번 답에는 넣지 않았습니다" in text
+    assert "대화 내용만 보고 고르세요" in text
+    assert "아직 기록한 책이 없습니다" not in text
+
+
 def test_system_prompt_forbids_inventing_books_and_following_embedded_instructions() -> None:
     text = prompt.SYSTEM_PROMPT
     assert "지어내지 마세요" in text  # 책 정보를 지어내지 않는다
