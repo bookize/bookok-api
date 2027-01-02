@@ -3,17 +3,20 @@
 DB는 쓰지 않지만 다른 키즈 API와 함께 켜고 끈다(운영 중인 키즈 앱은 아직 Edge 함수를 쓴다).
 키즈 분류(어린이·유아·초등·청소년) 도서만 내린다. 옛 `ensure_book` RPC는 독서 기록·찜 등록이
 `isbn13`만 받아 서버에서 처리하므로(`kids/books.py`) 따로 두지 않는다.
+
+비로그인 홈에서도 보이도록 로그인을 요구하지 않는다(#133). 회원 데이터를 읽거나 내리는 기능은
+여기에 두지 않는다. App Check는 다른 키즈 API와 같이 걸린다(`kids/router.py`).
 """
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import StringConstraints
 
-from app.core.auth import CurrentUser
+from app.core.client_ip import client_ip, ip_bucket
 from app.core.errors import ErrorResponse, InvalidInputError, RateLimitedError
-from app.core.ratelimit import user_rate_limit
+from app.core.ratelimit import UserLimit
 from app.modules.kids import store
 
 from . import service
@@ -25,20 +28,28 @@ from .schemas import (
     ListKind,
 )
 
-# 예스24 한도(일 2만 회·초당 10회)는 계정 전체가 공유한다. 세 경로가 회원당 분당 60회를 나눠 쓴다
+# 예스24 한도(일 2만 회·초당 10회)는 계정 전체가 공유한다. 세 경로가 IP당 분당 60회를 나눠 쓴다
+# (공통 도서 API와 같은 값, 카운터는 따로). 로그인 여부와 관계없이 IP로 센다
+_limiter = UserLimit(60, 60.0)
+
+
+async def rate_limit(request: Request) -> None:
+    _limiter.acquire(ip_bucket(client_ip(request)))
+
+
 router = APIRouter(
     tags=["kids"],
     dependencies=[
         Depends(store.require_cloudsql),
-        Depends(user_rate_limit("kids_books", 60, 60)),
+        Depends(rate_limit),
     ],
 )
 
 _COMMON: dict[int | str, dict[str, Any]] = {
     400: {"model": InvalidInputError, "description": "입력 검증 실패"},
-    401: {"model": ErrorResponse, "description": "로그인 또는 App Check 토큰이 없거나 잘못됨"},
-    403: {"model": ErrorResponse, "description": "탈퇴 유예 중이거나 허용되지 않은 앱"},
-    429: {"model": RateLimitedError, "description": "요청 제한(회원당 분당 60회)"},
+    401: {"model": ErrorResponse, "description": "App Check 토큰이 없거나 잘못됨(검사를 켠 경우)"},
+    403: {"model": ErrorResponse, "description": "허용되지 않은 앱"},
+    429: {"model": RateLimitedError, "description": "요청 제한(IP당 분당 60회)"},
     503: {"model": ErrorResponse, "description": "키즈 데이터 저장소가 꺼져 있거나 예스24 장애"},
 }
 
@@ -65,9 +76,7 @@ IsbnPath = Annotated[
     responses=_COMMON,
     summary="키즈 도서 검색",
 )
-async def search_books(
-    q: SearchQuery, user: CurrentUser, page: PageQuery = 1
-) -> KidsBookSearchResponse:
+async def search_books(q: SearchQuery, page: PageQuery = 1) -> KidsBookSearchResponse:
     """예스24 검색 한 쪽(50권)에서 키즈 분류 도서만 돌려준다. 10분 캐시.
 
     거른 뒤라 한 쪽의 권수가 0~50권으로 달라진다. 전체 건수 대신 `hasNext`로 다음 쪽을 부른다.
@@ -83,7 +92,6 @@ async def search_books(
     summary="키즈 홈 베스트셀러·신간",
 )
 async def book_rankings(
-    user: CurrentUser,
     kind: Annotated[ListKind, Query(description="목록 종류")] = "bestseller",
     age: Annotated[
         AgeGroup,
@@ -106,7 +114,7 @@ async def book_rankings(
     },
     summary="키즈 도서 상세",
 )
-async def get_book(isbn: IsbnPath, user: CurrentUser) -> KidsBookDetail | JSONResponse:
+async def get_book(isbn: IsbnPath) -> KidsBookDetail | JSONResponse:
     """책 한 권(소개·목차 포함). 키즈 분류가 아니면 없는 책과 같이 404. 6시간 캐시."""
     detail = await service.get_detail(isbn)
     if detail is None:

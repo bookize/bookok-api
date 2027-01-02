@@ -3167,11 +3167,6 @@
         "summary": "키즈 도서 검색",
         "description": "예스24 검색 한 쪽(50권)에서 키즈 분류 도서만 돌려준다. 10분 캐시.\n\n거른 뒤라 한 쪽의 권수가 0~50권으로 달라진다. 전체 건수 대신 `hasNext`로 다음 쪽을 부른다.",
         "operationId": "search_books_api_v1_kids_books_get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "q",
@@ -3244,7 +3239,7 @@
             }
           },
           "401": {
-            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "description": "App Check 토큰이 없거나 잘못됨(검사를 켠 경우)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3254,7 +3249,7 @@
             }
           },
           "403": {
-            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "description": "허용되지 않은 앱",
             "content": {
               "application/json": {
                 "schema": {
@@ -3264,7 +3259,7 @@
             }
           },
           "429": {
-            "description": "요청 제한(회원당 분당 60회)",
+            "description": "요청 제한(IP당 분당 60회)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3294,11 +3289,6 @@
         "summary": "키즈 홈 베스트셀러·신간",
         "description": "예스24 어린이·유아 카테고리의 베스트셀러 또는 신간 최대 20권. 1시간 캐시.",
         "operationId": "book_rankings_api_v1_kids_books_rankings_get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "kind",
@@ -3377,7 +3367,7 @@
             }
           },
           "401": {
-            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "description": "App Check 토큰이 없거나 잘못됨(검사를 켠 경우)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3387,7 +3377,7 @@
             }
           },
           "403": {
-            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "description": "허용되지 않은 앱",
             "content": {
               "application/json": {
                 "schema": {
@@ -3397,7 +3387,7 @@
             }
           },
           "429": {
-            "description": "요청 제한(회원당 분당 60회)",
+            "description": "요청 제한(IP당 분당 60회)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3427,11 +3417,6 @@
         "summary": "키즈 도서 상세",
         "description": "책 한 권(소개·목차 포함). 키즈 분류가 아니면 없는 책과 같이 404. 6시간 캐시.",
         "operationId": "get_book_api_v1_kids_books__isbn__get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "isbn",
@@ -3486,7 +3471,7 @@
             }
           },
           "401": {
-            "description": "로그인 또는 App Check 토큰이 없거나 잘못됨",
+            "description": "App Check 토큰이 없거나 잘못됨(검사를 켠 경우)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3496,7 +3481,7 @@
             }
           },
           "403": {
-            "description": "탈퇴 유예 중이거나 허용되지 않은 앱",
+            "description": "허용되지 않은 앱",
             "content": {
               "application/json": {
                 "schema": {
@@ -3506,7 +3491,7 @@
             }
           },
           "429": {
-            "description": "요청 제한(회원당 분당 60회)",
+            "description": "요청 제한(IP당 분당 60회)",
             "content": {
               "application/json": {
                 "schema": {
