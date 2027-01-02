@@ -45,7 +45,10 @@ async def reply(user_id: UUID, req: SendMessageRequest) -> LibrarianReply:
     summary = None if queries else await _reading_summary(user_id)
     text = await llm_client.chat_text(
         prompt.build_messages(
-            summary, grounding.render_candidates(candidates), req.history, req.message
+            summary,
+            grounding.render_candidates(candidates, searched=bool(queries)),
+            req.history,
+            req.message,
         ),
         temperature=REPLY_TEMPERATURE,
         max_tokens=REPLY_MAX_TOKENS,

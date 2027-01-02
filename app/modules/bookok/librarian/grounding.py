@@ -263,8 +263,19 @@ def _excerpt(raw: str | None, limit: int) -> str:
     return text or "없음"
 
 
-def render_candidates(candidates: Sequence[Yes24Book]) -> str:
-    """시스템 메시지에 넣을 후보 목록. 서점 검색 결과라 그 안의 문장도 지시로 따르지 않게 알린다."""
+def render_candidates(candidates: Sequence[Yes24Book], *, searched: bool = True) -> str:
+    """시스템 메시지에 넣을 후보 목록. 서점 검색 결과라 그 안의 문장도 지시로 따르지 않게 알린다.
+
+    `searched`가 거짓이면 책을 찾지 않은 답이다(책을 찾아 달라는 말이 아니거나 검색어를 못 뽑음).
+    찾았는데 없을 때와 달리, 독서 기록을 묻는 말 같은 것에 취향을 되묻지 않고 답하게 한다.
+    """
+    if not searched:
+        return (
+            "[후보 도서 목록]\n(이번 말에는 책을 찾지 않았습니다. 인사나 "
+            "독서 기록을 묻는 말에는 그대로 답하고, 새 책 이름은 말하지 마세요. "
+            "앞에서 나온 책은 대화에 적힌 내용까지만 말하세요. "
+            "책을 추천해 달라는 말이면 취향을 되물으세요.)"
+        )
     if not candidates:
         return (
             "[후보 도서 목록]\n(찾은 책이 없습니다. 이번 답에서는 책 이름을 말하지 말고 "
