@@ -58,15 +58,20 @@ PLAN_HISTORY_CHARS = 300
 EXCLUDED_CATEGORY_WORDS = ("학습서", "참고서", "수험서", "자격증", "대학교재", "문제집", "잡지")
 
 # 모델이 태그를 `...`, ```...```, **...**로 감싸 쓰기도 해서 감싼 기호까지 함께 지운다.
-# 대소문자와 콜론 앞 공백도 가리지 않는다
+# 대소문자, 콜론 앞 공백, 키워드의 밑줄(공백·`\\_`)과 끝의 S도 가리지 않는다.
+# 감싼 기호는 이어진 기호의 맨 앞에서만 찾고(`(?<!...)`) 되돌아가지 않는다(`++`).
+# 그러지 않으면 기호가 길게 이어진 답에서 길이의 제곱만큼 느려진다
 _KEYWORD = "RECOMMENDED_BOOKS"
-_TAG = re.compile(rf"[`*]*\[\s*{_KEYWORD}\s*[:：]\s*([^\]]*)\][`*]*", re.IGNORECASE)
+_KEYWORD_LIKE = r"RECOMMENDED(?:\\?_|[ ])BOOKS?"
+_WRAP = r"(?:(?<![`*])[`*]++)?+"
+_TAG = re.compile(rf"{_WRAP}\[\s*+{_KEYWORD_LIKE}\s*+[:：]\s*+([^\[\]]*+)\][`*]*", re.IGNORECASE)
+# 태그에 이어 쓴 ISBN들(줄을 바꿔 이어 써도 된다)
+_ISBN_RUN = r"(?:[\s,;]*+\d[\d-]{9,}+)*"
 # 토큰 한도에서 잘려 닫히지 않은 태그: `[RECOMMENDED_BOOKS: 97911…`뿐 아니라
-# 키워드 중간(`[RECOM`)이나 대괄호만(`[`) 남은 끝 조각도 지운다
+# 키워드 중간(`[RECOM`)이나 대괄호만(`[`) 남은 끝 조각도 지운다. 답의 끝에 있는 것만이다.
+# 태그 뒤에 다른 줄이 이어지면 닫는 대괄호를 빠뜨린 것이라 아래 `_TAG_FRAGMENT`가 조각만 지운다
 _OPEN_TAG = re.compile(
-    r"[`*]*\[(?:"
-    + _KEYWORD
-    + r"\s*[:：][^\]]*|"
+    rf"{_WRAP}\[(?:{_KEYWORD_LIKE}\s*+[:：]{_ISBN_RUN}(?:[\s,;]*+[\d-]++|[^\[\]\n]*+)|"
     + "|".join(re.escape(_KEYWORD[:n]) for n in range(len(_KEYWORD), -1, -1))
     + r")$",
     re.IGNORECASE,
@@ -74,8 +79,8 @@ _OPEN_TAG = re.compile(
 # 태그로 읽지 못하고 남은 조각(대괄호나 콜론이 빠짐): 키워드와 감싼 기호, 뒤따르는 ISBN만 지운다.
 # 줄 전체를 지우면 같은 줄에 쓴 답변 글도 사라진다
 _TAG_FRAGMENT = re.compile(
-    rf"[`*]*(?:[\[(][ \t]*)?{_KEYWORD}(?:[ \t]*[\])])?[`*]*(?:[ \t]*[:：])?[`*]*"
-    r"(?:[\s,;]*\d[\d-]{9,})*(?:[ \t]*[\])])?[`*]*",
+    rf"{_WRAP}(?:[\[(][ \t]*+)?{_KEYWORD_LIKE}(?:[ \t]*+[\])])?[`*]*+(?:[ \t]*+[:：])?[`*]*+"
+    rf"{_ISBN_RUN}(?:[ \t]*+[\])])?[`*]*+",
     re.IGNORECASE,
 )
 _FENCE_LINE = re.compile(
@@ -85,7 +90,7 @@ _ISBN = re.compile(r"(?<!\d)\d{13}(?!\d)")  # 앞뒤에 다른 숫자가 붙지 
 _ENTRY_SEPARATORS = ",;\n"
 _SPACES = re.compile(r"\s+")
 _HTML_TAG = re.compile(r"</?[a-zA-Z][^>]*>")
-_PARENTHESES = re.compile(r"\(.*?\)")
+_PARENTHESES = re.compile(r"\([^()\n]*\)")
 _SUBTITLE_MARK = re.compile(r"[:：]")
 _NON_WORD = re.compile(r"[\W_]+")
 # 제목이 이보다 짧으면 일반 낱말과 구분되지 않아("모순") 태그도 그 책을 가리킬 때만 카드로 인정한다
