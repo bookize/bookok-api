@@ -66,7 +66,7 @@ class LibrarianBook(CamelModel):
     rating_source: Literal["yes24"] | None = Field(
         description="평점 출처. 지금은 예스24 평점만 쓴다. 평점이 없으면 null"
     )
-    buy_url: str | None = Field(description="예스24 상품 링크")
+    buy_url: str | None = Field(description="예스24 구매 링크(애드온 제휴, 없으면 일반 링크)")
 
 
 class LibrarianReply(CamelModel):
