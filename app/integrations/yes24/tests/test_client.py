@@ -109,11 +109,19 @@ def test_maps_fields_and_keeps_raw_text(transport):
     )
     assert got.pages == 248
     assert got.cover == "https://image.example/goods/1/L"
-    assert got.link == "https://www.example/product/goods/1"  # addOnLink가 아니다
+    assert got.link == "https://addon.example/1"  # 일반 링크가 아니라 애드온 링크
     assert got.intro == "<b>소개</b>\r\n본문"  # HTML·개행 원문 그대로
     assert got.toc == "1장\r\n2장"
     assert got.summary is None
     assert (got.adult_yn, got.item_status) == ("N", "판매중")
+
+
+@pytest.mark.parametrize("addon", [None, "", "  "])
+def test_falls_back_to_product_link_without_addon(transport, addon):
+    transport(lambda req, n: ok(item(addOnLink=addon)))
+    got = run()
+    assert got is not None
+    assert got.link == "https://www.example/product/goods/1"
 
 
 @pytest.mark.parametrize("pages", [None, 0, -5, "248", True])

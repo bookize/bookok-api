@@ -59,7 +59,7 @@ class Yes24Item(BaseModel):
     author: str
     publisher: str
     cover: str
-    link: str  # 일반 상품 링크. addOnLink(애드온)는 쓰지 않는다
+    link: str  # 구매 링크. `purchase_link` 참고
     pages: int | None = None  # 없거나 0 이하면 None
     intro: str | None = None  # contentDetail.bookIntroduction
     summary: str | None = None  # contentDetail.bookSummary (대체 여부는 회의 후 결정)
@@ -244,7 +244,7 @@ def _parse_item(body: dict) -> Yes24Item | None:
         author=_text(raw.get("author")) or "",
         publisher=_text(raw.get("publisher")) or "",
         cover=cover,
-        link=link,
+        link=purchase_link(raw) or link,
         pages=_pages(raw.get("pages")),
         intro=_text(detail.get("bookIntroduction")),
         summary=_text(detail.get("bookSummary")),
@@ -252,6 +252,11 @@ def _parse_item(body: dict) -> Yes24Item | None:
         adult_yn=_text(raw.get("adultYn")),
         item_status=_text(raw.get("itemStatus")),
     )
+
+
+def purchase_link(raw: dict) -> str | None:
+    """애드온(제휴) 링크. 애드온을 신청하지 않은 키면 빈 값으로 오므로 일반 상품 링크로 대신한다."""
+    return _text(raw.get("addOnLink")) or _text(raw.get("link"))
 
 
 def _text(value: object) -> str | None:
