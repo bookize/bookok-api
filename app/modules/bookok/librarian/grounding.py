@@ -9,7 +9,7 @@
 - 후보: 표지가 있는 성인 도서다(어린이·유아·초등·청소년 분류와 학습서·수험서 등은 뺀다), 최대 10권.
   이전 답에서 이미 추천한 책은 코드에서 뺀다. 프롬프트에만 맡기면 추천한 책이 후보 자리를 차지해,
   새 책이 남아 있는데도 모델이 더 없다고 답한다
-- 추천 이유: 후보마다 예스24 소개의 앞부분을 LLM에 함께 준다. 제목만 주면 책 내용을 짐작해서 쓴다
+- 추천 이유: 후보마다 예스24 소개와 목차의 앞부분을 LLM에 준다. 제목만 주면 책 내용을 짐작해서 쓴다
 - 카드는 사용자가 읽는 답변 글에 이름이 나온 후보 책으로 만든다(글에 나온 순서). 모델이
   13자리 ISBN을 옮겨 적다 글과 다른 책을 태그에 적는 일이 있어(앱에서 확인: 글은 A·B·C, 태그는
   A·C·D) 태그만 믿지 않는다. 글에서 후보 제목을 못 찾았을 때만 태그의 ISBN을 쓴다
@@ -39,8 +39,10 @@ from .schemas import ChatMessage, LibrarianBook
 SEARCH_PAGE_SIZE = 20
 MAX_CANDIDATES = 10
 MAX_BOOKS = 3
-# 후보마다 LLM에 주는 소개의 길이. 10권을 모두 보내서 웹 추천(3권, 700자)보다 짧게 자른다
+# 후보마다 LLM에 주는 소개와 목차의 길이. 10권을 모두 보내서 웹 추천의 이유 쓰기(3권, 700자와
+# 300자)보다 짧게 자른다. 목차는 앞쪽 장 제목이 보일 만큼이다
 INTRO_MAX_CHARS = 400
+TOC_MAX_CHARS = 200
 MAX_QUERIES = 3
 QUERY_MAX_CHARS = 30
 QUERY_TIMEOUT_SECONDS = 8.0
@@ -247,12 +249,12 @@ async def _collect(queries: Sequence[str], deadline: float) -> list[Yes24Book] |
     return list(picked.values())
 
 
-def _intro(book: Yes24Book) -> str:
-    """LLM에 줄 소개: HTML을 지우고 한 줄로 만들어 앞부분만. 없으면 '없음'."""
-    text = _HTML_TAG.sub(" ", html.unescape(book.intro or ""))
+def _excerpt(raw: str | None, limit: int) -> str:
+    """LLM에 줄 소개나 목차: HTML을 지우고 한 줄로 만들어 앞부분만. 없으면 '없음'."""
+    text = _HTML_TAG.sub(" ", html.unescape(raw or ""))
     text = _SPACES.sub(" ", text).strip()
-    if len(text) > INTRO_MAX_CHARS:
-        return text[:INTRO_MAX_CHARS].rstrip() + "…"
+    if len(text) > limit:
+        return text[:limit].rstrip() + "…"
     return text or "없음"
 
 
@@ -265,7 +267,8 @@ def render_candidates(candidates: Sequence[Yes24Book]) -> str:
         )
     lines = [
         f"- [{b.isbn13}] {display_title(b.title)} / {clean_author(b.author)} / {b.publisher or '-'}"
-        f"\n  소개: {_intro(b)}"
+        f"\n  소개: {_excerpt(b.intro, INTRO_MAX_CHARS)}"
+        f"\n  목차: {_excerpt(b.toc, TOC_MAX_CHARS)}"
         for b in candidates
     ]
     return (
