@@ -279,7 +279,7 @@ class RecordBook(CamelModel):
     cover_url: str | None = Field(description="표지(예스24). 직접 입력 도서는 null")
     page_count: int | None = Field(description="쪽수(예스24). 모르거나 직접 입력 도서는 null")
     buy_url: str | None = Field(
-        description="예스24 상품 상세 링크(출처 표기용). 직접 입력 도서는 null"
+        description="예스24 구매 링크(애드온 제휴, 없으면 일반 링크). 직접 입력 도서는 null"
     )
 
 

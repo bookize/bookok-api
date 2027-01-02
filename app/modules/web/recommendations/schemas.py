@@ -104,7 +104,9 @@ class RecommendItem(CamelModel):
         ),
         examples=["llm"],
     )
-    buy_url: str = Field(description="예스24 상품 상세 링크. 출처(예스24) 표기와 함께 표시")
+    buy_url: str = Field(
+        description="예스24 구매 링크(애드온 제휴, 없으면 일반 링크). 출처(예스24) 표기와 함께 표시"
+    )
 
 
 class RecommendResponse(CamelModel):

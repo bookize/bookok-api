@@ -25,7 +25,7 @@ def raw(**over) -> dict:
         "publisher": "테스트출판",
         "cover": "https://image.example/goods/1/L",
         "link": "https://www.example/product/goods/1",
-        "addOnLink": "https://addon.example/1",  # 응답에는 오지만 쓰지 않는다
+        "addOnLink": "https://addon.example/1",
         "publishDate": "20261021",
         "goodsSortNm": "국내도서-소설/시/희곡",
         "starScore": 8.8,
@@ -93,9 +93,17 @@ def test_search_request_and_mapping(transport):
     assert (page.total_count, page.page, page.page_size) == (161115, 2, 10)
     book = page.items[0]
     assert book.isbn13 == ISBN
-    assert book.link == "https://www.example/product/goods/1"
+    assert book.link == "https://addon.example/1"  # 일반 링크가 아니라 애드온 링크
     assert book.source_category == "국내도서-소설/시/희곡"
     assert (book.star_score, book.pages, book.intro, book.toc) == (8.8, 376, "소개", "1장")
+
+
+@pytest.mark.parametrize("addon", [None, "", "  "])
+def test_falls_back_to_product_link_without_addon(transport, addon):
+    transport(lambda req, n: ok([raw(addOnLink=addon)]))
+    book = asyncio.run(catalog.lookup(ISBN))
+    assert book is not None
+    assert book.link == "https://www.example/product/goods/1"
 
 
 @pytest.mark.parametrize(

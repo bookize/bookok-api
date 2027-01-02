@@ -44,7 +44,7 @@ class Yes24Book(BaseModel):
     author: str = ""
     publisher: str = ""
     cover: str = ""
-    link: str = ""
+    link: str = ""  # 구매 링크. `client.purchase_link` 참고
     publish_date: str = ""  # YYYYMMDD
     source_category: str = ""  # goodsSortNm
     star_score: float | None = None  # 0~10, 0이면 평점 없음
@@ -170,7 +170,7 @@ def _parse(raw: dict) -> Yes24Book | None:
         author=_str(raw.get("author")),
         publisher=_str(raw.get("publisher")),
         cover=_str(raw.get("cover")),
-        link=_str(raw.get("link")),
+        link=_str(_client.purchase_link(raw)),
         publish_date=_str(raw.get("publishDate")),
         source_category=_str(raw.get("goodsSortNm")),
         star_score=float(star)
