@@ -135,6 +135,112 @@ cases:
         violations:
           - {entity: route:GET /api/v1/kids/children}
 
+  - name: public kids book catalog without a database passes the auth rule
+    rules: [kids-routes-require-auth]
+    extraction:
+      protocolVersion: 0
+      schema: graph/v0
+      entities:
+        - id: route:GET /api/v1/kids/books
+          kind: route
+          label: GET /api/v1/kids/books
+          data:
+            method: GET
+            path: /api/v1/kids/books
+            module: kids
+            feature: catalog
+            boundary: kids
+            auth: public
+            appCheck: kids, web
+            rateLimit: ip (60/min)
+            dbRole: none
+            upstreams: [yes24]
+        - id: route:GET /api/v1/kids/books/rankings
+          kind: route
+          label: GET /api/v1/kids/books/rankings
+          data:
+            method: GET
+            path: /api/v1/kids/books/rankings
+            module: kids
+            feature: catalog
+            boundary: kids
+            auth: public
+            appCheck: kids, web
+            rateLimit: ip (60/min)
+            dbRole: none
+            upstreams: [yes24]
+        - id: route:GET /api/v1/kids/books/{isbn}
+          kind: route
+          label: GET /api/v1/kids/books/{isbn}
+          data:
+            method: GET
+            path: /api/v1/kids/books/{isbn}
+            module: kids
+            feature: catalog
+            boundary: kids
+            auth: public
+            appCheck: kids, web
+            rateLimit: ip (60/min)
+            dbRole: none
+            upstreams: [yes24]
+      relationships: []
+    expect:
+      kids-routes-require-auth: {outcome: pass}
+
+  - name: public kids book catalog route using a database violates the auth rule
+    rules: [kids-routes-require-auth]
+    extraction:
+      protocolVersion: 0
+      schema: graph/v0
+      entities:
+        - id: route:GET /api/v1/kids/books
+          kind: route
+          label: GET /api/v1/kids/books
+          data:
+            method: GET
+            path: /api/v1/kids/books
+            module: kids
+            feature: catalog
+            boundary: kids
+            auth: public
+            appCheck: kids, web
+            rateLimit: ip (60/min)
+            dbRole: api_kids + RLS
+            upstreams: [yes24]
+      relationships: []
+    expect:
+      kids-routes-require-auth:
+        outcome: violation
+        violations:
+          - {entity: route:GET /api/v1/kids/books}
+
+  - name: public kids route outside the exact catalog paths violates the auth rule
+    rules: [kids-routes-require-auth]
+    extraction:
+      protocolVersion: 0
+      schema: graph/v0
+      entities:
+        - id: route:GET /api/v1/kids/books/{isbn13}/reviews
+          kind: route
+          label: GET /api/v1/kids/books/{isbn13}/reviews
+          data:
+            method: GET
+            path: /api/v1/kids/books/{isbn13}/reviews
+            module: kids
+            feature: catalog
+            boundary: kids
+            auth: public
+            appCheck: kids, web
+            rateLimit: ip (60/min)
+            dbRole: none
+            upstreams: [yes24]
+      relationships: []
+    expect:
+      kids-routes-require-auth:
+        outcome: violation
+        violations:
+          - {entity: 'route:GET /api/v1/kids/books/{isbn13}/reviews'}
+
   - name: unauthenticated /api/v1/me route violates account-routes-require-auth
     rules: [account-routes-require-auth]
     extraction:
