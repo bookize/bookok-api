@@ -127,6 +127,7 @@ def test_unknown_request_is_404(client, sessionmaker):
         ({"gender": "other", "ageGroup": "30"}, "gender"),
         ({"gender": "male"}, "ageGroup"),
         ({"gender": "male", "ageGroup": "6"}, "ageGroup"),
+        ({"gender": "male", "ageGroup": "8"}, "ageGroup"),  # 초등: 웹은 만 14세 이상만(#130)
         ({"gender": "male", "ageGroup": "30", "email": "not-an-email"}, "email"),
         ({"gender": "male", "ageGroup": "30", "email": "a b@example.com"}, "email"),
         ({"gender": "male", "ageGroup": "30", "email": "a@" + "x" * 250 + ".com"}, "email"),
