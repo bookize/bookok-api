@@ -10720,7 +10720,7 @@
           "buyUrl": {
             "type": "string",
             "title": "Buyurl",
-            "description": "예스24 상품 상세 링크(제휴 링크 아님). 가공하지 않고 그대로 연다"
+            "description": "예스24 구매 링크(애드온 제휴, 없으면 일반 링크). 가공하지 않고 그대로 연다"
           },
           "description": {
             "type": "string",
@@ -10887,7 +10887,7 @@
           "buyUrl": {
             "type": "string",
             "title": "Buyurl",
-            "description": "예스24 상품 상세 링크(제휴 링크 아님). 가공하지 않고 그대로 연다"
+            "description": "예스24 구매 링크(애드온 제휴, 없으면 일반 링크). 가공하지 않고 그대로 연다"
           }
         },
         "type": "object",
@@ -12525,7 +12525,7 @@
           "buyUrl": {
             "type": "string",
             "title": "Buyurl",
-            "description": "예스24 상품 상세 링크(제휴 링크 아님). 앱은 보호자 확인 뒤 연다"
+            "description": "예스24 구매 링크(애드온 제휴, 없으면 일반 링크). 앱은 보호자 확인 뒤 연다"
           },
           "description": {
             "type": "string",
@@ -12671,7 +12671,7 @@
           "buyUrl": {
             "type": "string",
             "title": "Buyurl",
-            "description": "예스24 상품 상세 링크(제휴 링크 아님). 앱은 보호자 확인 뒤 연다"
+            "description": "예스24 구매 링크(애드온 제휴, 없으면 일반 링크). 앱은 보호자 확인 뒤 연다"
           }
         },
         "type": "object",
@@ -13071,7 +13071,7 @@
               }
             ],
             "title": "Buyurl",
-            "description": "예스24 상품 링크. 앱은 보호자 확인 뒤 연다"
+            "description": "예스24 구매 링크(애드온 제휴, 없으면 일반 링크). 앱은 보호자 확인 뒤 연다"
           }
         },
         "type": "object",
@@ -14469,7 +14469,7 @@
           "buyUrl": {
             "type": "string",
             "title": "Buyurl",
-            "description": "예스24 상품 상세 링크. 출처(예스24) 표기와 함께 표시"
+            "description": "예스24 구매 링크(애드온 제휴, 없으면 일반 링크). 출처(예스24) 표기와 함께 표시"
           }
         },
         "type": "object",
@@ -14719,7 +14719,7 @@
               }
             ],
             "title": "Buyurl",
-            "description": "예스24 상품 상세 링크(출처 표기용). 직접 입력 도서는 null"
+            "description": "예스24 구매 링크(애드온 제휴, 없으면 일반 링크). 직접 입력 도서는 null"
           }
         },
         "type": "object",

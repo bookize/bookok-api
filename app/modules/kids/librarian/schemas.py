@@ -50,7 +50,9 @@ class KidsRecommendedBook(CamelModel):
     publisher: str | None
     cover_url: str | None
     rating: float | None = Field(description="5점 만점 0.5 단위. 없으면 null")
-    buy_url: str | None = Field(description="예스24 상품 링크. 앱은 보호자 확인 뒤 연다")
+    buy_url: str | None = Field(
+        description="예스24 구매 링크(애드온 제휴, 없으면 일반 링크). 앱은 보호자 확인 뒤 연다"
+    )
 
 
 class KidsLibrarianReply(CamelModel):
