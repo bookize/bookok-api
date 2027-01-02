@@ -30,7 +30,8 @@ from .schemas import (
 
 # 예스24 한도(일 2만 회·초당 10회)는 계정 전체가 공유한다. 세 경로가 IP당 분당 60회를 나눠 쓴다
 # (공통 도서 API와 같은 값, 카운터는 따로). 로그인 여부와 관계없이 IP로 센다
-_limiter = UserLimit(60, 60.0)
+RATE_LIMIT_PER_MINUTE = 60
+_limiter = UserLimit(RATE_LIMIT_PER_MINUTE, 60.0)
 
 
 async def rate_limit(request: Request) -> None:

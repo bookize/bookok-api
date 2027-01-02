@@ -39,11 +39,16 @@ rules:
         prose.code(item.label) + ' is a kids endpoint without Firebase App Check protection'
 
   - id: kids-routes-require-auth
-    description: Every /api/v1/kids/* endpoint must require an authenticated user.
+    description: >-
+      Every /api/v1/kids/* endpoint must require an authenticated user, except the three read-only
+      book catalog endpoints opened for the signed-out home (#133), which must not use a database.
     enforcement: required
     must:
       select: kids-routes
-      expression: item.data.auth != 'public'
+      expression: >-
+        item.data.auth != 'public' ||
+        (item.label in ['GET /api/v1/kids/books', 'GET /api/v1/kids/books/rankings', 'GET /api/v1/kids/books/{isbn}']
+        && item.data.dbRole == 'none')
       message: >-
         prose.code(item.label) + ' is a kids endpoint without user authentication'
 
