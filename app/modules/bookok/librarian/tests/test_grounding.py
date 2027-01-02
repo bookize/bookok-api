@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 from types import SimpleNamespace
 from typing import Any
 
@@ -505,6 +506,52 @@ def test_split_reply_removes_a_tag_cut_off_inside_the_keyword(fragment) -> None:
     """CodeRabbit 지적: 토큰 한도가 키워드 중간에서 끊겨도 조각이 화면에 남지 않아야 한다."""
     text, books = grounding.split_reply(f"추천해요.\n{fragment}", [book(1)])
     assert (text, books) == ("추천해요.", [])
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        (
+            "첫째 추천책을 권해요.\n[RECOMMENDED_BOOKS: {a}\n오늘도 편안한 밤 되세요.",
+            ["첫째 추천책을 권해요.", "오늘도 편안한 밤 되세요."],
+        ),
+        ("[RECOMMENDED_BOOKS: {a}\n첫째 추천책을 권해요.", ["첫째 추천책을 권해요."]),
+        (
+            "[RECOMMENDED_BOOKS: {a}\n첫째 추천책을 권해요.\n[참고] 천천히 읽으세요.",
+            ["첫째 추천책을 권해요.", "[참고] 천천히 읽으세요."],
+        ),
+    ],
+)
+def test_an_unclosed_tag_does_not_take_the_following_lines_with_it(content, expected) -> None:
+    """태그의 닫는 대괄호가 빠지면 뒤에 쓴 답변 글까지 지워졌다(첫 줄이면 빈 답이라 503)."""
+    a = book(1, title="첫째 추천책")
+    text, books = grounding.split_reply(content.format(a=a.isbn13), [a])
+    assert [line for line in text.splitlines() if line] == expected
+    assert [b.isbn13 for b in books] == [a.isbn13]
+
+
+def test_an_unclosed_tag_cut_off_on_its_second_line_is_removed() -> None:
+    text, _ = grounding.split_reply("추천해요.\n[RECOMMENDED_BOOKS: 9791100000001,\n97911", [])
+    assert text == "추천해요."
+
+
+@pytest.mark.parametrize(
+    "keyword", ["RECOMMENDED BOOKS", "RECOMMENDED\\_BOOKS", "RECOMMENDED_BOOK"]
+)
+def test_split_reply_reads_a_keyword_written_slightly_differently(keyword) -> None:
+    a = book(1)
+    text, books = grounding.split_reply(f"이 책을 권해요.\n[{keyword}: {a.isbn13}]", [a])
+    assert (text, [b.isbn13 for b in books]) == ("이 책을 권해요.", [a.isbn13])
+
+
+@pytest.mark.parametrize(
+    "unit", ["*", "`", "(", "[", "[RECOMMENDED_BOOKS: ", "[RECOMMENDED_BOOKS:1"]
+)
+def test_split_reply_stays_fast_on_a_long_run_of_symbols(unit) -> None:
+    """정규식이 긴 기호 줄에서 느려지면 그동안 서버가 다른 요청을 처리하지 못한다."""
+    started = time.perf_counter()
+    grounding.split_reply(unit * (20_000 // len(unit)) + "끝", [book(1)])
+    assert time.perf_counter() - started < 1  # 고치기 전에는 별표 2만 자에 수 초가 걸렸다
 
 
 def test_split_reply_without_candidates_gives_no_books_but_still_strips_the_tag() -> None:
