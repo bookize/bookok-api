@@ -1,6 +1,8 @@
 """AI 리뷰 결과(JSON)를 PR 요약 코멘트와 Review 페이로드로 변환한다.
 
-usage: post_review.py <context_dir> <marker>
+usage:
+  post_review.py <context_dir> <marker> [--model MODEL]
+  post_review.py <context_dir> <marker> --carry-forward <prev_summary_path>
 
 입력(<context_dir>): pr_meta.json, pr_diff.patch, result.json,
                      prior_threads.json(선택), review_scope.json(선택)
@@ -15,6 +17,7 @@ usage: post_review.py <context_dir> <marker>
 diff 밖 위치를 가리키면 diff 안의 가장 가까운 라인에 단다. 달 곳이 없으면 종료 코드 2로 실패한다.
 """
 
+import argparse
 import hashlib
 import json
 import re
@@ -117,13 +120,56 @@ def build_inline_body(c: dict, key: str, moved_from: str | None) -> str:
     return "\n\n".join(parts)
 
 
+def carry_forward_summary(prev_summary: str, marker: str, head_sha: str) -> str:
+    """이전 요약 코멘트의 본문을 유지한 채 리뷰 대상 커밋 SHA만 최신 커밋으로 갱신한다."""
+    text = prev_summary.strip()
+    if text.startswith(marker):
+        text = text[len(marker) :].lstrip()
+    text = re.sub(
+        r"### 🤖 AI 리뷰 결과 \(`[0-9a-f]+`\)",
+        f"### 🤖 AI 리뷰 결과 (`{head_sha[:7]}`)",
+        text,
+    )
+    sha_tag = SHA_MARKER.format(head_sha)
+    if re.search(r"<!-- ai-review-sha:[0-9a-f]+ -->", text):
+        text = re.sub(r"<!-- ai-review-sha:[0-9a-f]+ -->", sha_tag, text)
+    else:
+        text = f"{text}\n\n{sha_tag}"
+    return f"{marker}\n{text}\n"
+
+
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="post_review.py")
+    parser.add_argument("context_dir", type=Path)
+    parser.add_argument("marker")
+    parser.add_argument("--model", default="")
+    parser.add_argument("--carry-forward", type=Path, default=None)
+    return parser.parse_args(argv)
+
+
 def main(argv: list[str]) -> int:
-    ctx, marker = Path(argv[0]), argv[1]
+    args = _parse_args(argv)
+    ctx, marker = args.context_dir, args.marker
 
     meta = json.loads((ctx / "pr_meta.json").read_text(encoding="utf-8"))
-    result = json.loads((ctx / "result.json").read_text(encoding="utf-8"))
     prior_path = ctx / "prior_threads.json"
     prior = json.loads(prior_path.read_text(encoding="utf-8")) if prior_path.exists() else []
+    head = meta["headRefOid"]
+
+    if args.carry_forward is not None:
+        prev_summary = args.carry_forward.read_text(encoding="utf-8")
+        (ctx / "summary_comment.md").write_text(
+            carry_forward_summary(prev_summary, marker, head), encoding="utf-8"
+        )
+        empty_payload = {"commit_id": head, "event": "COMMENT", "body": "", "comments": []}
+        (ctx / "review_payload.json").write_text(
+            json.dumps(empty_payload, ensure_ascii=False), encoding="utf-8"
+        )
+        remaining = sum(1 for t in prior if not t.get("isResolved"))
+        (ctx / "open_threads").write_text(str(remaining), encoding="utf-8")
+        return 0
+
+    result = json.loads((ctx / "result.json").read_text(encoding="utf-8"))
     scope_path = ctx / "review_scope.json"
     scope = json.loads(scope_path.read_text(encoding="utf-8")) if scope_path.exists() else {}
     verify_stats_path = ctx / "verify_stats.json"
@@ -203,7 +249,6 @@ def main(argv: list[str]) -> int:
     # 판정은 모델 출력이 아니라 실제로 남는 미해결 AI 스레드로 정한다
     remaining = sum(1 for t in prior if not t.get("isResolved"))
     (ctx / "open_threads").write_text(str(len(inline) + remaining), encoding="utf-8")
-    head = meta["headRefOid"]
     if scope.get("mode") == "incremental":
         scope_note = f"증분 (`{str(scope['base'])[:7]}..{head[:7]}`)"
     else:
@@ -212,8 +257,11 @@ def main(argv: list[str]) -> int:
     status = [
         f"- 판정: **{verdict}**",
         f"- 리뷰 범위: {scope_note}",
-        f"- 새 스레드: {len(inline)}건" + (f" ({count_note})" if count_note else ""),
     ]
+    model = str(args.model or "").strip()
+    if model:
+        status.append(f"- 모델: `{model}`")
+    status.append(f"- 새 스레드: {len(inline)}건" + (f" ({count_note})" if count_note else ""))
     if remaining:
         status.append(f"- 아직 해결되지 않은 이전 스레드: {remaining}건")
     verify_candidates = int(verify_stats.get("candidates") or 0)
@@ -252,4 +300,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:3]))
+    sys.exit(main(sys.argv[1:]))

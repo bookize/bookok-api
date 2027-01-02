@@ -216,3 +216,70 @@ def test_all_candidates_dropped_as_false_positives_approves(tmp_path: Path) -> N
     assert "- 교차 검증: 후보 2건 중 0건 통과 (오탐 2건 제외)" in summary
     assert (tmp_path / "open_threads").read_text(encoding="utf-8") == "0"
     assert _payload(tmp_path)["comments"] == []
+
+
+def test_summary_includes_model_only_when_specified(tmp_path: Path) -> None:
+    (tmp_path / "pr_meta.json").write_text(json.dumps(META), encoding="utf-8")
+    (tmp_path / "pr_diff.patch").write_text(DIFF, encoding="utf-8")
+    (tmp_path / "result.json").write_text(
+        json.dumps({"change_summary": "WHY", "comments": []}), encoding="utf-8"
+    )
+
+    assert post_review.main([str(tmp_path), "<!-- m -->"]) == 0
+    assert "- 모델:" not in (tmp_path / "summary_comment.md").read_text(encoding="utf-8")
+
+    assert post_review.main([str(tmp_path), "<!-- m -->", "--model", "claude-opus-5-6"]) == 0
+    assert "- 모델: `claude-opus-5-6`" in (tmp_path / "summary_comment.md").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_carry_forward_updates_sha_and_preserves_open_threads(tmp_path: Path) -> None:
+    new_sha = "1234567890abcdef1234567890abcdef12345678"
+    old_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    (tmp_path / "pr_meta.json").write_text(
+        json.dumps({"number": 7, "headRefOid": new_sha}), encoding="utf-8"
+    )
+    (tmp_path / "prior_threads.json").write_text(
+        json.dumps(
+            [
+                {"id": "T1", "key": "open-1", "isResolved": False},
+                {"id": "T2", "key": "done-1", "isResolved": True},
+                {"id": "T3", "key": "open-2", "isResolved": False},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    prev = tmp_path / "prev_summary.md"
+    prev.write_text(
+        "<!-- m -->\n## 📋 변경사항 요약\n\n기존 의도 요약\n\n"
+        f"### 🤖 AI 리뷰 결과 (`{old_sha[:7]}`)\n\n"
+        "- 판정: **Request Changes**\n\n"
+        f"<!-- ai-review-sha:{old_sha} -->\n",
+        encoding="utf-8",
+    )
+
+    assert post_review.main([str(tmp_path), "<!-- m -->", "--carry-forward", str(prev)]) == 0
+
+    summary = (tmp_path / "summary_comment.md").read_text(encoding="utf-8")
+    assert summary.count("<!-- m -->") == 1
+    assert "기존 의도 요약" in summary
+    assert f"### 🤖 AI 리뷰 결과 (`{new_sha[:7]}`)" in summary
+    assert summary.rstrip().endswith(f"<!-- ai-review-sha:{new_sha} -->")
+    assert old_sha not in summary
+    assert _payload(tmp_path) == {
+        "commit_id": new_sha,
+        "event": "COMMENT",
+        "body": "",
+        "comments": [],
+    }
+    assert (tmp_path / "open_threads").read_text(encoding="utf-8") == "2"
+
+
+def test_carry_forward_appends_sha_marker_when_missing() -> None:
+    new_sha = "deadbeef" * 5
+    rendered = post_review.carry_forward_summary(
+        "## 📋 변경사항 요약\n\n요약 본문", "<!-- m -->", new_sha
+    )
+    assert rendered.startswith("<!-- m -->\n## 📋 변경사항 요약\n")
+    assert rendered.rstrip().endswith(f"<!-- ai-review-sha:{new_sha} -->")

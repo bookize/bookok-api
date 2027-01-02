@@ -1,0 +1,96 @@
+name: PR Label Actions
+
+# 라벨 변경이 ci.yml의 필수 체크(static-check·test·ai-review)를 재실행하거나
+# 진행 중인 ai-review를 취소하지 않도록 autofix·no-automerge 라벨 처리를 별도 워크플로로 분리한다.
+on:
+  pull_request:
+    types: [labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  auto-fix:
+    if: >-
+      github.event.action == 'labeled' &&
+      github.event.label.name == 'autofix' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
+    permissions:
+      contents: read
+      id-token: write # claude-code-action이 Claude GitHub App 토큰을 OIDC로 발급받는다
+    uses: ./.github/workflows/pr-auto-fix.yml
+    with:
+      pr_number: ${{ github.event.pull_request.number }}
+      base_ref: ${{ github.event.pull_request.base.ref }}
+      head_ref: ${{ github.event.pull_request.head.ref }}
+      reviewed_sha: ${{ github.event.pull_request.head.sha }}
+      require_reviewed_sha_check: true
+    secrets: inherit
+
+  auto-merge:
+    if: >-
+      github.event.action == 'unlabeled' &&
+      github.event.label.name == 'no-automerge' &&
+      github.event.pull_request.base.ref == 'main' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Verify required CI checks passed
+        id: checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          READY=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/check-runs" --paginate \
+            --jq '.check_runs[]' \
+            | jq -sr '
+              . as $runs
+              | ["static-check", "test", "ai-review"]
+              | all(. as $n | ($runs | map(select(.name == $n)) | sort_by(.id) | last) as $r | $r != null and $r.status == "completed" and $r.conclusion == "success")
+            ')
+          echo "Required checks passed: ${READY}"
+          echo "ready=${READY}" >> "$GITHUB_OUTPUT"
+          if [[ "${READY}" != "true" ]]; then
+            echo "Required checks are not all completed & successful yet; ci.yml will enable auto-merge when they finish."
+          fi
+
+      - name: Check GitHub App secrets
+        id: check-app
+        if: steps.checks.outputs.ready == 'true'
+        env:
+          APP_ID: ${{ secrets.APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+        run: |
+          if [[ -n "$APP_ID" && -n "$APP_PRIVATE_KEY" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Generate GitHub App token
+        id: app-token
+        if: steps.checks.outputs.ready == 'true' && steps.check-app.outputs.configured == 'true'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      # 즉시 머지하지 않고 auto-merge만 켠다. AI 리뷰 스레드가 모두 해결되면 GitHub가 머지한다.
+      - name: Enable auto-merge
+        if: steps.checks.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+        run: |
+          if ! gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash --delete-branch; then
+            echo "Auto-merge (--squash --delete-branch) failed; retrying plain --auto (Merge Queue)."
+            gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto
+          fi
