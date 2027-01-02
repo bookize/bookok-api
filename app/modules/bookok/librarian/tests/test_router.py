@@ -298,7 +298,7 @@ def test_search_queries_come_from_the_conversation_only(memory_db, llm) -> None:
     assert plan["message"] == "비슷한 책 알려줘"
     assert [m["content"] for m in plan["history"]] == ["첫 말", "첫 답"]
     # 추천은 고민만 받는다: 독서 기록(분야·평점)으로 검색어를 넓히지 않는다.
-    # 사서의 답에는 요약이 맥락으로 들어간다
+    # 검색어가 없으면(책을 찾아 달라는 말이 아니면) 답에는 요약이 맥락으로 들어간다
     assert set(plan) == {"history", "message"}
     assert "과학" not in json.dumps(plan, ensure_ascii=False)
     assert "과학 1건" in system_text(llm)
@@ -331,6 +331,23 @@ def test_books_only_the_member_named_stay_in_the_candidate_list(memory_db, llm) 
     ]
     assert say(member(), "추리소설 추천해줘", history=history).status_code == 200
     assert "추리소설 첫 권" in system_text(llm)
+
+
+@pytest.mark.parametrize("found", [True, False])
+def test_reading_records_are_not_given_to_the_llm_when_it_picks_books(
+    memory_db, llm, found
+) -> None:
+    """정한 것(#129): 첫 버전은 대화만 보고 책을 고른다. 기록 요약이 함께 들어가면 고르는 책과
+    추천 이유가 회원의 분야·평점에 끌려간다."""
+    h = member()
+    read(h, "SCIENCE", 4.5)
+    llm.queries = ["번아웃"]
+    llm.found["번아웃"] = [yes24_book(1)] if found else []
+    assert say(h, "번아웃에 위로가 되는 책 추천해줘").status_code == 200
+
+    text = system_text(llm)
+    assert not [w for w in ("과학", "4.5점", "독서 기록 1건") if w in text]
+    assert "아직 기록한 책이 없습니다" not in text  # 기록이 있는 회원에게 없다고 말하지 않게 한다
 
 
 def test_message_that_is_not_a_book_request_skips_yes24(memory_db, llm) -> None:
