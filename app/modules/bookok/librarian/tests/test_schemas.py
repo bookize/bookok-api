@@ -7,6 +7,7 @@ from app.modules.bookok.librarian.schemas import (
     HISTORY_ITEM_MAX_LENGTH,
     HISTORY_MAX_COUNT,
     MESSAGE_MAX_LENGTH,
+    LibrarianBook,
     LibrarianReply,
     SendMessageRequest,
 )
@@ -95,4 +96,30 @@ def test_history_count_is_limited() -> None:
 
 
 def test_response_is_camel_case() -> None:
-    assert LibrarianReply(content="답").model_dump(by_alias=True) == {"content": "답"}
+    # 책이 없으면 빈 목록이다(이 필드를 모르는 옛 앱은 content만 쓴다)
+    assert LibrarianReply(content="답").model_dump(by_alias=True) == {"content": "답", "books": []}
+
+
+def test_book_card_is_camel_case() -> None:
+    card = LibrarianBook(
+        isbn13="9791100000001",
+        title="책",
+        author="저자",
+        publisher="출판사",
+        cover_url="https://img/c.jpg",
+        display_rating=4.5,
+        rating_source="yes24",
+        buy_url="https://www.yes24.com/1",
+    )
+    assert LibrarianReply(content="답", books=[card]).model_dump(by_alias=True)["books"] == [
+        {
+            "isbn13": "9791100000001",
+            "title": "책",
+            "author": "저자",
+            "publisher": "출판사",
+            "coverUrl": "https://img/c.jpg",
+            "displayRating": 4.5,
+            "ratingSource": "yes24",
+            "buyUrl": "https://www.yes24.com/1",
+        }
+    ]
