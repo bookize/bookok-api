@@ -111,6 +111,7 @@ gcloud run services update-traffic bookok-api --region asia-northeast3 --to-revi
 |---|---|
 | `jobs.purge`, `jobs.delete_accounts` | Cloud Scheduler가 매일. 로컬에서 실행하지 않는다 |
 | `jobs.purge_emails` | 앱 출시 안내를 보낸 뒤 한 번. `--before`로 시각을 정한다 |
+| `jobs.purge_child_texts` | 초등(`"8"`) 추천의 고민 원문·LLM 이유·이메일 정리(#130). 기본은 건수만 보고, 승인받은 뒤 `--apply`로 지운다. `WEB_DATABASE_URL`이 운영을 가리켜야 한다 |
 | `jobs.import_kids_firebase` | [전환기](#전환기-supabase)에 필요할 때 |
 | `jobs.migrate_kids` | 끝났다. 다시 실행하지 않는다 |
 

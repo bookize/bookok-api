@@ -76,6 +76,7 @@ class RecommendationProfile(WebBase):
     __tablename__ = "recommendation_profile"
     __table_args__ = (
         CheckConstraint("gender in ('female', 'male', 'none')", name="gender"),
+        # "8"(초등)은 이제 받지 않지만 예전 행이 있어 제약에는 남긴다(#130)
         CheckConstraint("age_group in ('8', '14', '20', '30', '40', '50', '60')", name="age_group"),
     )
 
